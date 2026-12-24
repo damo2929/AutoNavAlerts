@@ -13,6 +13,7 @@
 #   tools/scenario.sh bend-camera      # A17: a 90° bend with a camera 80 m past the apex, 30 then 50 mph, --noise 5
 #   tools/scenario.sh wrong-way        # A18: a ONE_WAY camera driven against its bearing, then a BOTH camera; then back
 #   tools/scenario.sh crawl            # A19: 3 mph and 6 mph past a camera
+#   tools/scenario.sh two-cameras      # A22, A27: a camera's passing alert during the next camera's 1st or 2nd
 #   tools/scenario.sh handover         # C7: car feed on (DHU on default_sensors), dropping out 5 s every 60 s
 #
 # Needs the bench up (tools/bench.sh all; "car default_sensors" for handover) with the car screen on
@@ -189,6 +190,28 @@ EOF
   how_to_read
 }
 
+two_cameras() {
+  cat <<EOF
+== two-cameras (TESTING.md A22, A27): A61 southbound at 30 mph past two pairs of cameras, all facing our way.
+   In the first pair the second camera is 96 m on, so its 2nd alert (142 m) and the first's PASSING (46 m) come
+   on about the same fix; in the second pair it is 83 m on, so the PASSING comes about 1 s into the 2nd alert.
+Pass when:
+  A27  alert-debug: at each pair the PASSING starts at once ("cutIn … by=PASSING" when something was being said,
+       then "start PASSING … waited=" of a few ms), and what was cut off is started again after it, or
+       "dropped … reason=stale"; on the car screen the passing card is never covered by the other camera's,
+       which then shows as its words start (take a burst: tools/bench.sh dhu screenshot)
+  A22  every stage of all four cameras is spoken, replaced by a later one of its own camera, or stale
+Run it again muted (More → Mute): the same order, nothing spoken.
+EOF
+  cameras two-cameras
+  log_mark
+  drive --via "$CLAY;$MID" --mph 30 --once
+  wait_drive
+  pause 20 "letting the state clear and the log block flush for"
+  log_show alert-debug.log "${ALERT0:-0}" 'stage |Dispatch|Tts|PASSED'
+  how_to_read
+}
+
 handover() {
   cat <<EOF
 == handover (TESTING.md C7, C3a): A61 northbound from Higham to Clay Cross at 40 mph with the car feed on
@@ -216,6 +239,7 @@ case "${1:-}" in
   bend-camera) bend_camera ;;
   wrong-way) wrong_way ;;
   crawl) crawl ;;
+  two-cameras) two_cameras ;;
   handover) handover ;;
-  *) sed -n '12,16p' "$0"; exit 1 ;;
+  *) sed -n '12,17p' "$0"; exit 1 ;;
 esac
