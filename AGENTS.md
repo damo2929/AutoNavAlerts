@@ -72,6 +72,7 @@ DESIGN.md is not documentation of the code. It is the specification the code mus
 10. **Kotlin only**; Android Auto and the Navigation SDK through the Car App Library; all car UI from navigation-family templates (§1.3, §8).
 11. **Design first.** Any design change is written into DESIGN.md before the code changes, with the date and "owner" where it was the owner's decision.
 12. **Apache 2.0 with an SPDX header in every source file**; commits by `Damien Dye <damien@damiendye.uk>`, never the croit address.
+13. **The car centres itself in the middle of the map, free drive and with a route, whatever Android Auto reports** (§1.3, §8 "The car centres itself"; owner, 2026-10-27 and 2026-12-24). Never make it depend on the host having sent the map's area, and never let a card or a new screen teach the map panel. After any change to the map, its padding or the car screens, take DHU screenshots in free drive and guidance, with and without the media panel, and check the arrow sits at the map's middle (TESTING.md U5, U10, U10a).
 
 ### 3.2 Other fixed behaviours to preserve
 

@@ -28,6 +28,7 @@ import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.CarAlertSink
 import io.autonav.alerts.car.screens.CarUi
 import io.autonav.alerts.car.screens.HomeScreen
+import io.autonav.alerts.car.screens.LayoutProbeScreen
 import io.autonav.alerts.car.screens.RoutePreviewScreen
 import io.autonav.alerts.car.screens.SearchScreen
 import io.autonav.alerts.core.alerts.AlertKind
@@ -41,6 +42,7 @@ import io.autonav.alerts.nav.Destination
 import io.autonav.alerts.nav.LimitAnnouncer
 import io.autonav.alerts.nav.StopReason
 import io.autonav.alerts.settings.AppSettings
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -175,6 +177,9 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         startCollectors()
 
         val home = HomeScreen(carContext, this)
+        // Only Home with no card on it teaches the map panel (DESIGN.md §8 "The car centres itself" 2).
+        surface.homeOnTop = { screenManager.top === home }
+        surface.onAreaMissing = { askForMapArea(home) }
         handleNavigateIntent(intent)?.let { pending ->
             push(home)
             return pending
@@ -187,7 +192,29 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         handleNavigateIntent(intent)?.let(::push)
     }
 
-    private fun push(screen: Screen) = carContext.getCarService(androidx.car.app.ScreenManager::class.java).push(screen)
+    private val screenManager get() = carContext.getCarService(androidx.car.app.ScreenManager::class.java)
+
+    private fun push(screen: Screen) = screenManager.push(screen)
+
+    private var areaJob: Job? = null
+
+    /**
+     * The host has sent no visible area for the map (Android Auto 18.0): opens [LayoutProbeScreen] for a
+     * moment so that it does, and again while there's no answer (DESIGN.md §8 "The car centres itself" 1).
+     * Only over [home]: any other screen of ours brings its own card, which has the same effect.
+     */
+    private fun askForMapArea(home: Screen) {
+        areaJob?.cancel()
+        areaJob = lifecycleScope.launch {
+            for ((i, wait) in LayoutProbeScreen.WAITS_MS.withIndex()) {
+                delay(wait)
+                if (surface.areaReported) return@launch
+                if (screenManager.top !== home) continue
+                eventLog.record(EventLog.Channel.NAV, "Map", "layout probe opened (no visible area, ask ${i + 1})")
+                push(LayoutProbeScreen(carContext, surface, eventLog))
+            }
+        }
+    }
 
     /** A `Session …` line in debug-nav (§15.5): create, destroy, the host's stop, the SDK listener. */
     private fun session(msg: String) = eventLog.record(EventLog.Channel.NAV, "Session", msg)

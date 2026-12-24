@@ -2,6 +2,10 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## 2026-12-24
+
+- **The car always centres itself on the map**: beside the media panel the car could sit well to the right, with our buttons and the speed panel hidden behind the panel, because Android Auto hadn't said how much of the screen the map gets. The app now asks for it when a drive starts (a loading card may flash for a moment), and puts the car back in the middle by itself if it is ever drawn off it (DESIGN §8).
+
 ## 2026-11-01 — version 0.1.0-2026-11-01
 
 - **Alternative routes on every preview**: the route preview now lists Google's alternative routes too, up to three rows (Fastest, Energy-efficient when that option is on, Alternative 1, 2), whether or not Energy-efficient routes is on; Go names the one picked (DESIGN §8.3a).
