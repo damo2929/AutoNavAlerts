@@ -434,7 +434,7 @@ class MapSurface(
             button is ZoomPillView -> button.tap(y - button.top)
             button is MapButtonView -> { button.onTap(); "recenter" }
             button != null -> "button"
-            banner != null -> { banner.hide(); "banner" }
+            banner != null -> { banner.dismiss(); "banner" }
             else -> "none"
         }
         log("tap ${x.toInt()},${y.toInt()} hit=$name")

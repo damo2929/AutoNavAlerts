@@ -5,6 +5,8 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 ## 2026-12-24
 
 - **The car always centres itself on the map**: beside the media panel the car could sit well to the right, with our buttons and the speed panel hidden behind the panel, because Android Auto hadn't said how much of the screen the map gets. The app now asks for it when a drive starts (a loading card may flash for a moment), and puts the car back in the middle by itself if it is ever drawn off it (DESIGN §8).
+- **Two alerts at once now come one after another, the most important first**, on the screen as well as in the voice. Before, the card of a less important alert could cover the passing alert's. Each card shows as its words start (DESIGN §12.1).
+- **The passing alert no longer waits its turn to speak**: it cuts in on whatever is being said, a direction included, and the interrupted alert is said again afterwards if it still matters (DESIGN §12.3).
 
 ## 2026-11-01 — version 0.1.0-2026-11-01
 

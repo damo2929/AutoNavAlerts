@@ -78,7 +78,7 @@ class AlertDispatcherTest {
 
     @Test fun theCarScreenTakesTheAlertAndNoNotificationIsPosted() {
         grant()
-        dispatcher.carSink = CarAlertSink { shown += it.poiId; true }
+        dispatcher.carSink = CarAlertSink { a, _ -> shown += a.poiId; true }
         dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true, chime = false)
         looper.idle()
         assertEquals(listOf(42L), shown)
@@ -136,9 +136,9 @@ class AlertDispatcherTest {
 
     @Test fun aSinkThatDeclinesOrThrowsFallsBackToTheNotification() {
         grant()
-        dispatcher.carSink = CarAlertSink { false }
+        dispatcher.carSink = CarAlertSink { _, _ -> false }
         dispatcher.dispatch(alert(poiId = 1), event(AlertKind.FIRST, poiId = 1), speak = true, chime = false)
-        dispatcher.carSink = CarAlertSink { error("surface gone") }
+        dispatcher.carSink = CarAlertSink { _, _ -> error("surface gone") }
         dispatcher.dispatch(alert(poiId = 2), event(AlertKind.FIRST, poiId = 2), speak = true, chime = false)
         assertEquals(2, shadowOf(nm).allNotifications.size)
     }
@@ -202,5 +202,25 @@ class AlertDispatcherTest {
             assertEquals(expected, tts.records.value.last().utterance.chime)
             looper.idleFor(Duration.ofMillis(400))
         }
+    }
+
+    @Test fun theSinkIsToldWhetherThereAreWordsAndTheUtteranceCarriesTheCard() {
+        readyEngine()
+        val speaks = ArrayList<Boolean>()
+        dispatcher.carSink = CarAlertSink { _, speak -> speaks += speak; true }
+        dispatcher.dispatch(alert().copy(cardId = 5), event(AlertKind.FIRST), speak = false, chime = false)
+        dispatcher.dispatch(alert().copy(cardId = 6), event(AlertKind.SECOND), speak = true, chime = false)
+        val started = ArrayList<Long>()
+        val ended = ArrayList<String>()
+        tts.cardListener = object : NavTts.CardListener {
+            override fun onSpeechStart(cardId: Long) { started += cardId }
+            override fun onSpeechEnd(cardId: Long, outcome: Outcome) { ended += "$cardId:$outcome" }
+        }
+        looper.idle()
+        assertEquals(listOf(false, true), speaks)
+        tts.muteNow()
+        looper.idle()
+        assertEquals("only the spoken one has a card to follow", listOf("6:MUTED"), ended)
+        assertTrue(started.isEmpty())
     }
 }

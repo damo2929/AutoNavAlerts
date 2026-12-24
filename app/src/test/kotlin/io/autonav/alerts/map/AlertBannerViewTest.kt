@@ -193,4 +193,17 @@ class AlertBannerViewTest {
         assertEquals(2, banner.childCount)
         for (i in 0 until banner.childCount) assertFalse(banner.getChildAt(i).isClickable)
     }
+
+    @Test fun aTapSaysSoAndTheNextCardCanTakeItsPlaceButATimeoutDoesNot() {
+        var dismissed = 0
+        banner.onDismissed = { dismissed++; banner.show(9, icon, "Next", "", 8_000) }
+        banner.show(7, icon, "Camera", "", 8_000)
+        banner.dismiss()
+        assertEquals(1, dismissed)
+        advance(1_000)
+        assertEquals(9L, banner.showing)
+        assertEquals("the hide it replaced doesn't take it away", View.VISIBLE, banner.visibility)
+        advance(8_000)
+        assertEquals("the queue has its own timer", 1, dismissed)
+    }
 }

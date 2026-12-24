@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import io.autonav.alerts.core.alerts.AlertEngine
 import io.autonav.alerts.core.alerts.AlertEvent
+import io.autonav.alerts.core.alerts.AlertCardQueue
 import io.autonav.alerts.core.alerts.AlertKind
 import io.autonav.alerts.core.alerts.AlertPoi
 import io.autonav.alerts.core.alerts.AlertStage
@@ -90,6 +91,8 @@ data class ActiveAlert(
     val setId: Long,
     val timeMs: Long,
     val speedUnit: SpeedUnit = SpeedUnit.MPH,
+    /** This alert's card, unique per event: ties the card to its words, so the cards follow the voice (§12.1). */
+    val cardId: Long = 0,
 ) {
     /** The limit in the display units (DESIGN.md §8.4 "Units"). */
     fun limitShown(imperial: Boolean): Int? = speedLimit?.let { speedUnit.toDisplay(it, imperial) }
@@ -100,7 +103,7 @@ data class ActiveAlert(
  * (DESIGN.md §8.1, §11 step 10, §15.5): [nearby] the POIs in the cache (for markers; updated when
  * the cell changes or data changes); [facingAway] the POIs on our road that point the other way,
  * never alerted, drawn dimmed; [verdicts] every candidate's verdict from the last fix, the marker
- * layer's one source of truth; [active] the alert being shown, cleared 12 s after its event when
+ * layer's one source of truth; [active] the most important alert being shown ([AlertCoordinator.nextActive]), cleared 12 s after its event when
  * nothing new fires (the banner's 8 s plus slack); [lastFix] the last fix the engine ran on, for
  * the session's once-a-second limit lookahead and the snapshot.
  */
@@ -326,13 +329,16 @@ class AlertCoordinator @Inject constructor(
         for (e in events.sortedByDescending { it.priority }) {
             val r = byId[e.poiId]
             val alert = render(renderer, e, r, fix) ?: continue
-            _markers.update { it.copy(active = alert) }
+            _markers.update { it.copy(active = nextActive(it.active, alert)) }
             Log.i(TAG, "${e.kind} poi=${e.poiId} at ${e.distanceM.toInt()} m, ${(fix.speedMps / Geo.MPS_PER_MPH).toInt()} mph: ${alert.display}")
             val setMuted = r?.let { (setMutes[it.set.id] ?: 0) > now } ?: false
             val speak = (r?.alert?.soundOn ?: true) && !globallyMuted && !setMuted
             dispatcher.dispatch(alert, e, speak = speak, chime = s.chimeOn)
         }
     }
+
+    /** The last [ActiveAlert.cardId] given out; collector only. */
+    private var lastCardId = 0L
 
     /**
      * The event's display and spoken text from its stage template (§7.2) and the POI's values; zone
@@ -360,7 +366,7 @@ class AlertCoordinator @Inject constructor(
             poiId = e.poiId, kind = e.kind, display = out.display, spoken = out.spoken,
             iconId = r?.iconId ?: io.autonav.alerts.data.IconRepository.CAMERA_AVERAGE,
             distanceM = e.distanceM, speedLimit = r?.poi?.speedLimit, setId = r?.set?.id ?: -1, timeMs = now,
-            speedUnit = speedUnit,
+            speedUnit = speedUnit, cardId = ++lastCardId,
         )
     }
 
@@ -467,6 +473,19 @@ class AlertCoordinator @Inject constructor(
 
     companion object {
         private const val TAG = "AlertCoordinator"
+
+        /**
+         * The active alert once [new] fires (DESIGN.md §12.1; owner, 2026-12-24: the most important
+         * first): another POI's alert takes over only when it is at least as important or [current]'s
+         * card time is over. The same POI's newer alert always does, so a zone's end clears its limit (§8.4).
+         */
+        fun nextActive(current: ActiveAlert?, new: ActiveAlert): ActiveAlert = when {
+            current == null || current.poiId == new.poiId -> new
+            new.kind.priority >= current.kind.priority -> new
+            new.timeMs - current.timeMs >= AlertCardQueue.durationMs(current.kind) -> new
+            else -> current
+        }
+
         /** A just-reported POI is quiet until the car is this far from it (DESIGN.md §8.5). */
         private const val QUIET_UNTIL_M = 300.0
 
