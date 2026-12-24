@@ -7,7 +7,7 @@
 
 - **Repo:** `git@github.com:damo2929/AutoNavAlerts.git`. Everything is on `main` (2026-12-24, §4l). `more_playing` stays as an old local branch; what was still wanted from it is listed in §4l "Next".
 - **Build:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` is green (§4l).
-- **Version:** 0.1.0-2026-12-24.2, versionCode 5, built and signed (§4m). On Play internal testing: versionCode 4 since 2026-12-24 22:21; versionCode 5 still to be uploaded by the owner when this was written.
+- **Version:** 0.1.0-2026-12-24.2, versionCode 5, built and signed (§4m). Live on Play internal testing since 2026-12-24 23:26, and on GitHub as a pre-release.
 
 **Test bench on this PC:**
 - Android SDK in `~/Android/Sdk`.
@@ -375,7 +375,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Run on the emulator with release builds:** a full download (1,346,627 roads, 29 MB, data 2026-12-23) on the first fixed build; on versionCode 5 as shipped, Cancel three times, with no crash; on the build before it, Wi-Fi lost and back (starts again from the beginning). Delete and starting without Wi-Fi passed too.
 - **Not tested:** the download over mobile data (X15a); the PocketGPSWorld camera and low-bridge downloads against the real site in a release build (the emulator has no login; the owner has to type it). The emulator has no speed limits file now: download it again before X17 or X35.
 - **Published on GitHub:** `main` pushed at `c27f4a4`, and the pre-release `v0.1.0-2026-12-24.2` with the versionCode 5 APK (About shows `46acc79-dirty`: built just before that commit).
-- **Not on Play yet (23:30):** the internal testing release for versionCode 5 is an empty draft; its notes are typed into the open page but not saved. The owner adds the bundle by hand (the browser tool stops at about 10 MB), then publish and check it is live. The owner's phone still has versionCode 4 as far as known, where the download can't work.
+- **Live on Play internal testing** since 23:26 (seen in the Console); the owner added the bundle by hand, since the browser tool stops at about 10 MB. Not yet confirmed on the owner's phone: update from Play, then Settings → Speed limits → Download.
 - **Offered, not decided:** a Play upload service account (key outside this repo), so a build can be sent from the PC without the browser.
 - **Release builds need their own check:** debug builds hid this for two months. TESTING X16a before every Play upload.
 - **Bench:** the emulator has the release build on it; put the debug build back with `tools/bench.sh reload`. Bundles need the pinned NDK installed, or they carry no native symbols and say nothing.
