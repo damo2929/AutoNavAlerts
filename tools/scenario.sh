@@ -193,8 +193,8 @@ EOF
 two_cameras() {
   cat <<EOF
 == two-cameras (TESTING.md A22, A27): A61 southbound at 30 mph past two pairs of cameras, all facing our way.
-   In the first pair the second camera is 96 m on, so its 2nd alert (142 m) and the first's PASSING (46 m) come
-   on about the same fix; in the second pair it is 83 m on, so the PASSING comes about 1 s into the 2nd alert.
+   In the first pair the second camera is 134 m on, so its 2nd alert (180 m) and the first's PASSING (46 m) come
+   on about the same fix; in the second pair it is 122 m on, so the PASSING comes about 1 s into the 2nd alert.
 Pass when:
   A27  alert-debug: at each pair the PASSING starts at once ("cutIn … by=PASSING" when something was being said,
        then "start PASSING … waited=" of a few ms), and what was cut off is started again after it, or

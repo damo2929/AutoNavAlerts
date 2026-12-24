@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="bench-test">
   <!-- tools/scenario.sh two-cameras (TESTING.md A22, A27). Two pairs of invented cameras on the A61
-       southbound south of Clay Cross, 96 m and 83 m apart. course = direction of travel. -->
+       southbound south of Clay Cross, 134 m and 122 m apart. course = direction of travel. -->
   <wpt lat="53.15729" lon="-1.41446"><name>Test camera 40</name><course>170</course><type>Fixed</type></wpt>
-  <wpt lat="53.15643" lon="-1.41421"><name>Test camera 40</name><course>170</course><type>Fixed</type></wpt>
+  <wpt lat="53.15609" lon="-1.41411"><name>Test camera 40</name><course>170</course><type>Fixed</type></wpt>
   <wpt lat="53.15268" lon="-1.41322"><name>Test camera 40</name><course>177</course><type>Fixed</type></wpt>
-  <wpt lat="53.15193" lon="-1.41316"><name>Test camera 40</name><course>177</course><type>Fixed</type></wpt>
+  <wpt lat="53.15159" lon="-1.41313"><name>Test camera 40</name><course>177</course><type>Fixed</type></wpt>
 </gpx>
