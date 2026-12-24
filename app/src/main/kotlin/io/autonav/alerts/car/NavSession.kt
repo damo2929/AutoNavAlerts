@@ -209,7 +209,8 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         areaJob = lifecycleScope.launch {
             for ((i, wait) in LayoutProbeScreen.WAITS_MS.withIndex()) {
                 delay(wait)
-                if (surface.areaReported) return@launch
+                // An area replayed from before is confirmed by one ask; only a host that has said nothing is asked again.
+                if (surface.areaReported || (i > 0 && surface.areaKnown)) return@launch
                 if (screenManager.top !== home) continue
                 eventLog.record(EventLog.Channel.NAV, "Map", "layout probe opened (no visible area, ask ${i + 1})")
                 push(LayoutProbeScreen(carContext, surface, eventLog))
