@@ -12,7 +12,8 @@ import kotlin.math.min
  *
  * Policy: only a later stage replaces an earlier one still waiting for the same POI; a waiting
  * FIRST or SECOND is stale once the car is closer than [Utterance.staleBelowM]; PASSING goes first,
- * then priority, then distance; at least 400 ms between utterances; a stuck engine is freed by
+ * then priority, then distance; a PASSING cuts in on anything less being spoken, which is then said
+ * again if it still matters ([cutIn]); at least 400 ms between utterances otherwise; a stuck engine is freed by
  * [onWatchdog] (see [Config.watchdogBaseMs]), though one the engine still calls speaking is given
  * longer by [extendWhileSpeaking], up to [Config.watchdogCapMs]; an engine error is retried once,
  * then the caller falls back to the chime and banner. Ours is the only voice on the guidance
@@ -62,10 +63,12 @@ class SpeechScheduler(val config: Config = Config()) {
         val staleBelowM: Double?,
         val chime: Boolean,
         val queuedMs: Long,
+        /** The alert card these words belong to (§12.1: the cards follow the voice), or null for speech with no card. */
+        val cardId: Long? = null,
     )
 
     /** How an utterance ended, as recorded in the ring (§12.3 "Every decision is recorded"). */
-    enum class Outcome { SPOKEN, REPLACED, STALE, INTERRUPTED, TIMED_OUT, TTS_ERROR, MUTED, FOCUS_DENIED }
+    enum class Outcome { SPOKEN, REPLACED, STALE, CUT_IN, INTERRUPTED, TIMED_OUT, TTS_ERROR, MUTED, FOCUS_DENIED }
 
     /** One ring entry: the utterance, its outcome, when, and for a spoken one when it started and how long it waited. */
     data class Record(
@@ -77,8 +80,11 @@ class SpeechScheduler(val config: Config = Config()) {
         val byKind: AlertKind? = null,
         val detail: String? = null,
     ) {
-        /** False only for FOCUS_DENIED, which the utterance speaks through; every other outcome ends it. */
-        val terminal: Boolean get() = outcome != Outcome.FOCUS_DENIED
+        /**
+         * False for FOCUS_DENIED, which the utterance speaks through, and CUT_IN, after which it is
+         * said again or recorded REPLACED; every other outcome ends it.
+         */
+        val terminal: Boolean get() = outcome != Outcome.FOCUS_DENIED && outcome != Outcome.CUT_IN
 
         /** One line for the engine snapshot (§15.5): `KIND poi=… OUTCOME waited=…ms by=… detail`. */
         fun describe(): String = buildString {
@@ -89,7 +95,7 @@ class SpeechScheduler(val config: Config = Config()) {
         }
 
         /**
-         * The `Tts …` line of §15.5 for an outcome decided in here (done, replaced, dropped stale, muted),
+         * The `Tts …` line of §15.5 for an outcome decided in here (done, replaced, dropped stale, cut in on, muted),
          * or null for one the caller logs where it happens: INTERRUPTED (with the host's flag), TIMED_OUT
          * (the watchdog) and TTS_ERROR (the error path); FOCUS_DENIED is logged at the request.
          */
@@ -99,6 +105,7 @@ class SpeechScheduler(val config: Config = Config()) {
                 Outcome.SPOKEN -> "done ${u.kind} poi=${u.poiId} dur=${atMs - (startMs ?: atMs)} waited=${waitedMs ?: "-"}"
                 Outcome.REPLACED -> "replaced ${u.kind} poi=${u.poiId} by=$byKind"
                 Outcome.STALE -> "dropped ${u.kind} poi=${u.poiId} reason=stale ${detail ?: ""}"
+                Outcome.CUT_IN -> "cutIn ${u.kind} poi=${u.poiId} by=$byKind"
                 Outcome.MUTED -> "muted ${u.kind} poi=${u.poiId}"
                 else -> null
             }
@@ -179,6 +186,40 @@ class SpeechScheduler(val config: Config = Config()) {
         queue += u
         out += Decision.Queued(u)
         return out
+    }
+
+    /**
+     * A PASSING cuts in at once (DESIGN.md §12.3; owner, 2026-12-24): when [by], just offered and
+     * waiting, is a PASSING and something else is being spoken (a direction included), that ends
+     * here so [next] speaks [by] with no gap. It never cuts off another PASSING.
+     *
+     * What was cut off goes back in the queue as [requeueId], to be said again in full and still
+     * subject to staleness, unless something waiting already says it better (a later stage of the
+     * same POI, a newer direction or limit change): then it is REPLACED. The new id keeps a late
+     * engine callback for the old one from being taken for the repeat.
+     *
+     * Returns the utterance cut off, so the caller stops the engine, or null when nothing was.
+     */
+    fun cutIn(by: Utterance, nowMs: Long, requeueId: Long): Utterance? {
+        val cut = current ?: return null
+        if (by.kind != AlertKind.PASSING || cut.kind == AlertKind.PASSING || by !in queue) return null
+        // Not [finish]: the quiet gap runs from the last utterance that ended by itself.
+        current = null
+        currentStartMs = null
+        record(Record(cut, Outcome.CUT_IN, nowMs, byKind = by.kind))
+        val superseded = when {
+            cut.kind == AlertKind.LIMIT_CHANGE || cut.kind == AlertKind.GUIDANCE -> queue.any { it.kind == cut.kind }
+            cut.kind.isStage -> queue.any { it.poiId == cut.poiId && it.kind.isStage && it.kind > cut.kind }
+            else -> false
+        }
+        if (superseded) {
+            record(Record(cut, Outcome.REPLACED, nowMs, byKind = by.kind))
+        } else {
+            // One engine error is still all it gets.
+            if (retried.remove(cut.id)) retried.add(requeueId)
+            queue += cut.copy(id = requeueId)
+        }
+        return cut
     }
 
     /** The car's latest distance to a POI, for the staleness rule; kept only while it has speech queued. */

@@ -190,7 +190,8 @@ app/src/main/kotlin/io/autonav/alerts/
     NavTts.kt                 TextToSpeech on the navigation audio channel, audio focus (duck, never pause), drives the core SpeechScheduler; alerts and directions in one voice (§12.3)
   car/
     NavCarAppService.kt       The CarAppService Android Auto binds to; navigation category; host validator; geo:/NAVIGATE intents (§9.1)
-    NavSession.kt             One car session: creates MapSurface, PoiMarkerLayer, TripPublisher; starts/stops CarDataSource, AlertCoordinator and the recorder; CarAlertSink → banner; the screens' CarScreenHost (§8, §9)
+    NavSession.kt             One car session: creates MapSurface, PoiMarkerLayer, TripPublisher; starts/stops CarDataSource, AlertCoordinator and the recorder; CarAlertSink → AlertCards → banner; the screens' CarScreenHost (§8, §9)
+    AlertCards.kt             Shows the alert cards one after another in step with the voice: drives the core AlertCardQueue from NavTts's callbacks and a timer (§12.1)
     CarScreenHost.kt          What the car screens read from their session: the app's singletons (CarDeps), the display units, the MapSurface and the best-known limit for a report; NavSession is the one implementation, and the screens are typed against it so their templates can be built in JVM tests (§8, §15.1)
     CarDeps.kt                The car side's handle on the Hilt singletons (sessions and screens are built by the host) (§2)
     TripMapper.kt             NavInfo → RoutingInfo, TravelEstimate, Trip; displayKey so a template is re-sent only on change (§8, §12.4)
@@ -264,6 +265,7 @@ core/src/main/kotlin/io/autonav/alerts/core/
     AlertEngine.kt            The alert maths: Fix, AlertPoi, AlertStage, AlertEvent, RouteMatcher; the direction hard rule applied, stages, ratchet, the open average-speed zone as one Zone holder, fire() marks a stage, emits it and feeds the zone chain; AlertKind carries each kind's speech priority and isStage (§11, §11.1, §12.3)
     AlertTrace.kt             Verdict (with its `suppressed reason=` word) and ClearReason enums; directionMismatchDeg, the one place the camera direction rule is written (§11 step 3, hard rule 1); the engine's optional diagnostic hook (§11 step 10, §8.1)
     AlertTemplateRenderer.kt  {category} {speed} {units} {distance} {direction} templates (§7.2)
+    AlertCardQueue.kt         Which alert card is on the screen and which wait: most important first, each as its words start (§12.1)
     SpeechScheduler.kt        The speech queue policy: replace, stale, never drop PASSING, record ring; the watchdog extension while the engine still speaks; Record.describe()/logLine() (§12.3)
     AlertTraceLog.kt          The engine's trace as alert-debug lines and the PASSED passage summary; TraceInfo; mismatchDeg and reasonOf delegate to directionMismatchDeg and Verdict.reason (§11 step 10, §15.5)
   contacts/ContactMatch.kt    Name matching, postcodes, geocode cache key (§8.3)
@@ -1483,12 +1485,14 @@ flowchart TB
 flowchart TB
   E["AlertEvent + ActiveAlert from AlertCoordinator (alert thread)"] --> D["AlertDispatcher.dispatch(alert, event, speak, chime)"]
   D --> V{"CarAlertSink set and the map surface ready? (NavSession sets it while the car screen exists)"}
-  V -- yes --> B["AlertBannerView on the map, posted to the main thread (§12.1); host Alert only while the surface doesn't exist"]
+  V -- yes --> Q["AlertCards + AlertCardQueue (main thread): one card at a time, most important first, in step with the voice (§12.1)"]
+  Q --> B["AlertBannerView on the map; host Alert only while the surface doesn't exist"]
   V -- no --> N["Heads-up notification, navigation category, CarAppExtender, id = POI id (§12.2); Android Auto shows it over other apps"]
   D --> SP{"speak? (sound on for the set, not muted, not Silent mode)"}
   SP -- yes --> T["NavTts.speak(text, priority, poiId, chime, kind, distance, staleBelowM)"]
   SP -- no --> M["Visual only; the scheduler records MUTED"]
   T --> SS["SpeechScheduler (§12.3)"]
+  SS -- "words started / ended, by card id" --> Q
 ```
 
 *As built there is one notification path for "car connected, another app on top" and "phone only": the same navigation-category notification.*
@@ -1498,6 +1502,14 @@ The alert is drawn by us on the map surface, in the same `Presentation` as the s
 - **Where:** bottom, **centred on the car** (2026-12-24, `BannerPlacement`), clear of the speed panel (bottom right) and of the host's cards while one is up. It appears and goes in place (a short fade, no slide).
 - **What:** the set's icon, the alert text, a subtitle such as "140 yd · 20 mph", and a progress bar that runs for the alert's time (8 s, or 5 s when passing).
 - **Updates:** the SECOND and PASSING alerts for the same POI update the banner in place.
+- **Two alerts at once: one after another, the most important first** (owner, 2026-12-24: "should play one after another most important 1st"; cards "follow the voice"). Before, each new alert replaced the last at once, so when two fired on one fix the **least** important covered the passing alert. Now `AlertCardQueue` (`:core`, pure, tested), driven by `AlertCards`, holds the card showing and those waiting:
+  - **Nothing showing:** the card appears at once; it doesn't wait for the voice, for a direction being spoken or for a slow speech engine.
+  - **Another POI's card showing:** the new card waits until **its own words start**. A **PASSING takes the screen at once** (its speech cuts in too, §12.3), except from another PASSING; the card it displaces waits and comes back when its words are said again. A zone message for the camera just passed waits its turn as well, so it no longer wipes the passing card.
+  - **Skipped:** a waiting card goes only when its speech was dropped as stale or replaced (§12.3). An engine error still shows it.
+  - **Next:** when a card's time runs out (8 s, 5 s passing) or it is tapped, the most important waiting card shows, so no card waits forever even if the speech engine never answers.
+  - **Muted** (nothing to follow): the same order, **3 s** per card while others wait, else the normal time; a muted passing card always keeps its 5 s.
+  - The **active alert** (marker highlight, the camera's limit on the speed panel, a report's related camera) follows the same importance: a different POI's alert takes over only when it is at least as important or the current one's card time is over. The same POI's newer alert always takes over, so a zone's end still clears the zone's limit (§8.4).
+  - The heads-up notification (§12.2) is unchanged: one per POI, posted at once.
 - **Dismiss:** tap the banner (`SurfaceCallback.onClick`). There are no buttons on it: the map surface can't host them. **Mute** is in More on the action strip ("Mute alerts for 30 min").
 - **Size and look** (`AlertBannerView`):
   - height **96 dp**; width up to **640 dp**, leaving **140 dp** clear on each side (`SPEED_PANEL_CLEAR_DP`, as built) for the speed panel, now one 112 dp pill (§8.4), but never narrower than half the visible width
@@ -1506,9 +1518,9 @@ The alert is drawn by us on the map surface, in the same `Presentation` as the s
   - **GPU drawing** (2026-10-12): the card, icon and text are drawn once per alert (text shortened once, not per frame) into a **hardware layer**, a GPU texture freed when the banner hides; the progress bar is its own view whose `scaleX` is animated on the **render thread** (`ViewPropertyAnimator`), so nothing is redrawn while it runs. (Before, the whole banner was redrawn every 100 ms.)
   - **Map frame rate** (measured on the bench): the Navigation SDK draws the map into a `GLTextureView` and keeps rendering about 57 frames/s even when parked; hiding all our overlays or leaving follow mode doesn't change it, so it's the SDK's own (e.g. its location marker), not our code.
   - fade in and out over 150 ms; never slides
-- **Timing:** shown for 8 s, or 5 s for the passing alert; each new stage restarts the time. `AlertCoordinator` keeps the alert as "active" (for the markers and the diagnostics) for 12 s after the event, the banner's 8 s plus slack. The banner hides itself when the time runs out, or at once when tapped.
-- **Identity:** the banner remembers the POI id it's showing. A new alert for the same POI (2nd stage, passing) updates the text in place with no fade; a different POI fades the new one in.
-- **Threading:** `AlertDispatcher` calls `NavSession.showCarAlert` on the alert thread; the banner update is posted to the banner's own (main) thread. The tap hit-test in `MapSurface.onClick` compares the tap with the banner's bounds on the surface.
+- **Timing:** shown for 8 s, or 5 s for the passing alert, less when the next card's words start first (above); each new stage restarts the time. `AlertCoordinator` keeps the alert as "active" (for the markers and the diagnostics) for 12 s after the event, the banner's 8 s plus slack. The banner hides itself when the time runs out, or at once when tapped.
+- **Identity:** the banner remembers the POI id it's showing. A later stage for the same POI (2nd stage, passing) updates the text in place with no fade; a different POI fades in when its turn comes.
+- **Threading:** `AlertDispatcher` calls `NavSession.showCarAlert` on the alert thread; `AlertCards` posts to the main thread, where the queue, its timer, `NavTts`'s callbacks and the banner all run. The tap hit-test in `MapSurface.onClick` compares the tap with the banner's bounds on the surface.
 - **Tap delivery:** `SurfaceCallback.onClick` needs car API 5+ and a template that passes clicks to the surface. If a host doesn't deliver it, the banner still goes by itself after its time, and Mute is in More. **To confirm on the DHU** (TESTING.md A2b).
 - **Fallback:** if the map surface isn't ready, the host `Alert` is used as before (`Alert.Builder(alertId = poi.id, title, 8000)`, icon, subtitle, Dismiss and Mute 30 min actions; car-app API ≥ 5).
 - No template message for the alert: the banner is the only alert surface on the map (one element per job, §8; 2026-10-13). The host `Alert` fallback above is used only while the map surface doesn't exist, never alongside the banner.
@@ -1542,10 +1554,11 @@ The alert is drawn by us on the map surface, in the same `Presentation` as the s
 - **Speech policy** (2026-10-12; `SpeechScheduler` in `:core`, pure with an injected clock and tested; `NavTts` drives it and is the only speech serialiser, since the engine never drops an event, §11 step 7):
   - **Ours is the only voice on the guidance channel**: the Navigation SDK's is off while we speak the directions (above), and it only comes back when our speech has failed, so the two never speak together. The detection of another guidance player and the bounded waits behind it (2 s for a stage, 0.5 s for a PASSING, a busy channel ignored after 5 s), built when the SDK spoke its own prompts, were removed on 2026-10-23 (owner: clean up what was left from when Google did the voice).
   - **Staleness by distance** (`staleBelowM`): a waiting FIRST or SECOND is not spoken once the car is already closer than the stage's distance makes sense for (it would be announcing a camera it's nearly at); PASSING is **never dropped**.
+  - **A passing alert cuts in at once** (owner, 2026-12-24): a PASSING offered while anything else is being spoken, a direction included, **stops it and speaks straight away**, with no 400 ms gap (before, it waited for the sentence to end). It never cuts off another PASSING: the second waits. What was cut off is **said again in full afterwards**, unless it no longer matters: an earlier stage of the same POI, or a direction or limit change with a newer one waiting, is `REPLACED`; a FIRST, SECOND or direction out of date by then goes by the staleness rule. Recorded as `CUT_IN` (not an end: the repeat's own outcome follows). `SpeechScheduler.cutIn`; the repeat gets a new utterance id, so a late engine callback for the cut-off one can't be taken for it.
   - **Same POI**: only a **later stage** replaces an earlier one still waiting (the newest stage wins); the replaced one is recorded as `REPLACED`. SECOND/OVERSPEED jump the queue; otherwise first come, first served.
   - **Speaking watchdog**: `speaking` is cleared by `onDone`, `onError` and **`onStop(id, interrupted)`** (an interruption by the car's audio handling used to leave the flag set forever, so every later alert queued silently), and by a timeout of **3000 + 120 × characters ms, capped at 15 s** (`TTS_STUCK`). While the engine still reports `isSpeaking` the deadline is extended in 1.5 s steps (`SpeechScheduler.Config.watchdogExtendMs`, the rule lives in the scheduler since 2026-10-25) up to 15 s from `onStart` rather than cutting the sentence off: numbers speak far longer than their characters ("148 yards" is "one hundred and forty-eight yards"), and on the bench the old 1500 + 70/char allowance killed every SECOND mid-sentence (2026-10-13).
   - **Errors**: a non-SUCCESS `speak()` or `onError` → **retry once**, then the chime plus the banner and a one-off toast, so an alert is never silently lost; the audio-focus request's result is recorded.
-  - **Every decision is recorded** (`QUEUED / REPLACED / SPOKEN / DROPPED reason / INTERRUPTED / TTS_ERROR status / TTS_STUCK`) in a 50-entry ring shown in car More → Alerts and the phone's Diagnostics, and written to `alert-debug.log` (§15.5); `spoken`/`spokenDelayMs` are written back onto the STAGE event, so a silent alert can always be explained.
+  - **Every decision is recorded** (`QUEUED / REPLACED / SPOKEN / DROPPED reason / CUT_IN / INTERRUPTED / TTS_ERROR status / TTS_STUCK`) in a 50-entry ring shown in car More → Alerts and the phone's Diagnostics, and written to `alert-debug.log` (§15.5); `spoken`/`spokenDelayMs` are written back onto the STAGE event, so a silent alert can always be explained.
 ```mermaid
 flowchart TB
   O["NavTts.speak → scheduler.offer(utterance)"] --> MU{"muted?"}
@@ -1553,6 +1566,8 @@ flowchart TB
   MU -- no --> SAME{"same POI already waiting?"}
   SAME -- "later stage" --> R1["REPLACED: the newest stage wins"]
   SAME -- "no" --> Q["QUEUED: SECOND and OVERSPEED jump the queue; PASSING has the top priority; GUIDANCE sits at 80"]
+  Q -- "a PASSING while something else speaks" --> CI["cutIn: stop it (CUT_IN); it goes back in the queue to be said again, or REPLACED if superseded"]
+  CI --> NX
   Q --> NX["scheduler.next(now) on every change"]
   NX --> STL{"stale by distance? (FIRST and SECOND only; a prepare prompt inside the now distance)"}
   STL -- yes --> R2["DROPPED stale (PASSING is never dropped)"]
@@ -1820,7 +1835,8 @@ After that, users never set anything up: they press **Create a key with my Googl
   - heading lost below 2 m/s
   - **Added 2026-10-12**, with a noisy-track builder (straight or arc, gaussian σ, speed profile, chord-derived heading and accuracy): defaults at 70 and 30 mph; the 1st on schedule with σ = 2.5 m; compass-quantised bearings (a 45° camera alerts on a 60° road, not at 95°; BOTH ±180); gentle bend R = 800 m with all three stages, sharp bend R = 250 m late but never missed; `camera_30DegBend_directionPassesViaBearingToCamera` and `oppositeCameraStillRejectedOnABend` (the direction **hard-rule regression**, §11 step 3); facing-away needs confidence and hysteresis; an opposite camera dimmed and silent with a good heading; no stage lost with two cameras 150 m apart; parked jitter doesn't consume stages; stale fired state expires; the tracked latch holds through a heading blip; passing while crawling; braking doesn't delay the 1st (ratchet); muted still emits passing; heading clears after a stationary hold; route-ahead-only; `traceReportsWhyACameraWasSuppressed` over the wrong-way and parallel-road tracks; `leadSliderScalesStages` (15 s → 469/235 m at 70 mph; 60 s → 1877/938 m; floors hold at 20 mph) and `secondIsHalfOfFirst`.
 - **AlertEngineReplayTest** over `core/src/test/resources/drives/*.jsonl` (FIX records exported from the debug log, synthetic POIs: no PGW data in the repo) and **DriveReplayTest** (env-gated by `DRIVE_CSV`/`DRIVE_POIS`, §15.5).
-- **SpeechSchedulerTest** (`:core`): interruption, later-stage replacement only, locale failure with one retry, distance staleness, directions (GUIDANCE: replaced by a newer one, before camera stages but after PASSING, kept by mute, stale by distance), PASSING never dropped, the watchdog timeout.
+- **SpeechSchedulerTest** (`:core`): interruption, later-stage replacement only, locale failure with one retry, distance staleness, directions (GUIDANCE: replaced by a newer one, before camera stages but after PASSING, kept by mute, stale by distance), PASSING never dropped, PASSING cutting in and what it cut off said again (2026-12-24), the watchdog timeout.
+- **AlertCardQueueTest** (`:core`, 2026-12-24): one card at a time, most important first, in step with the voice; PASSING takes the screen; stale and replaced cards skipped; muted turns; a speech engine that never answers (§12.1).
 - **FollowWatchdogTest**: no action while guiding, on the preview or without an SDK fix; refollow on the 1st miss; rebuild on the 3rd miss ≥ 5 s apart; reset within 500 m; a 4 km free-drive jump recovers.
 - **EcoReaskPolicyTest**: grace, once a minute, fastest selected → skip, not guiding → skip, only after the SDK's reroute. **GuidanceStateTest**: stop resets everything; abandoning the preview while guiding is a no-op; the Recents insert survives the preview screen popping.
 - **LimitLookaheadTest** (synthetic index): straight 50→30 at 400 m; a curve of 6 pieces; a junction where straight on keeps 50 and the side road is 30 → only the continuation is reported; route-based lookahead across a turn.
@@ -1913,7 +1929,7 @@ Setup: phone with Android Auto developer mode → "Start head unit server"; `adb
 | `Alerts` | alert | `cache n= cell=`, `mute …`, `quiet poi=`, `limitAhead new= d= via=`, `limitChanged a→b` |
 | engine `Trace` | alert | `enter` / `leave`; `suppressed reason=direction\|offRoad\|notAhead\|notMoving\|noHeading\|muted\|quiet d= offAxis= hdg= camBrg= dir= lateral= allowed=`; `stage KIND poi= set= d= spd= hdg= brg= expectedD= late= overspeed= spoken= spokenDelayMs=`; `stateClear reason=`; `dim`/`undim` with bearingDiff and headingAcc; `zone enter/exit/overspeed` |
 | `Dispatch` | alert | `shown via=car\|notification\|none` |
-| `Tts` | alert | `queued`, `start waited= queue=`, `done dur=`, `replaced`, `dropped reason=`, `interrupted`, `error status=`, `stuck`, `focus=` |
+| `Tts` | alert | `queued`, `start waited= queue=`, `done dur=`, `replaced`, `dropped reason=`, `cutIn … by=`, `interrupted`, `error status=`, `stuck`, `focus=` |
 | `PASSED` | alert | one line per camera when its state clears (below) |
 
 **The trace hook** (§11 step 10): `fun interface Trace` with `verdict(...)`, `stage(...)` and `cleared(...)`, an optional `AlertEngine` constructor parameter, zero cost when null, called only on a verdict change inside the lookahead. `Verdict` is the one enum the marker layer uses (§8.1).
