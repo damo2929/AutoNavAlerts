@@ -1,12 +1,12 @@
-# Checkpoint: session 13 (2026-12-24, PC `fedora`: alerts one after another, the car centres itself, Navigation SDK 8.2.0, arm64 only; **four local branches, nothing pushed; read §4l first**); earlier sessions below
+# Checkpoint: session 13 (2026-12-24, PC `fedora`: alerts one after another, the car centres itself, Navigation SDK 8.2.0, arm64 only; **all merged to `main` and pushed; read §4l first**); earlier sessions below
 
 > Read this first when resuming. Then read [DESIGN.md](DESIGN.md) (the source of truth), [TESTING.md](TESTING.md) (the bench guide) and [docs/SETTINGS.md](docs/SETTINGS.md).
 > The code is AI-assisted (Claude). Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.**
 
 ## 1. Where things stand
 
-- **Repo:** `git@github.com:damo2929/AutoNavAlerts.git`. `main` = `46a2e30` (2026-11-01: code_shrink rebased, version 0.1.0-2026-11-01). **Everything since is on `route-ready-follow-events`** (11 commits to `004b9f5`, pushed): the owner merges it with `git push origin origin/route-ready-follow-events:main` (fast-forward; the agent's push to main is blocked by the permission system). The local checkout `/home/damien/sources/AutoNavAlerts` is still on `code_shrink` with old uncommitted work (now all committed on the branch); the session worked in the worktree `$SCRATCHPAD/rebase-wt`.
-- **Build:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug` is green at `004b9f5` (core 476 with 6 env-gated skips, app 570; `ListScreensTest`/`MoreScreenTest` flake under load, ISSUES B14).
+- **Repo:** `git@github.com:damo2929/AutoNavAlerts.git`. Everything is on `main` (2026-12-24, §4l). `more_playing` stays as an old local branch; what was still wanted from it is listed in §4l "Next".
+- **Build:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` is green (§4l).
 - **Version:** 0.1.0-2026-11-01, versionCode 3 (not yet uploaded to Play; the release APK/bundle at this version were not rebuilt).
 
 **Test bench on this PC:**
@@ -334,7 +334,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 
 ## 4l. Session 13 (2026-12-24, PC `fedora`): alerts in turn, self-centring, SDK 8.2.0, arm64 only
 
-**Nothing is pushed.** `main` = `origin/main` = `bfb7132`. Local branches:
+**Merged to `main` and pushed on 2026-12-24** (owner: "push it and merge to main"), a fast-forward from `bfb7132` with all of these branches in it:
 
 | Branch | At | What | State |
 |---|---|---|---|
@@ -362,7 +362,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 **Next:**
 1. **The rest of `more_playing`** was compared by its CHANGELOG of 2026-10-27: the turn card, Stop X, dark buttons and route names are over (`october-car-screen`, seen on the DHU 21:30 to 21:36: the X 12 px under the card and in line with it, a tap ends the route, `caller=DRIVER`, car at x = 997 to 1001). Not brought over: the Google issue watcher (`tools/check-google-issues.sh` and its workflow) and `drive.py --route-file`. To look at: the alert banner's new width in guidance beside the music panel, several route rows with their roads, 800×480.
 2. Save the same Maps key on the phone screen with the car screen up: no crash.
-3. The owner decides what to merge and push.
+3. A release build on the owner's phone before the next Play upload (bump `versionCode`).
 4. Not tested: muted alerts in turn; a passing alert over a spoken direction; the map as the host's right-hand panel; a release build on the owner's phone.
 
 **Seen, not fixed:** at 800×480 recenter overlaps the speed panel. **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
