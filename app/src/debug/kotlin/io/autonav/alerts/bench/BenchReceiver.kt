@@ -230,6 +230,11 @@ class BenchReceiver : BroadcastReceiver() {
                 b.show(-1L, null, banner, "300 yd · 30 mph", 8_000)
                 b.post { Log.i(TAG, "Banner at x=${b.left} y=${b.top} ${b.width}x${b.height} in ${(b.parent as View).width}x${(b.parent as View).height}") }
             }
+            // A tap on the map at x,y in surface pixels, as the host delivers one (the DHU has no tap command): the Stop X, the pills.
+            intent.hasExtra("tap") -> main.post {
+                val (x, y) = intent.getStringExtra("tap").orEmpty().split(',').map { it.trim().toFloat() }
+                session.surface.onClick(x, y)
+            }
             // The More screen (DESIGN.md §8), for screenshots and the no-shake check (TESTING.md U2).
             intent.getBooleanExtra("more", false) -> push(session) { MoreScreen(session.carContext, session) }
             // More → Alerts (the speech records) and Recents, each with its last row (DESIGN.md §8, §8.2).

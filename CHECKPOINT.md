@@ -341,9 +341,10 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 | `alerts-one-after-another` | `40411cd` | Alert cards in turn, the passing alert cuts in (DESIGN §12.1, §12.3) | Committed; seen working on the DHU |
 | `car-self-centre` | `f8869e2` | The car centres itself whatever the host reports, hard rule 13 (DESIGN §8) | Committed; seen working on the DHU |
 | `bench-combined` | `d184457` | The two merged, for the bench only | Committed |
-| `sdk-8.2` (checked out) | `d184457` + **uncommitted changes, and the More menu fix** | SDK port, arm64 only, clean-up | **Not committed**; last step not checked on the bench |
+| `sdk-8.2` | `187fe3a` | SDK port, arm64 only, five-row More menu, B8 and B14 | Committed; seen working on the DHU |
+| `october-car-screen` (checked out) | on top of `sdk-8.2` | The 27 October car screen from `more_playing`: trip on the turn card, Stop X, dark buttons, road names | Committed; seen working on the DHU |
 
-**In the uncommitted `sdk-8.2` work:**
+**In `sdk-8.2`:**
 - Navigation SDK 8.0.0 → **8.2.0**, Car App Library 1.7.0 → **1.8.0** (security fix), Places 6.0.2 → **6.1.0**; Guava 33.7.2 and protobuf-javalite 3.25.9 held at their security-fixed versions.
 - Routes API routes are set with `setDestinationsWithToken` (`CustomRoutesOptions` is deprecated). `LayoutProbeScreen` uses `NavigationTemplate` with its turn card loading (the route preview template is deprecated). `BLUETOOTH_SCAN`, merged in by 8.2.0, removed and the feature off. SDK traffic prompts and incident cards off. The one deprecated Google call left is the follow zoom (ISSUES L8, no replacement).
 - **Maps key crash fixed, not yet tried on a device:** the SDK takes one key per run, so saving the key with the app running crashed it (emulator, 20:16). Same key: nothing happens; another key: "Close and reopen the phone app" (`RESTART_NEEDED`).
@@ -357,12 +358,12 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 **The More menu's jump (owner, 21:09: "look at the shake on the menu again"; "we had fixed this before so we have some regressions"):** a regression, not the SDK port: Car App 1.7.0 jumps the same. The five-row menu the owner decided on 2026-10-27 was only on `more_playing`. Android Auto slides a list of six rows or more at every live change and only fades one of five (DESIGN §8 "no shake"). Restored, and measured at 30 mph: 0 jumps in 90 frames (14 before), 16 faint fades. The owner: "looking better". From the same branch: ISSUES B8 (More → Alerts and Recents crashed) fixed, both seen open on the DHU. The Recents icon's path was wrong, redrawn.
 
 **Next:**
-1. **Owner to decide which other `more_playing` work to bring over**: it has two commits (28 Oct) that never reached `main`; compare with its CHANGELOG 2026-10-27.
+1. **The rest of `more_playing`** was compared by its CHANGELOG of 2026-10-27: the turn card, Stop X, dark buttons and route names are over (`october-car-screen`, seen on the DHU 21:30 to 21:36: the X 12 px under the card and in line with it, a tap ends the route, `caller=DRIVER`, car at x = 997 to 1001). Not brought over: the Google issue watcher (`tools/check-google-issues.sh` and its workflow) and `drive.py --route-file`. To look at: the alert banner's new width in guidance beside the music panel, several route rows with their roads, 800×480.
 2. Save the same Maps key on the phone screen with the car screen up: no crash.
-3. Commit `sdk-8.2`; the owner decides what to merge and push.
+3. The owner decides what to merge and push.
 4. Not tested: muted alerts in turn; a passing alert over a spoken direction; the map as the host's right-hand panel; a release build on the owner's phone.
 
-**Waiting on the owner:** the alert title is cut short in guidance beside the music panel ("Fixed ahead, 40…"): smaller text was proposed, no answer. **Seen, not fixed:** at 800×480 recenter overlaps the speed panel. **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
+**Seen, not fixed:** at 800×480 recenter overlaps the speed panel. **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
 
 **Bench tools:** `tools/scenario.sh two-cameras` (A22, A27). The DHU can't be tapped from a script; closing the music panel needs the owner's click (bottom-left icon).
 
@@ -393,7 +394,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **HARD RULE: nothing on the car screen that doesn't work, and nothing shown twice** (user, 2026-10-13: "nothing should be showing on the UI that doesn't function"; "ensure you're not placing duplicate functionality on the display as the screen estate [is] to be maintained"). The SDK's own controls are dead on Android Auto (no touch reaches the SDK view) and must be off/hidden (DESIGN.md §8 step 6); one element per job (one stop, one turn card, one recenter, one speed/limit, one alert surface); every UI change is checked on a DHU screenshot during guidance by whoever makes it, without being asked.
 - **HARD RULE: the car centres itself in the middle of the map, regardless of what Android Auto reports** (owner, 2026-10-27, and 2026-12-24: "its a hard requirement that it self centres regardless"). DESIGN §8 "The car centres itself".
 - **HARD RULE: no shake on the car screen** (user, 2026-10-13: "make sure it's a hard requirement not to cause the shake"): never re-send a template or redraw a view on a timer with unchanged content; invalidate only when a visible line changed (the More screen's 1 Hz ticker did it and the rows juddered while parked).
-- **HARD RULE: one cancel on the car screen, Google's** (user, 2026-10-13: "we just need one the google provided on[e]"): the X on the host's travel-estimate card ends a route; we never add a Stop/Done action of our own.
+- **HARD RULE: one cancel on the car screen** (owner, 2026-10-13). **Since 2026-10-27 it is our dark Stop X under the turn card**; the trip's time, distance and arrival are on the turn card and the host's bottom card, with Google's X, is not sent. The X is the one button allowed on the left. Map buttons are always dark. DESIGN §8.
 - **Passing alert 3 s ahead, ≥ 50 yd; 1st and 2nd measured out from it** (owner, 2026-11-01: "it needs to fire at 50 yards at 10mph and then work out my speed there after", "the rest of the alert stages should then work out from that"; chose 50 yd floor + time to speak, and passing + N s / N/2 s). Was 1 s, ≥ 20 yd. DESIGN §11.1.
 - **Two alerts at once: one after another, most important first** (owner, 2026-12-24): the cards follow the voice, and a passing alert cuts in at once on anything less important being spoken, which is then said again if it still matters. DESIGN §12.1, §12.3.
 - **arm64-v8a only**, release and debug (owner, 2026-12-24: "only build for arm64"); APK under 50 MB. DESIGN §14.

@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 class MapButtonsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val night = Color.argb(235, 32, 33, 36)
-    private val edge = Color.rgb(218, 220, 224)
 
     @Test fun recenterIsA56DpDisc() {
         val b = MapButtonView(context, R.drawable.ic_action_zoom_in) {}
@@ -65,19 +64,11 @@ class MapButtonsTest {
         assertEquals(112, b.measuredHeight)
     }
 
-    @Test fun byNightTheDiscIsDarkWithNoEdge() {
-        val b = MapButtonView(context, R.drawable.ic_action_zoom_in) {}
-        assertTrue("night is the default", b.dark)
-        val f = RecordingCanvas.frameOf(b)
-        val disc = f.circles.single()
+    /** Always dark, like the host's own buttons (owner, 2026-10-27). */
+    @Test fun theDiscIsDarkWithNoEdge() {
+        val disc = RecordingCanvas.frameOf(MapButtonView(context, R.drawable.ic_action_zoom_in) {}).circles.single()
         assertEquals(night, disc.color)
         assertEquals(Paint.Style.FILL, disc.style)
-    }
-
-    @Test fun byDayTheDiscIsWhiteWithAHairlineEdge() {
-        val b = MapButtonView(context, R.drawable.ic_action_zoom_in) {}.apply { dark = false }
-        val f = RecordingCanvas.frameOf(b)
-        assertEquals(listOf(Color.WHITE to Paint.Style.FILL, edge to Paint.Style.STROKE), f.circles.map { it.color to it.style })
     }
 
     @Test fun recenterRunsItsTapAction() {
@@ -85,20 +76,6 @@ class MapButtonsTest {
         val b = MapButtonView(context, R.drawable.ic_action_zoom_in) { taps++ }
         b.onTap()
         assertEquals(1, taps)
-    }
-
-    @Test fun dayNightRedrawsOnlyOnAChange() {
-        val buttons = listOf(MapButtonView(context, R.drawable.ic_action_zoom_in) {}, ZoomPillView(context) {}, MapTypeButtonView(context))
-        for (b in buttons) {
-            shadowOf(b).clearWasInvalidated()
-            b.dark = true
-            assertFalse("${b.javaClass.simpleName}: same day/night, no redraw", shadowOf(b).wasInvalidated())
-            b.dark = false
-            assertTrue("${b.javaClass.simpleName}: day redraws", shadowOf(b).wasInvalidated())
-            shadowOf(b).clearWasInvalidated()
-            b.dark = false
-            assertFalse(shadowOf(b).wasInvalidated())
-        }
     }
 
     @Test fun zoomPillTopHalfZoomsInBottomHalfOut() {
@@ -112,16 +89,12 @@ class MapButtonsTest {
         assertEquals(listOf(1f, 1f, -1f, -1f), steps)
     }
 
-    @Test fun zoomPillHairlineFollowsDayAndNight() {
-        val z = ZoomPillView(context) {}
-        val nightLine = RecordingCanvas.frameOf(z).ops.single { it.kind == "rect" }
-        assertEquals(Color.argb(90, 255, 255, 255), nightLine.color)
-        z.dark = false
-        val dayLine = RecordingCanvas.frameOf(z).ops.single { it.kind == "rect" }
-        assertEquals(edge, dayLine.color)
+    @Test fun zoomPillHasAHairlineBetweenItsHalves() {
+        val line = RecordingCanvas.frameOf(ZoomPillView(context) {}).ops.single { it.kind == "rect" }
+        assertEquals(Color.argb(90, 255, 255, 255), line.color)
         // Over the middle 60 % of the width.
-        assertEquals(112 * 0.2f, dayLine.x, 0.01f)
-        assertEquals(112 * 0.6f, dayLine.size, 0.01f)
+        assertEquals(112 * 0.2f, line.x, 0.01f)
+        assertEquals(112 * 0.6f, line.size, 0.01f)
     }
 
     @Test fun satellitePillNamesTheTypeATapSwitchesTo() {
@@ -131,19 +104,14 @@ class MapButtonsTest {
         assertEquals("Map", RecordingCanvas.frameOf(t).texts.single().text)
     }
 
-    @Test fun satellitePillLabelColourFollowsDayAndNight() {
-        val t = MapTypeButtonView(context)
-        val nightFrame = RecordingCanvas.frameOf(t)
-        assertEquals(Color.WHITE, nightFrame.texts.single().color)
-        assertEquals(night, nightFrame.roundRects.single().color)
-        t.dark = false
-        val dayFrame = RecordingCanvas.frameOf(t)
-        assertEquals(Color.rgb(60, 64, 67), dayFrame.texts.single().color)
-        assertEquals(listOf(Color.WHITE, edge), dayFrame.roundRects.map { it.color })
+    @Test fun satellitePillIsDarkWithAWhiteLabel() {
+        val f = RecordingCanvas.frameOf(MapTypeButtonView(context))
+        assertEquals(Color.WHITE, f.texts.single().color)
+        assertEquals(night, f.roundRects.single().color)
     }
 
     @Test fun satellitePillRedrawsOnEverySetEvenUnchanged() {
-        // Pinned as built: unlike `dark`, the `satellite` setter redraws on an unchanged value. The one caller
+        // Pinned as built: the `satellite` setter redraws on an unchanged value. The one caller
         // (`MapSurface.satellite`, guarded in NavSession by `if (surface.satellite != …)`) only sets it on a
         // change, so hard rule 3 holds in practice; reported as a gap.
         val t = MapTypeButtonView(context)

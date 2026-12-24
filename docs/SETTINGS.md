@@ -191,7 +191,7 @@ There is nothing to switch on.
 
 | File | What it records |
 |---|---|
-| `debug-nav` | Routes, the map and navigation: destinations set, route status, guidance start and stop (and who stopped it: the X on the car's card, arrival, or a new Maps key), reroutes, map follow and rebuild decisions, the location feed (a sample every 5 seconds, car and phone handovers, heading and speed sources, gaps), and the speed panel's limit source |
+| `debug-nav` | Routes, the map and navigation: destinations set, route status, guidance start and stop (and who stopped it: the X on the map, the car, arrival, or a new Maps key), reroutes, map follow and rebuild decisions, the location feed (a sample every 5 seconds, car and phone handovers, heading and speed sources, gaps), and the speed panel's limit source |
 | `alert-debug` | Alerts and camera details: the cameras loaded, each camera entering and leaving the lookahead, why one was **not** alerted (direction, off the road, not ahead, not moving, no heading, muted, quiet), each stage fired with its distance, speed, heading and the camera's bearing, every speech decision (queued, replaced, spoken, dropped, interrupted), and one `PASSED` line per camera as you pass it, saying what was done |
 
 - Lines are collected in memory and written in 15-second blocks. Each block is headed with its time span and a summary of the fixes seen. If the app is killed, up to the last 15 seconds is lost. The block headers show any gap.
@@ -490,8 +490,9 @@ Technical detail: DESIGN.md §8, §12.3.
 | **Satellite map** | The same switch as on the phone (section 1.4) |
 | **Mute 30 min** on an alert card | Silences that one set for 30 minutes |
 
-While navigating, **Recents** leaves the action strip (it is still under More).
-Nothing of ours stops the route: the **X** on Google's travel-estimate card at the bottom left of the map ends it.
+While navigating, **Recents** leaves the action strip (your recent places are also in Search before you type).
+The time left, distance left and arrival time are on the turn card at the top.
+The dark **X** under that card stops the route.
 When you arrive, the route ends by itself and a message says "You have arrived at …".
 Searching for somewhere else while navigating shows its route. **Go** switches to it. **Back** returns to the route you were on.
 Google's own arrival card, header, recenter button, speedometer and trip progress bar are not shown on the car map. The turn card, our speed panel and our recenter button are the live ones.

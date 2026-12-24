@@ -69,7 +69,7 @@ class RoutePreviewScreenTest {
     private val efficient = EcoRoutes.Route("t2", seconds = 3_900, meters = 58_000, freeFlowSeconds = 3_800)
     private val pair = RouteView(
         destination = tesco, selected = 1,
-        choices = listOf(RouteChoice("Fastest", fastest, efficient = false), RouteChoice("Energy-efficient (EV)", efficient, efficient = true)),
+        choices = listOf(RouteChoice("Fastest", fastest, efficient = false), RouteChoice("Energy-efficient", efficient, efficient = true)),
     )
 
     @Test fun withoutAKeyThePreviewSaysWhyAndOffersBack() {
@@ -139,6 +139,19 @@ class RoutePreviewScreenTest {
         assertEquals("Go · Energy-efficient", t.navigateAction!!.title.toString())
     }
 
+    /** Every row says its main road, and Go stays short (owner, 2026-10-27). */
+    @Test fun rowsNameTheirMainRoad() {
+        val view = RouteView(destination = tesco, selected = 2, choices = listOf(
+            RouteChoice.named("Fastest", fastest.copy(description = "M1 and A38"), efficient = false),
+            RouteChoice.named("Energy-efficient", efficient, efficient = true),
+            RouteChoice.alternative(1, fastest.copy(token = "t3", description = "A61")),
+        ))
+        val s = preview(RouteOption(0, 0, 0), view)
+        assertEquals(listOf("   · Fastest via M1 and A38", "   · Energy-efficient", "   · Via A61"), s.rows().map { it.titleText })
+        assertEquals("Go · Via A61", s.template().navigateAction!!.title.toString())
+        assertEquals("Alternative 2", RouteChoice.alternative(2, fastest).label)
+    }
+
     @Test fun selectingFastestNamesItOnGo() {
         val t = preview(RouteOption(0, 0, 0), pair.copy(selected = 0)).template()
         assertEquals(0, t.itemList!!.selectedIndex)
@@ -156,7 +169,7 @@ class RoutePreviewScreenTest {
 
     @Test fun aRouteWithoutTrafficDataHasNoQueueLine() {
         val unknown = EcoRoutes.Route("t3", 600, 9_000)
-        val view = RouteView(destination = tesco, choices = listOf(RouteChoice("Fastest", unknown, false), RouteChoice("Energy-efficient (EV)", unknown, true)))
+        val view = RouteView(destination = tesco, choices = listOf(RouteChoice("Fastest", unknown, false), RouteChoice("Energy-efficient", unknown, true)))
         val row = preview(RouteOption(0, 0, 0), view).rows()[0]
         assertEquals(listOf("  "), row.lines)
     }

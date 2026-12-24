@@ -43,12 +43,14 @@ class EcoRoutes @Inject constructor(
      * One route Google offers: its [token] for `Navigator.setDestinationsWithToken`, [seconds] with today's
      * traffic (`duration`), [meters] along it, and [freeFlowSeconds] without traffic
      * (`staticDuration`, null when Google gave none). The derived properties are what the
-     * preview's rows show (§8.3a "Traffic on each route").
+     * preview's rows show (§8.3a "Traffic on each route"). [description] is Google's name for the
+     * route, its main road ("M1 and A38"), or null when it gave none.
      */
     data class Route(
         val token: String, val seconds: Int, val meters: Int, val freeFlowSeconds: Int? = null,
         /** Metres from the start to the first stretch Google expects to be jammed when you get there; null = none. */
         val firstJamMeters: Int? = null,
+        val description: String? = null,
     ) {
         /** Rough minutes until you reach that first queue (its share of the route × the route's time). */
         val minutesToFirstJam: Int? get() = firstJamMeters?.let { m ->
@@ -148,7 +150,7 @@ class EcoRoutes @Inject constructor(
         val req = Request.Builder().url(URL)
             .header("X-Goog-Api-Key", key)
             .header("X-Goog-FieldMask", "routes.routeToken,routes.routeLabels,routes.duration,routes.staticDuration,routes.distanceMeters," +
-                "routes.polyline.encodedPolyline,routes.travelAdvisory.speedReadingIntervals")
+                "routes.polyline.encodedPolyline,routes.travelAdvisory.speedReadingIntervals,routes.description")
             // The key is restricted to this app (§1.4); a REST call must say which app it is.
             .header("X-Android-Package", context.packageName)
             .header("X-Android-Cert", certHex)
@@ -237,7 +239,7 @@ class EcoRoutes @Inject constructor(
                 val token = r?.optString("routeToken")?.ifBlank { null } ?: return null
                 val seconds = r.optString("duration").removeSuffix("s").toDoubleOrNull()?.toInt() ?: return null
                 val free = r.optString("staticDuration").removeSuffix("s").toDoubleOrNull()?.toInt()
-                return Route(token, seconds, r.optInt("distanceMeters"), free, firstJam(r))
+                return Route(token, seconds, r.optInt("distanceMeters"), free, firstJam(r), r.optString("description").ifBlank { null })
             }
             val defaultJson = all.firstOrNull { "DEFAULT_ROUTE" in labels(it) } ?: all.firstOrNull()
             val efficientJson = all.firstOrNull { "FUEL_EFFICIENT" in labels(it) } ?: defaultJson

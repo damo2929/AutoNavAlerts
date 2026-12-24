@@ -143,10 +143,9 @@ class RoutePreviewScreen(
                 val icon = if (choices.size == 1) null else routeIcon(selected = i == sel)
                 // The card's width is the host's; keep the text short so it wraps less: the route's
                 // name goes on the title line beside the time, the traffic on the line below.
-                val name = if (c.efficient && choices.size > 1) "Energy-efficient" else c.label
                 // The selected route's low bridges, if any, take the queue line: only its geometry is known (§6.5).
                 val second = if (i == sel) bridgeLine ?: routeQueue(c.route) else routeQueue(c.route)
-                items.addItem(routeRow(c.route.seconds, c.route.meters, routeTraffic(c.route), icon, title = " · $name", second = second))
+                items.addItem(routeRow(c.route.seconds, c.route.meters, routeTraffic(c.route), icon, title = " · ${c.label}", second = second))
             }
             items.setSelectedIndex(sel)
             items.setOnSelectedListener { i ->
@@ -188,12 +187,12 @@ class RoutePreviewScreen(
             .apply { second?.let { addText(it) }; icon?.let(::setImage) }.build()
     }
 
-    /** "Go", or with several routes "Go · Fastest" / "Go · Energy-efficient" / "Go · Alternative 1", so it's clear which one Go uses. */
+    /** "Go", or with several routes "Go · Fastest" / "Go · Energy-efficient" / "Go · Via A38", so it's clear which one Go uses. */
     private fun goTitle(): String {
         val go = carContext.getString(R.string.car_go)
         val choices = deps.guidance().choices.value
         val c = choices.getOrNull(deps.guidance().selected.value)?.takeIf { choices.size >= 2 } ?: return go
-        return "$go · " + if (c.efficient) "Energy-efficient" else c.label
+        return "$go · ${c.short}"
     }
 
     /**

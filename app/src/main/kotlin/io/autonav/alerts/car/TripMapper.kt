@@ -23,12 +23,12 @@ import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sd
 /**
  * Navigation SDK turn-by-turn → Car App Library `RoutingInfo` / `TravelEstimate` / `Trip`
  * (DESIGN.md §8 "Navigating", §12.4). Pure mapping, no state: `HomeScreen` makes one per
- * template for the host's turn card and travel-estimate card, `TripPublisher` one per update for
+ * template for the host's turn card, `TripPublisher` one per update for
  * the cluster trip, and `RoutePreviewScreen` one for its distance spans. All on the main thread,
  * though nothing here needs it. A new instance is cheap, so none is kept.
  *
- * The turn card's text is the road only, as Google Maps shows it ("Main Rd / A61"), and the full
- * instruction only when the step has no road (§8 "Looking like Google Maps"); the spoken
+ * The turn card's text is the road only, as Google Maps shows it ("Main Rd / A61"), with the trip's
+ * time, distance and arrival under it (owner, 2026-10-27), and the full instruction only when the step has no road (§8 "Looking like Google Maps"); the spoken
  * directions keep the full instruction (§12.3).
  *
  * @param imperial miles and yards when true, kilometres and metres otherwise (§13 units).
@@ -36,21 +36,21 @@ import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sd
 class TripMapper(private val carContext: CarContext, private val imperial: Boolean) {
 
     /**
-     * The host's turn card for [info]: the current step with the distance to it, and the next
+     * The host's turn card for [info]: the current step with the distance to it, its road over the
+     * trip's time, distance and arrival ([tripSummary], DESIGN.md §8), and the next
      * step when the SDK has one. Null when there is no current step (before the first update).
      */
     fun routingInfo(info: NavInfo): RoutingInfo? {
         val current = info.currentStep ?: return null
         val b = RoutingInfo.Builder()
-            .setCurrentStep(step(current), distance(info.distanceToCurrentStepMeters ?: 0))
+            .setCurrentStep(step(current, tripSummary(info)), distance(info.distanceToCurrentStepMeters ?: 0))
         info.remainingSteps?.firstOrNull()?.let { b.setNextStep(step(it)) }
         return b.build()
     }
 
     /**
-     * What the host's turn card and travel-estimate card show for [info], as text: the template is
-     * re-sent only when this changes (DESIGN.md §8, no shake; a card rebuilt every second lost presses
-     * on its X). Distances as displayed, time in whole minutes, arrival to the minute.
+     * What the host's turn card shows for [info], as text: the template is re-sent only when this
+     * changes (DESIGN.md §8, no shake). Distances as displayed, time in whole minutes, arrival to the minute.
      */
     fun displayKey(info: NavInfo): String {
         // Compare the distance as the host will display it (rounded by `distance`), not the raw metres,
@@ -58,18 +58,41 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         fun shown(m: Int?) = m?.let { distance(it).let { d -> "${d.displayDistance}${d.displayUnit}" } } ?: "-"
         val cur = info.currentStep
         val next = info.remainingSteps?.firstOrNull()
-        val secs = info.timeToFinalDestinationSeconds
-        // The arrival time to the minute: the card shows "HH:MM", so a second's change is no change.
-        val arrivalMin = secs?.let { (System.currentTimeMillis() / 1000 + it) / 60 }
         return listOf(
-            info.navState, cur?.maneuver, cur?.let { step(it).cue }, shown(info.distanceToCurrentStepMeters),
-            next?.maneuver, next?.let { step(it).cue }, shown(info.distanceToFinalDestinationMeters), secs?.div(60), arrivalMin,
+            info.navState, cur?.maneuver, cur?.let { step(it, tripSummary(info)).cue }, shown(info.distanceToCurrentStepMeters),
+            next?.maneuver, next?.let { step(it).cue },
         ).joinToString("|")
     }
 
     /**
-     * The trip's remaining distance, time and arrival for the host's travel-estimate card (the one
-     * with Google's X, §8). Null until the SDK knows both the distance and the time to the
+     * "45 min · 30 mi · 22:49": the trip's remaining time, distance and arrival for the turn card
+     * (DESIGN.md §8, owner 2026-10-27), or null until the SDK knows both. The arrival is in the
+     * phone's 12/24-hour setting and zone.
+     */
+    fun tripSummary(info: NavInfo): String? {
+        val meters = info.distanceToFinalDestinationMeters ?: return null
+        val seconds = info.timeToFinalDestinationSeconds ?: return null
+        val mins = (seconds + 30) / 60
+        val time = if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min"
+        val arrival = android.text.format.DateFormat.getTimeFormat(carContext).format(java.util.Date(System.currentTimeMillis() + seconds * 1000L))
+        return "$time · ${text(distance(meters))} · $arrival"
+    }
+
+    /**
+     * Where the host's turn card ends, in dp from the top of the surface, for the Stop X under it
+     * (DESIGN.md §8). The host doesn't report the card's size, but its text is all ours and there are
+     * no lane images, so it is added up from the card measured on the DHU. Null with no current step.
+     */
+    fun turnCardBottomDp(info: NavInfo): Int? {
+        val current = info.currentStep ?: return null
+        val lines = step(current, tripSummary(info)).cue.toString().split('\n').sumOf { ((it.length + CARD_LINE_CHARS - 1) / CARD_LINE_CHARS).coerceAtLeast(1) }
+        val next = if (info.remainingSteps?.firstOrNull() != null) CARD_NEXT_DP else 0
+        return CARD_TOP_DP + CARD_HEADER_DP + lines * CARD_LINE_DP + next
+    }
+
+    /**
+     * The trip's remaining distance, time and arrival for the cluster and rail's `Trip` (§12.4); the
+     * map screen has them on the turn card instead ([tripSummary]). Null until the SDK knows both the distance and the time to the
      * destination. The arrival is wall-clock time in the phone's zone.
      */
     fun travelEstimate(info: NavInfo): TravelEstimate? {
@@ -107,7 +130,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
     // One host `Step` from one SDK step: the SDK's own manoeuvre bitmap when it gives one (so the
     // car's arrow matches the SDK's), else our generic navigate icon; the host's manoeuvre type for
     // clusters that draw their own arrows.
-    private fun step(s: StepInfo): Step {
+    private fun step(s: StepInfo, trip: String? = null): Step {
         val icon = s.maneuverBitmap?.let { CarIcon.Builder(IconCompat.createWithBitmap(it)).build() }
             ?: CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_action_navigate)).build()
         val type = maneuverType(s.maneuver)
@@ -115,7 +138,9 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         // The host requires an exit number on the enter-and-exit roundabout types and rejects 0.
         if (type in ROUNDABOUT_WITH_EXIT) m.setRoundaboutExitNumber((s.roundaboutTurnNumber ?: 1).coerceAtLeast(1))
         // The road only, as Google Maps shows it ("Main Rd / A61"); the full instruction when there's no road (DESIGN.md §8).
-        val cue = s.simpleRoadName?.takeIf { it.isNotBlank() }?.let(::spacedRoad) ?: s.fullInstructionText ?: ""
+        val road = s.simpleRoadName?.takeIf { it.isNotBlank() }?.let(::spacedRoad) ?: s.fullInstructionText ?: ""
+        // The turn card's trip line goes under the road (§8, owner 2026-10-27).
+        val cue = listOfNotNull(road.ifBlank { null }, trip).joinToString("\n")
         return Step.Builder(cue).setManeuver(m.build()).apply { s.simpleRoadName?.let { setRoad(it) } }.build()
     }
 
@@ -127,6 +152,26 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
     fun distance(meters: Int): Distance = distance(meters, imperial)
 
     companion object {
+        // The host's turn card as measured on the DHU at density 1.0 (DESIGN.md §8, 2026-10-27).
+        private const val CARD_TOP_DP = 12
+        private const val CARD_HEADER_DP = 69
+        private const val CARD_LINE_DP = 32
+        private const val CARD_LINE_CHARS = 36
+        private const val CARD_NEXT_DP = 56
+
+        /** [d] as the host writes it: "25 mi", "0.7 mi", "160 yd", "3.4 km". */
+        fun text(d: Distance): String {
+            val (unit, tenths) = when (d.displayUnit) {
+                Distance.UNIT_MILES -> "mi" to false
+                Distance.UNIT_MILES_P1 -> "mi" to true
+                Distance.UNIT_YARDS -> "yd" to false
+                Distance.UNIT_KILOMETERS -> "km" to false
+                Distance.UNIT_KILOMETERS_P1 -> "km" to true
+                else -> "m" to false
+            }
+            return (if (tenths) "%.1f" else "%.0f").format(java.util.Locale.ROOT, d.displayDistance) + " $unit"
+        }
+
         /** [TripMapper.distance] for either unit system; in the companion for `TripMapperDistanceTest`. */
         fun distance(meters: Int, imperial: Boolean): Distance = if (imperial) {
             val miles = meters / 1609.344
