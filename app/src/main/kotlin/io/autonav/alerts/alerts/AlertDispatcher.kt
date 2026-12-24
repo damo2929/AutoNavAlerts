@@ -26,11 +26,12 @@ import javax.inject.Singleton
  */
 fun interface CarAlertSink {
     /**
-     * Returns true if it was shown on the car screen.
+     * Returns true if the car screen took it: shown now, or waiting its turn behind a more important
+     * card (§12.1). [speak] is false when the alert is muted, so its card has no words to follow.
      *
      * Called on the alert collector; the sink posts the banner update to the main thread itself (§12.1 Threading).
      */
-    fun show(alert: ActiveAlert): Boolean
+    fun show(alert: ActiveAlert, speak: Boolean): Boolean
 }
 
 /**
@@ -66,7 +67,7 @@ class AlertDispatcher @Inject constructor(
      * say why it was silent (DESIGN.md §12.3). The event's kind, distance and staleness go with it.
      */
     fun dispatch(alert: ActiveAlert, event: AlertEvent, speak: Boolean, chime: Boolean) {
-        val shownInCar = runCatching { carSink?.show(alert) == true }.getOrDefault(false)
+        val shownInCar = runCatching { carSink?.show(alert, speak) == true }.getOrDefault(false)
         val via = when {
             shownInCar -> "car"
             notify(alert) -> "notification"
@@ -74,7 +75,7 @@ class AlertDispatcher @Inject constructor(
         }
         eventLog.record(EventLog.Channel.ALERT, "Dispatch", "shown via=$via ${event.kind} poi=${alert.poiId} speak=$speak")
         if (speak) {
-            tts.speak(alert.spoken, event.priority, alert.poiId, chime && event.priority >= 100, event.kind, event.distanceM, event.staleBelowM)
+            tts.speak(alert.spoken, event.priority, alert.poiId, chime && event.priority >= 100, event.kind, event.distanceM, event.staleBelowM, alert.cardId)
         } else {
             tts.recordMuted(alert.poiId, event.kind, alert.spoken, event.distanceM)
         }

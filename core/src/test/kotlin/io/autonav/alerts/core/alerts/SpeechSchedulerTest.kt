@@ -349,4 +349,113 @@ class SpeechSchedulerTest {
         assertEquals(Decision.Idle, s.next(3_000))
         assertTrue(s.records().any { it.utterance == prepare && it.outcome == Outcome.STALE })
     }
+
+    // --- A PASSING cuts in (DESIGN.md §12.3; owner, 2026-12-24) --------------------------------------
+
+    /** Speaks [busy] from 0, then offers a PASSING for POI 9 at 500 and cuts in with it. */
+    private fun cutInOn(s: SpeechScheduler, busy: Utterance, passing: Utterance = u(AlertKind.PASSING, poi = 9, queuedMs = 500)): Utterance? {
+        s.offer(busy, 0); speak(s, 0)
+        s.offer(passing, 500)
+        return s.cutIn(passing, 500, requeueId = nextId++)
+    }
+
+    @Test
+    fun passingCutsInOnEverythingLessAndItIsSaidAgainAfterwards() {
+        val busies = listOf(
+            u(AlertKind.FIRST, poi = 7), u(AlertKind.SECOND, poi = 7), u(AlertKind.ZONE_ENTER, poi = 7, priority = 60),
+            u(AlertKind.OVERSPEED, poi = 7, priority = 50), u(AlertKind.LIMIT_CHANGE, poi = -1), dir("Turn left", 0),
+        )
+        for (busy in busies) {
+            val s = SpeechScheduler()
+            assertEquals(busy, cutInOn(s, busy))
+            val passing = speak(s, 500) // at once: no 400 ms gap
+            assertEquals("over ${busy.kind}", AlertKind.PASSING, passing.kind)
+            s.onDone(passing, 2_500)
+            val again = speak(s, 2_900)
+            assertEquals("the whole of it again", busy.text, again.text)
+            assertEquals(busy.kind, again.kind)
+            s.onDone(again, 4_000)
+            assertEquals(listOf(Outcome.CUT_IN, Outcome.SPOKEN, Outcome.SPOKEN), outcomes(s))
+        }
+    }
+
+    @Test
+    fun passingNeverCutsOffAnotherPassingAndNothingElseCutsIn() {
+        val s = SpeechScheduler()
+        val a = u(AlertKind.PASSING, poi = 7)
+        assertNull(cutInOn(s, a))
+        assertEquals(a, s.speaking)
+        val s2 = SpeechScheduler()
+        assertNull(cutInOn(s2, u(AlertKind.FIRST, poi = 7), u(AlertKind.SECOND, poi = 9, queuedMs = 500)))
+        assertNull("nothing speaking", SpeechScheduler().cutIn(u(AlertKind.PASSING), 0, 99))
+    }
+
+    @Test
+    fun aCutOffStageOfTheSameCameraIsNotRepeated() {
+        val s = SpeechScheduler()
+        cutInOn(s, u(AlertKind.SECOND, poi = 9))
+        assertEquals(listOf(Outcome.CUT_IN, Outcome.REPLACED), outcomes(s))
+        s.onDone(speak(s, 500), 2_500)
+        assertEquals(Decision.Idle, s.next(3_000))
+    }
+
+    @Test
+    fun aZoneMessageOfTheSameCameraIsRepeated() {
+        val s = SpeechScheduler()
+        cutInOn(s, u(AlertKind.ZONE_EXIT, poi = 9, priority = 60))
+        s.onDone(speak(s, 500), 2_500)
+        assertEquals(AlertKind.ZONE_EXIT, speak(s, 3_000).kind)
+    }
+
+    @Test
+    fun aCutOffAlertOutOfDateByItsTurnIsDropped() {
+        val s = SpeechScheduler()
+        cutInOn(s, u(AlertKind.FIRST, poi = 7, distanceM = 300.0, staleBelowM = 150.0))
+        s.onDistance(7, 140.0)
+        s.onDone(speak(s, 500), 2_500)
+        assertEquals(Decision.Idle, s.next(3_000))
+        assertEquals(listOf(Outcome.CUT_IN, Outcome.STALE, Outcome.SPOKEN), outcomes(s))
+    }
+
+    @Test
+    fun aCutOffDirectionWithANewerOneWaitingIsNotRepeated() {
+        val s = SpeechScheduler()
+        s.offer(dir("In 300 yards, turn left", 0), 0); speak(s, 0)
+        val newer = dir("Turn left", 100)
+        s.offer(newer, 100)
+        val passing = u(AlertKind.PASSING, poi = 9, queuedMs = 500)
+        s.offer(passing, 500)
+        assertNotNull(s.cutIn(passing, 500, nextId++))
+        s.onDone(speak(s, 500), 2_500)
+        assertEquals(newer, speak(s, 3_000))
+        assertTrue(s.waiting.isEmpty())
+    }
+
+    @Test
+    fun aLateCallbackForTheCutOffUtteranceIsNotTakenForTheRepeat() {
+        val s = SpeechScheduler()
+        val first = Utterance(nextId++, 7, AlertKind.FIRST, "Camera", 10, 400.0, null, false, 0, cardId = 70)
+        cutInOn(s, first)
+        s.onDone(speak(s, 500), 2_500)
+        val again = speak(s, 3_000)
+        assertTrue(again.id != first.id)
+        assertEquals("still the same card's words", 70L, again.cardId)
+        s.onInterrupted(first, 3_100)
+        s.onDone(first, 3_100)
+        assertEquals(again, s.speaking)
+    }
+
+    @Test
+    fun aCutOffRetryGetsNoSecondRetry() {
+        val s = SpeechScheduler()
+        val first = u(AlertKind.FIRST, poi = 7)
+        s.offer(first, 0); speak(s, 0)
+        assertTrue(s.onEngineError(first, -1, 100) is Decision.Retry)
+        speak(s, 200)
+        val passing = u(AlertKind.PASSING, poi = 9, queuedMs = 500)
+        s.offer(passing, 500)
+        s.cutIn(passing, 500, nextId++)
+        s.onDone(speak(s, 500), 2_500)
+        assertTrue(s.onEngineError(speak(s, 3_000), -1, 3_100) is Decision.Fallback)
+    }
 }
