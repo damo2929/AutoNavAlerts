@@ -357,6 +357,8 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 
 **The More menu's jump (owner, 21:09: "look at the shake on the menu again"; "we had fixed this before so we have some regressions"):** a regression, not the SDK port: Car App 1.7.0 jumps the same. The five-row menu the owner decided on 2026-10-27 was only on `more_playing`. Android Auto slides a list of six rows or more at every live change and only fades one of five (DESIGN §8 "no shake"). Restored, and measured at 30 mph: 0 jumps in 90 frames (14 before), 16 faint fades. The owner: "looking better". From the same branch: ISSUES B8 (More → Alerts and Recents crashed) fixed, both seen open on the DHU. The Recents icon's path was wrong, redrawn.
 
+**Optimised (21:40 to 22:00):** profiled a guided drive: our own code is under 1 % of the app's CPU, the SDK's map nearly all of it. The map now draws at 20 fps instead of 60 (`MAP_FPS`, DESIGN §8 step 3; ISSUES B13 closed): 57 % to 24–27 % of a core in free drive. To look at by eye, and on the owner's phone: that the map still moves smoothly enough.
+
 **Next:**
 1. **The rest of `more_playing`** was compared by its CHANGELOG of 2026-10-27: the turn card, Stop X, dark buttons and route names are over (`october-car-screen`, seen on the DHU 21:30 to 21:36: the X 12 px under the card and in line with it, a tap ends the route, `caller=DRIVER`, car at x = 997 to 1001). Not brought over: the Google issue watcher (`tools/check-google-issues.sh` and its workflow) and `drive.py --route-file`. To look at: the alert banner's new width in guidance beside the music panel, several route rows with their roads, 800×480.
 2. Save the same Maps key on the phone screen with the car screen up: no crash.

@@ -4,6 +4,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-24
 
+- **Less work for the phone while driving**: the car map draws 20 times a second instead of 60, which halved the app's processor use on the bench (DESIGN §8, §14).
 - **Time, distance and arrival are on the turn card at the top**, on their own line ("40 min · 25 mi · 22:52"), and the card at the bottom left is gone. **Stop** is a dark X just under the turn card (DESIGN §8; decided in October, brought over now).
 - **Each route names its main road** in the preview: "Fastest via M1 and A38", "Via A61" (DESIGN §8.3a).
 - **The map buttons are always dark**, like Android Auto's own (DESIGN §8).

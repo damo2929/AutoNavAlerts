@@ -278,8 +278,8 @@ class MapSurface(
         // A report that came before this surface counts now, as clear as the map was then.
         preSurface?.let { (area, clear) -> preSurface = null; updatePanel(area, clear) }
         if (!areaReported) onAreaMissing?.invoke()
-        // OWN_CONTENT_ONLY: the display shows only what we draw on it, at the container's size and dpi. Not paced:
-        // a display made with VirtualDisplayConfig's requested refresh rate showed nothing on the car (bench 2026-10-25).
+        // OWN_CONTENT_ONLY: the display shows only what we draw on it, at the container's size and dpi. The window below
+        // paces the drawing: a display made with a requested refresh rate of 15 shows no map (bench 2026-10-25, 2026-12-24).
         val dm = carContext.getSystemService(DisplayManager::class.java)
         val vd = dm.createVirtualDisplay(
             "autonav-map", container.width, container.height, container.dpi, surface,
@@ -287,6 +287,8 @@ class MapSurface(
         )
         display = vd
         val pres = Presentation(carContext, vd.display)
+        // Before it shows: the SDK's map draws at the window's rate, 60 a second unless asked (§8 step 3).
+        pres.window?.let { w -> w.attributes = w.attributes.apply { preferredRefreshRate = MAP_FPS } }
         // NavigationViewForAuto takes no child views, so the speed panel sits beside it in a plain frame.
         val root = FrameLayout(pres.context).also { overlayRoot = it }
         val view = NavigationViewForAuto(pres.context)
@@ -919,6 +921,8 @@ class MapSurface(
         private const val TAP_SLOP_DP = 16f
         /** Room left either side of the banner for the speed panel (its pill and a margin). */
         private const val SPEED_PANEL_CLEAR_DP = 140
+        /** How often the map draws (§8 step 3): the lowest rate Android gives; asked for 15 it gives 30. */
+        private const val MAP_FPS = 20f
         /** The Stop X's top before the first turn card is worked out: clear of the card at its tallest (§8). */
         private const val TURN_CARD_CLEAR_DP = 300
         /** How far the host keeps its cards from the map's edges. */

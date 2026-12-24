@@ -59,8 +59,8 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         val cur = info.currentStep
         val next = info.remainingSteps?.firstOrNull()
         return listOf(
-            info.navState, cur?.maneuver, cur?.let { step(it, tripSummary(info)).cue }, shown(info.distanceToCurrentStepMeters),
-            next?.maneuver, next?.let { step(it).cue },
+            info.navState, cur?.maneuver, cur?.let { cue(it, tripSummary(info)) }, shown(info.distanceToCurrentStepMeters),
+            next?.maneuver, next?.let { cue(it) },
         ).joinToString("|")
     }
 
@@ -85,7 +85,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
      */
     fun turnCardBottomDp(info: NavInfo): Int? {
         val current = info.currentStep ?: return null
-        val lines = step(current, tripSummary(info)).cue.toString().split('\n').sumOf { ((it.length + CARD_LINE_CHARS - 1) / CARD_LINE_CHARS).coerceAtLeast(1) }
+        val lines = cue(current, tripSummary(info)).split('\n').sumOf { ((it.length + CARD_LINE_CHARS - 1) / CARD_LINE_CHARS).coerceAtLeast(1) }
         val next = if (info.remainingSteps?.firstOrNull() != null) CARD_NEXT_DP else 0
         return CARD_TOP_DP + CARD_HEADER_DP + lines * CARD_LINE_DP + next
     }
@@ -127,6 +127,14 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         DateTimeWithZone.create(System.currentTimeMillis() + seconds.coerceAtLeast(0) * 1000L, TimeZone.getDefault()),
     ).setRemainingTimeSeconds(seconds.coerceAtLeast(0).toLong()).build()
 
+    // The card's text alone, for `displayKey` and the card's height: they run on every update and need no icon.
+    private fun cue(s: StepInfo, trip: String? = null): String {
+        // The road only, as Google Maps shows it ("Main Rd / A61"); the full instruction when there's no road (DESIGN.md §8).
+        val road = s.simpleRoadName?.takeIf { it.isNotBlank() }?.let(::spacedRoad) ?: s.fullInstructionText ?: ""
+        // The turn card's trip line goes under the road (§8, owner 2026-10-27).
+        return listOfNotNull(road.ifBlank { null }, trip).joinToString("\n")
+    }
+
     // One host `Step` from one SDK step: the SDK's own manoeuvre bitmap when it gives one (so the
     // car's arrow matches the SDK's), else our generic navigate icon; the host's manoeuvre type for
     // clusters that draw their own arrows.
@@ -137,11 +145,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         val m = Maneuver.Builder(type).setIcon(icon)
         // The host requires an exit number on the enter-and-exit roundabout types and rejects 0.
         if (type in ROUNDABOUT_WITH_EXIT) m.setRoundaboutExitNumber((s.roundaboutTurnNumber ?: 1).coerceAtLeast(1))
-        // The road only, as Google Maps shows it ("Main Rd / A61"); the full instruction when there's no road (DESIGN.md §8).
-        val road = s.simpleRoadName?.takeIf { it.isNotBlank() }?.let(::spacedRoad) ?: s.fullInstructionText ?: ""
-        // The turn card's trip line goes under the road (§8, owner 2026-10-27).
-        val cue = listOfNotNull(road.ifBlank { null }, trip).joinToString("\n")
-        return Step.Builder(cue).setManeuver(m.build()).apply { s.simpleRoadName?.let { setRoad(it) } }.build()
+        return Step.Builder(cue(s, trip)).setManeuver(m.build()).apply { s.simpleRoadName?.let { setRoad(it) } }.build()
     }
 
     /**
