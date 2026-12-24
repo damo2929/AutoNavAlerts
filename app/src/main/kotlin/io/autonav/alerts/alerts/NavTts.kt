@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Speech on the navigation-guidance channel (DESIGN.md §12.3), the alerts and the directions in
  * one voice: ducks media, never pauses it. The policy lives in the core [SpeechScheduler]
- * (staleness by distance, PASSING never dropped, retry then fall back, the watchdog allowance and
+ * (staleness by distance, PASSING never dropped and cutting in at once, retry then fall back, the watchdog allowance and
  * its extension while the engine still speaks, a 50-entry record ring); this class is the Android
  * side: the `TextToSpeech` engine, audio focus, the chime, the watchdog timer and the `Tts …`
  * lines in alert-debug. Everything runs on the main handler, and the scheduler's own state (what
@@ -100,6 +100,17 @@ class NavTts @Inject constructor(
      * STAGE trace line can say whether the alert was heard (§12.3, §15.5).
      */
     @Volatile var spokenCallback: ((poiId: Long, kind: AlertKind, spoken: Boolean, delayMs: Long?, outcome: String) -> Unit)? = null
+
+    /** The alert cards' view of the speech (§12.1: they follow the voice), by [Utterance.cardId]. Called on the main thread. */
+    interface CardListener {
+        /** The engine started saying the words of card [cardId]. */
+        fun onSpeechStart(cardId: Long)
+        /** Those words are over, or won't be said, as [outcome]; not called when a PASSING cut in and they will be said again. */
+        fun onSpeechEnd(cardId: Long, outcome: Outcome)
+    }
+
+    /** Set by the car session's `AlertCards` while it is up. */
+    @Volatile var cardListener: CardListener? = null
 
     // Navigation-guidance usage: on Android Auto this is the car's navigation audio stream, the one turn
     // prompts use, so the car's own "navigation volume" applies (§12.3).
@@ -188,22 +199,32 @@ class NavTts @Inject constructor(
     /**
      * Queue speech. [kind], [distanceM] and [staleBelowM] drive the policy: a later stage for the
      * same POI replaces a waiting one; a waiting FIRST/SECOND isn't spoken once the car is closer
-     * than [staleBelowM]; PASSING is never dropped. The 4-argument form (a limit announcement, the
+     * than [staleBelowM]; PASSING is never dropped, and it stops anything less that is being said and
+     * is spoken at once (owner, 2026-12-24; [SpeechScheduler.cutIn]). The 4-argument form (a limit announcement, the
      * phone's test button) is a FIRST with no staleness.
      *
      * Parameters: [priority] is the queue order (PASSING ≥ 100 also gets the chime when it's on, §12.3;
      * GUIDANCE 80; a limit change and FIRST/SECOND lower); [poiId] groups stages of one camera (directions
-     * are -2, limit changes -1); [distanceM] and [staleBelowM] in metres. Any thread.
+     * are -2, limit changes -1); [distanceM] and [staleBelowM] in metres; [cardId] the alert's card, if it
+     * has one, for [cardListener]. Any thread.
      */
     fun speak(
         text: String, priority: Int, poiId: Long, chime: Boolean,
         kind: AlertKind = AlertKind.FIRST, distanceM: Double = 0.0, staleBelowM: Double? = null,
+        cardId: Long? = null,
     ) {
         main.post {
             warmUp()
             val now = now()
-            val u = Utterance(nextId++, poiId, kind, text, priority, distanceM, staleBelowM, chime, now)
+            val u = Utterance(nextId++, poiId, kind, text, priority, distanceM, staleBelowM, chime, now, cardId)
             scheduler.offer(u, now, muted = false).filterIsInstance<Decision.Queued>().forEach { log("queued $kind poi=$poiId pri=$priority d=${distanceM.toInt()} queue=${scheduler.waiting.size}") }
+            // The audio focus is kept: the PASSING is spoken straight away. A chime still pending for what
+            // was cut off finds another utterance current and says nothing.
+            if (scheduler.cutIn(u, now, requeueId = nextId) != null) {
+                nextId++
+                runCatching { tts?.stop() }
+                stopWatchdog()
+            }
             syncRecords()
             pump()
         }
@@ -252,6 +273,7 @@ class NavTts @Inject constructor(
     private val listener = object : UtteranceProgressListener() {
         override fun onStart(id: String?) = onEngine(id) { u ->
             scheduler.onStarted(u, now())
+            u.cardId?.let { cardListener?.onSpeechStart(it) }
             scheduleWatchdog()
         }
 
@@ -407,7 +429,9 @@ class NavTts @Inject constructor(
         val from = lastRecord?.let { all.lastIndexOf(it) + 1 } ?: 0
         for (r in all.subList(from, all.size)) {
             r.logLine()?.let { log(it) }
-            if (r.terminal) spokenCallback?.invoke(r.utterance.poiId, r.utterance.kind, r.outcome == Outcome.SPOKEN, r.waitedMs, r.outcome.name)
+            if (!r.terminal) continue
+            spokenCallback?.invoke(r.utterance.poiId, r.utterance.kind, r.outcome == Outcome.SPOKEN, r.waitedMs, r.outcome.name)
+            r.utterance.cardId?.let { cardListener?.onSpeechEnd(it, r.outcome) }
         }
         lastRecord = all.lastOrNull()
         _records.value = all

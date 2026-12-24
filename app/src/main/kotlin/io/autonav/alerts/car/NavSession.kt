@@ -170,6 +170,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         deps.tts().warmUp()
         // The alert engine runs on the app scope, so it outlives the session with the foreground service (§9.3).
         deps.alerts().start(App.appScope)
+        alertCards = AlertCards(deps.tts(), ::showCard)
         deps.dispatcher().carSink = CarAlertSink(::showCarAlert)
         tripPublisher = TripPublisher(carContext, deps) { imperial }.also { it.start(lifecycleScope) }
         startCollectors()
@@ -451,45 +452,59 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
 
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
+    /** The cards in turn, most important first, in step with the voice (§12.1). */
+    private var alertCards: AlertCards? = null
+
     /**
-     * Car-screen alert (DESIGN.md §12.1): the banner at the bottom of our map, or, before the map
-     * exists, the host's alert card (car API ≥ 5) with Dismiss and Mute actions. Called from the
-     * alert thread; view and Car App Library calls are posted to the main thread.
+     * Car-screen alert (DESIGN.md §12.1), from the alert thread: queued in [AlertCards], which calls
+     * [showCard] when it is this card's turn.
      *
      * Returns false when the session isn't in the foreground (the dispatcher then uses the
      * notification, §12) or the host can't show an alert, so the event is never lost.
+     */
+    private fun showCarAlert(alert: ActiveAlert, speak: Boolean): Boolean {
+        val cards = alertCards ?: return false
+        if (lifecycle.currentState < androidx.lifecycle.Lifecycle.State.STARTED) return false
+        if (surface.alertBanner == null && carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) return false
+        cards.offer(alert, speak)
+        return true
+    }
+
+    /**
+     * Puts [alert] on the screen for [durationMs]: the banner at the bottom of our map, or, before the
+     * map exists, the host's alert card (car API ≥ 5) with Dismiss and Mute actions. Main thread.
+     *
      * The banner is the only alert surface on the map (hard rule 2, one element per job); the host
      * alert is used only while the map surface doesn't exist, never alongside it.
      */
-    private fun showCarAlert(alert: ActiveAlert): Boolean {
-        if (lifecycle.currentState < androidx.lifecycle.Lifecycle.State.STARTED) return false
+    private fun showCard(alert: ActiveAlert, durationMs: Long) {
         // The set's icon at 128 px, the same bitmap the marker layer uses (§8.1, §12.1).
         val bitmap = deps.icons().bitmap(alert.iconId, 128)
         val subtitle = buildString {
             if (alert.distanceM > 0) append(AlertCoordinator.distanceLabel(alert.distanceM, imperial))
             alert.limitShown(imperial)?.let { if (isNotEmpty()) append(" · "); append(it).append(' ').append(unit) }
         }
-        // 8 s, or 5 s for the passing alert (§12.1); a new stage for the same POI restarts the time.
-        val duration = if (alert.kind == AlertKind.PASSING) 5_000L else 8_000L
         surface.alertBanner?.let { banner ->
-            banner.post { banner.show(alert.poiId, bitmap, alert.display, subtitle, duration) }
-            return true
+            banner.onDismissed = { alertCards?.onDismissed(alert.cardId) }
+            banner.show(alert.poiId, bitmap, alert.display, subtitle, durationMs)
+            return
         }
-        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) return false
+        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) return
         // Host alert ids are Int; the same id for the same POI, so a later stage updates the card in place.
         val id = (alert.poiId % 100_000).toInt()
-        main.post {
-            val am = carContext.getCarService(AppManager::class.java)
-            val card = CarUi.alert(id, alert.display, duration, CarUi.icon(bitmap), subtitle, "Dismiss" to { am.dismissAlert(id) }, "Mute 30 min" to {
-                deps.alerts().muteSet(alert.setId)
-                am.dismissAlert(id)
-            })
-            runCatching {
-                am.dismissAlert(id)
-                am.showAlert(card)
-            }.onFailure { Log.w(TAG, "showAlert failed", it) }
-        }
-        return true
+        val am = carContext.getCarService(AppManager::class.java)
+        val card = CarUi.alert(id, alert.display, durationMs, CarUi.icon(bitmap), subtitle, "Dismiss" to {
+            am.dismissAlert(id)
+            alertCards?.onDismissed(alert.cardId)
+        }, "Mute 30 min" to {
+            deps.alerts().muteSet(alert.setId)
+            am.dismissAlert(id)
+            alertCards?.onDismissed(alert.cardId)
+        })
+        runCatching {
+            am.dismissAlert(id)
+            am.showAlert(card)
+        }.onFailure { Log.w(TAG, "showAlert failed", it) }
     }
 
     /**
@@ -506,6 +521,8 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         // End of drive: remind the user to check buffered reports on the phone (§8.5).
         App.appScope.launch { deps.reports().remindIfDrafts() }
         deps.dispatcher().carSink = null
+        alertCards?.close()
+        alertCards = null
         deps.alerts().stop()
         markers.clear()
         limitMarker.clear()

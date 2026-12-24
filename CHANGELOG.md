@@ -2,6 +2,11 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## 2026-12-24
+
+- **Two alerts at once now come one after another, the most important first**, on the screen as well as in the voice. Before, the card of a less important alert could cover the passing alert's. Each card shows as its words start (DESIGN §12.1).
+- **The passing alert no longer waits its turn to speak**: it cuts in on whatever is being said, a direction included, and the interrupted alert is said again afterwards if it still matters (DESIGN §12.3).
+
 ## 2026-11-01 — version 0.1.0-2026-11-01
 
 - **Alternative routes on every preview**: the route preview now lists Google's alternative routes too, up to three rows (Fastest, Energy-efficient when that option is on, Alternative 1, 2), whether or not Energy-efficient routes is on; Go names the one picked (DESIGN §8.3a).

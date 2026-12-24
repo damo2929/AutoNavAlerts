@@ -30,9 +30,9 @@ import android.widget.FrameLayout
  *
  * Lifecycle: created by `MapSurface.attach` as a child of the map window's frame (after the
  * SDK view and the speed panel) and placed by `MapSurface.layoutOverlays` at the bottom centre of
- * the visible area, 16 px up; it goes with the surface on release. `NavSession.showCarAlert`
- * posts [show] to this view's thread (the main thread) from the alert thread (§12.1
- * "Threading"); `MapSurface.onClick` hit-tests the tap and calls [hide].
+ * the visible area, 16 px up; it goes with the surface on release. `NavSession.showCard`
+ * calls [show] on the main thread when `AlertCards` gives a card its turn (§12.1); `MapSurface.onClick`
+ * hit-tests the tap and calls [dismiss].
  *
  * Hard rules: the one alert surface on the map, with no buttons on it (rule 2; Mute is in More);
  * drawn once per alert and otherwise only animated on the render thread, never redrawn on a
@@ -108,6 +108,15 @@ class AlertBannerView(context: Context) : FrameLayout(context) {
         bar.scaleX = 0f
         bar.animate().scaleX(1f).setDuration(durationMs).setInterpolator(LinearInterpolator()).start()
         invalidate() // the new text, drawn once into the layer
+    }
+
+    /** Called after a tap dismissed the banner, so the next waiting card can show (§12.1); set by `AlertCards`' show step. */
+    var onDismissed: (() -> Unit)? = null
+
+    /** A tap: hides the banner and says so. */
+    fun dismiss() {
+        hide()
+        onDismissed?.invoke()
     }
 
     /** Hides the banner with the 150 ms fade: on a tap, or when its time runs out. Safe when already hidden. */
