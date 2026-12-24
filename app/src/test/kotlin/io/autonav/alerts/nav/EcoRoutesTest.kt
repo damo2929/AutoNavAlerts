@@ -34,11 +34,12 @@ class EcoRoutesTest {
             {"routeLabels":["DEFAULT_ROUTE"],"routeToken":"fast","duration":"3600s","distanceMeters":66000},
             {"routeLabels":["DEFAULT_ROUTE_ALTERNATE"],"routeToken":"alt-slow","duration":"4200s","distanceMeters":70000},
             {"routeLabels":["FUEL_EFFICIENT"],"routeToken":"eco","duration":"3900s","distanceMeters":61000},
-            {"routeLabels":["DEFAULT_ROUTE_ALTERNATE"],"routeToken":"alt-quick","duration":"3700s","distanceMeters":68000}]}"""))
+            {"routeLabels":["DEFAULT_ROUTE_ALTERNATE"],"routeToken":"alt-quick","duration":"3700s","distanceMeters":68000,"description":"A61"}]}"""))
         r as EcoRoutes.Result.Routes
         assertEquals("fast", r.fastest?.token)
         assertEquals("eco", r.efficient.token)
         assertEquals(listOf("alt-quick", "alt-slow"), r.alternatives.map { it.token })
+        assertEquals("Google's name for the road, when it gives one", listOf("A61", null), r.alternatives.map { it.description })
     }
 
     @Test fun withoutTheEfficientOptionTheDefaultRouteLeadsAndAlternativesFollow() {

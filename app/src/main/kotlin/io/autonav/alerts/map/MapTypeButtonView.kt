@@ -5,6 +5,7 @@ package io.autonav.alerts.map
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -12,8 +13,8 @@ import androidx.core.content.ContextCompat
 import io.autonav.alerts.R
 
 /**
- * The satellite toggle at the top right of the car map (DESIGN.md §8): a pill (white by day, dark by
- * night, like Google Maps' buttons) with the layers icon and the map type a tap switches to ("Satellite" on the road map, "Map" on satellite).
+ * The satellite toggle at the top right of the car map (DESIGN.md §8): a dark pill
+ * (day and night, like the host's own buttons) with the layers icon and the map type a tap switches to ("Satellite" on the road map, "Map" on satellite).
  * Taps arrive through the surface's onClick, as the map surface has no touch events of its own.
  *
  * Created by `MapSurface.attach` on every car API level (unlike the zoom and recenter column it
@@ -22,8 +23,8 @@ import io.autonav.alerts.R
  * released with the surface; main thread. It shows the one `satelliteMap` setting, which the map
  * follows, so the pill, More's toggle and the phone always agree (§8 "Satellite view").
  *
- * Hard rules: on the right-hand side only (rule 4); redrawn only when its state or day/night
- * changes (rule 3).
+ * Hard rules: on the right-hand side only (rule 4); redrawn only when its state changes
+ * (rule 3).
  */
 class MapTypeButtonView(context: Context) : MapButton(context, WIDTH_DP, HEIGHT_DP) {
     /** Whether the map is on satellite now; the label names the other type, the one a tap switches to. */
@@ -34,18 +35,17 @@ class MapTypeButtonView(context: Context) : MapButton(context, WIDTH_DP, HEIGHT_
         }
 
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 18 * density; typeface = Typeface.DEFAULT_BOLD
+        textSize = 18 * density; typeface = Typeface.DEFAULT_BOLD; color = Color.WHITE
     }
     private val icon = ContextCompat.getDrawable(context, R.drawable.ic_action_layers)!!.mutate()
     private val rect = RectF()
 
-    /** The pill, the layers icon and the label of the type a tap switches to; runs only on a state or day/night change. */
+    /** The pill, the layers icon and the label of the type a tap switches to; runs only on a state change. */
     override fun onDraw(canvas: Canvas) {
         val h = height.toFloat()
         // Same palette as the zoom pill and recenter, so the column reads as one set (§8).
-        rect.set(edge.strokeWidth / 2, edge.strokeWidth / 2, width - edge.strokeWidth / 2, h - edge.strokeWidth / 2)
-        drawShape(canvas) { drawRoundRect(rect, h / 2, h / 2, it) }
-        text.color = iconColor
+        rect.set(0f, 0f, width.toFloat(), h)
+        canvas.drawRoundRect(rect, h / 2, h / 2, bg)
         val pad = 12 * density
         val iconSize = (h - pad * 2).toInt()
         drawIcon(canvas, icon, pad.toInt(), pad.toInt(), iconSize)

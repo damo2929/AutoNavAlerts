@@ -5,7 +5,6 @@ package io.autonav.alerts.car.screens
 
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
-import androidx.car.app.versioning.CarAppApiLevels
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
@@ -22,6 +21,7 @@ import io.autonav.alerts.R
 import io.autonav.alerts.car.CarScreenHost
 import io.autonav.alerts.car.TripMapper
 import io.autonav.alerts.nav.NavUnavailable
+import io.autonav.alerts.nav.StopReason
 import io.autonav.alerts.nav.NavUpdatesService
 import io.autonav.alerts.reports.toSnapshot
 import kotlinx.coroutines.Job
@@ -43,10 +43,10 @@ private val TURN_CARD = CarColor.createCustom(0xFF07786D.toInt(), 0xFF07786D.toI
  * It is the root screen for the whole session: `NavSession.onCreateScreen` creates it and every
  * other screen is pushed over it, so `popToRoot()` always lands on the map. A
  * `NavigationTemplate`, which keeps the map (our surface) behind it and gives the host the
- * `RoutingInfo` and `TravelEstimate` it draws as its turn card and travel-estimate card. All on
- * the main thread (the collector runs on `lifecycleScope`).
+ * `RoutingInfo` it draws as its turn card, with the trip's time, distance and arrival on it (no
+ * travel estimate, so no bottom card; owner, 2026-10-27, DESIGN.md §8). All on the main thread (the collector runs on `lifecycleScope`).
  *
- * Hard rules it upholds: one element per job (rule 2): no stop action, no message card for the
+ * Hard rules it upholds: one element per job (rule 2): one stop, the X under the turn card, no message card for the
  * next camera (the banner on the map is the only alert surface, §12.1), zoom and recenter only on
  * the host's strip when the surface can't take taps; and no shake (rule 3): the template is
  * re-sent only when what the host's cards display has changed ([TripMapper.displayKey]), never
@@ -57,8 +57,8 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
     /** The SDK's latest turn-by-turn update, or null with no route. */
     private var navInfo: NavInfo? = null
     private var guiding = false
-    /** The last travel estimate, sent again while rerouting so the host's card and its X stay (§8). */
-    private var lastEstimate: androidx.car.app.navigation.model.TravelEstimate? = null
+    /** Our buttons on the map take taps, the Stop X included; below that Stop, zoom and recenter are on the host's strips (§8). */
+    private val surfaceTaps get() = CarUi.surfaceTakesTaps(carContext)
     /** Why navigation can't run (no key, terms, permission…), shown as the set-up message card. */
     private var unavailable: NavUnavailable? = null
     private var lastInvalidate = 0L
@@ -76,10 +76,8 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
             navInfo = info
             guiding = g
             unavailable = u
-            // A stopped route must not leave its last estimate for the next one (§9.3 stopGuidance resets).
-            if (!g) lastEstimate = null
             // Only when what the cards show changes (DESIGN.md §8, no shake): re-sending the same
-            // template every second rebuilt the host's travel-estimate card and lost presses on its X.
+            // template every second rebuilt the host's cards.
             val key = "$g|$u|" + (info?.let { TripMapper(carContext, session.imperial).displayKey(it) } ?: "-")
             if (key != shownKey) {
                 shownKey = key
@@ -87,7 +85,11 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
             }
         }.launchIn(lifecycleScope)
         lifecycleScope.launch { deps.navigator().ensureNavigator(); invalidateThrottled() }
+        session.surface.onStopTap = ::stop
     }
+
+    /** The driver's one way to end a route (DESIGN.md §8, §9.3; owner, 2026-10-27). */
+    private fun stop() = deps.guidance().stopGuidance(StopReason.DRIVER)
 
     // At most one re-send a second, and only for a change the collector has already found: a burst
     // of changed updates is folded into one re-send with the newest content, never dropped.
@@ -107,9 +109,8 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
 
     /**
      * The `NavigationTemplate` for the current state: the set-up message when navigation can't
-     * run, the turn card and travel estimate while en route, a loading turn card with the last
-     * estimate while rerouting (so the host's card and its X never blink out, §8), the last
-     * estimate alone before a restored route's first update, and nothing in free drive.
+     * run, the turn card with the trip on it while en route, a loading turn card while rerouting,
+     * and nothing in free drive or before a route's first update. The Stop X follows [guiding] (§8).
      */
     override fun onGetTemplate(): Template {
         val b = NavigationTemplate.Builder()
@@ -122,7 +123,7 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
                 ActionStrip.Builder()
                     .addAction(Action.PAN)
                     .apply {
-                        if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) {
+                        if (!surfaceTaps) {
                             addAction(CarUi.action(carContext, R.drawable.ic_action_zoom_in) { session.surface.zoom(1f) })
                             addAction(CarUi.action(carContext, R.drawable.ic_action_zoom_out) { session.surface.zoom(-1f) })
                             addAction(CarUi.action(carContext, R.drawable.ic_action_recenter) { session.surface.recenter() })
@@ -137,7 +138,8 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         val info = navInfo
         val mapper = TripMapper(carContext, session.imperial)
         // Told before the template goes out: the host's report that follows is read against it (DESIGN.md §8).
-        session.surface.homeCard = unavailable != null || (guiding && (info != null || lastEstimate != null))
+        session.surface.homeCard = unavailable != null || (guiding && info != null)
+        session.surface.stopVisible = guiding && surfaceTaps
         when {
             unavailable != null -> b.setNavigationInfo(
                 MessageInfo.Builder(carContext.getString(R.string.car_setup_title))
@@ -147,14 +149,10 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
             )
             guiding && info != null && info.navState == NavState.ENROUTE -> {
                 mapper.routingInfo(info)?.let { b.setNavigationInfo(it) }
-                (mapper.travelEstimate(info) ?: lastEstimate)?.let { lastEstimate = it; b.setDestinationTravelEstimate(it) }
+                session.surface.turnCardBottomDp = mapper.turnCardBottomDp(info)
             }
-            guiding && info?.navState == NavState.REROUTING -> {
+            guiding && info?.navState == NavState.REROUTING ->
                 b.setNavigationInfo(androidx.car.app.navigation.model.RoutingInfo.Builder().setLoading(true).build())
-                lastEstimate?.let { b.setDestinationTravelEstimate(it) }
-            }
-            // Before the first update of a route: keep the card if there was one (a restored route).
-            guiding -> lastEstimate?.let { b.setDestinationTravelEstimate(it) }
         }
         return b.build()
     }
@@ -173,17 +171,17 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
     // Every action here is persistent: the user wants the top-right buttons always on screen, not
     // faded out after a few seconds (DESIGN.md §8).
     /**
-     * Search · Report · Recents · More (DESIGN.md §8). Nothing of ours stops a route: the host's own
-     * travel-estimate card (bottom-left) carries Google's X, which reaches us as
-     * `NavigationManagerCallback.onStopNavigation` and is the one cancel on the car screen (owner,
-     * 2026-10-13). Recents leaves the strip while a route is set, to keep the screen estate; it stays
-     * under More and in Search's empty state.
+     * Search · Report · Recents · More (DESIGN.md §8). Recents leaves the strip while a route is set,
+     * to keep the screen estate; it stays in Search's empty state. The one cancel is the Stop X under
+     * the turn card (owner, 2026-10-27); below car API 5, where the map takes no taps, Stop is here in
+     * Recents' place.
      */
     private fun actionStrip(): ActionStrip {
         val buttons = listOfNotNull(
             R.drawable.ic_action_search to { screenManager.push(SearchScreen(carContext, session)) },
             R.drawable.ic_action_report to ::openReport,
-            (R.drawable.ic_action_recents to { screenManager.push(RecentsScreen(carContext, session)) }).takeUnless { guiding },
+            if (!guiding) R.drawable.ic_action_recents to { screenManager.push(RecentsScreen(carContext, session)) }
+            else (R.drawable.ic_action_close to ::stop).takeUnless { surfaceTaps },
             R.drawable.ic_action_more to { screenManager.push(MoreScreen(carContext, session)) },
         )
         return ActionStrip.Builder().apply { buttons.forEach { (res, onClick) -> addAction(CarUi.action(carContext, res, persistent = true, onClick = onClick)) } }.build()

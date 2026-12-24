@@ -22,12 +22,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.core.util.component1
 import androidx.core.util.component2
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import io.autonav.alerts.R
 import io.autonav.alerts.car.CarDeps
+import io.autonav.alerts.car.screens.CarUi
 import io.autonav.alerts.core.nav.BannerPlacement
 import io.autonav.alerts.core.nav.CarCentreCheck
 import io.autonav.alerts.core.nav.CarCentreGuard
@@ -111,7 +113,7 @@ class MapSurface(
         set(v) { if (field != v) { field = v; applyView("preview") } }
     /**
      * Whether `HomeScreen`'s template puts one of the host's cards over the map's left (turn card,
-     * travel estimate, set-up message): set in its `onGetTemplate`, before the template goes out, so the
+     * set-up message): set in its `onGetTemplate`, before the template goes out, so the
      * visible area the host reports after it is read right (DESIGN.md §8 "Where the car sits").
      */
     @Volatile var homeCard = false
@@ -133,8 +135,21 @@ class MapSurface(
      * panel; every other screen and card counts as card up by default, so a new screen can never put
      * the car off the middle (DESIGN.md §8 "The car centres itself" 2).
      */
-    private val mapClear: Boolean get() = !homeCard && !previewShowing && SystemClock.elapsedRealtime() >= probeEndsAt &&
+    private val mapClear: Boolean get() = !homeCard && homeShowing
+    /** Home is what the driver sees, with or without its own card, which only ever covers the top left (§12.1). */
+    private val homeShowing: Boolean get() = !previewShowing && SystemClock.elapsedRealtime() >= probeEndsAt &&
         runCatching(homeOnTop).getOrDefault(false)
+    /** Run when the Stop X is tapped: `HomeScreen` sets it to stop guidance (§8). */
+    var onStopTap: (() -> Unit)? = null
+    /** Whether the Stop X shows: `HomeScreen` sets it from guiding. The view changes only when the value does (hard rule 3). */
+    var stopVisible = false
+        set(v) {
+            field = v
+            overlays?.stop?.isVisible = v
+        }
+    /** Where the host's turn card ends, in dp (`TripMapper.turnCardBottomDp`), for the Stop X under it; null before the first card. */
+    var turnCardBottomDp: Int? = null
+        set(v) { if (field != v) { field = v; placeStop() } }
     /**
      * Whether guidance is running; set by `NavSession`. Guidance pads the map differently (the SDK
      * puts the car low) and the watchdog judges by the drawn position rather than the camera target then (§8).
@@ -151,9 +166,10 @@ class MapSurface(
     /**
      * Our views on the map window's frame (§8 "Map surface set-up" step 4), made together by [attach]
      * and dropped together by [release]: the speed panel (§8.4), the alert banner (§12.1), the
-     * satellite toggle and the zoom/recenter column under it (§8 "Map buttons"; empty below car API 5).
+     * satellite toggle, the zoom/recenter column under it and the Stop X under the turn card (§8 "Map
+     * buttons"; none of the last two below car API 5).
      */
-    private class Overlays(val panel: SpeedPanelView, val banner: AlertBannerView, val toggle: MapTypeButtonView, val buttons: List<MapButton>)
+    private class Overlays(val panel: SpeedPanelView, val banner: AlertBannerView, val toggle: MapTypeButtonView, val buttons: List<MapButton>, val stop: MapButtonView?)
     private var overlays: Overlays? = null
     /** The speed panel at the bottom right (DESIGN.md §8.4), or null before the map exists; `NavSession` posts updates to it. */
     val speedPanel: SpeedPanelView? get() = overlays?.panel
@@ -202,7 +218,7 @@ class MapSurface(
     var zoomCap: Float = MAX_ZOOM
         set(v) { field = v; _map.value?.setMaxZoomPreference(v); applyView("zoomcap") }
     private var container: SurfaceContainer? = null
-    /** Day or night colours for our buttons, from the car (DESIGN.md §8). */
+    /** Day or night, from the car: the map's own colours (DESIGN.md §8). */
     private var dark = true
 
     /**
@@ -289,17 +305,18 @@ class MapSurface(
         dark = carContext.isDarkMode
         // Our buttons are on the right only (CHECKPOINT.md §5), anchored to the right edge from the start;
         // their margins come from layoutOverlays below, before the window shows.
-        val toggle = MapTypeButtonView(pres.context).apply { satellite = this@MapSurface.satellite; dark = this@MapSurface.dark }
+        val toggle = MapTypeButtonView(pres.context).apply { satellite = this@MapSurface.satellite }
         root.addView(toggle, lp(Gravity.TOP or Gravity.END))
         // Below car API 5 there's no onClick, so the host's map action strip keeps these instead.
-        val buttons = if (carContext.carAppApiLevel < androidx.car.app.versioning.CarAppApiLevels.LEVEL_5) emptyList() else listOf(
+        val takesTaps = CarUi.surfaceTakesTaps(carContext)
+        val buttons = if (!takesTaps) emptyList() else listOf(
             ZoomPillView(pres.context) { zoom(it) },
             MapButtonView(pres.context, R.drawable.ic_action_recenter) { recenter() },
-        ).onEach { b ->
-            b.dark = dark
-            root.addView(b, lp(Gravity.TOP or Gravity.END))
-        }
-        overlays = Overlays(panel, banner, toggle, buttons)
+        ).onEach { b -> root.addView(b, lp(Gravity.TOP or Gravity.END)) }
+        // The Stop X: top left under the host's turn card, the owner's one exception to hard rule 4 (§8).
+        val stop = if (!takesTaps) null else MapButtonView(pres.context, R.drawable.ic_action_close) { onStopTap?.invoke() }.apply { isVisible = stopVisible }
+            .also { root.addView(it, lp(Gravity.TOP or Gravity.START)) }
+        overlays = Overlays(panel, banner, toggle, buttons, stop)
         layoutOverlays()
         pres.show()
         presentation = pres
@@ -418,7 +435,7 @@ class MapSurface(
     }
 
     /**
-     * A tap on the map: the satellite toggle switches the map type; the alert banner dismisses the alert.
+     * A tap on the map: the Stop X ends the route, the satellite toggle switches the map type, the alert banner dismisses the alert.
      *
      * Car API 5+ only (the host doesn't deliver taps below it). No touch ever reaches the SDK
      * view: [x], [y] in surface pixels are hit-tested against our views alone, top of the column
@@ -426,7 +443,8 @@ class MapSurface(
      */
     override fun onClick(x: Float, y: Float) {
         // A tap anywhere on a button or within TAP_SLOP_DP of it counts; the nearest button wins (DESIGN.md §8 "Map buttons").
-        val targets = listOfNotNull(mapTypeButton) + mapButtons
+        val stop = overlays?.stop
+        val targets = listOfNotNull(stop, mapTypeButton) + mapButtons
         val slop = TAP_SLOP_DP * (presentation?.context?.resources?.displayMetrics?.density ?: 1f)
         val boxes = targets.mapIndexedNotNull { i, v -> if (v.isShown) TapTargets.Box(i, v.left.toFloat(), v.top.toFloat(), v.right.toFloat(), v.bottom.toFloat()) else null }
         val picked = TapTargets.pick(x, y, boxes, slop)?.let(targets::get)
@@ -436,7 +454,7 @@ class MapSurface(
         val name = when {
             toggle != null -> { onSatelliteToggle?.invoke(!satellite); "satellite" }
             button is ZoomPillView -> button.tap(y - button.top)
-            button is MapButtonView -> { button.onTap(); "recenter" }
+            button is MapButtonView -> { button.onTap(); if (button === stop) "stop" else "recenter" }
             button != null -> "button"
             banner != null -> { banner.dismiss(); "banner" }
             else -> "none"
@@ -444,14 +462,12 @@ class MapSurface(
         log("tap ${x.toInt()},${y.toInt()} hit=$name")
     }
 
-    /** Day or night from the car: our buttons' colours follow it (DESIGN.md §8); they redraw only on a change. */
+    /** Day or night from the car: the map follows it (DESIGN.md §8); our buttons are always dark. */
     fun setDark(dark: Boolean) {
         if (dark == this.dark) return
         this.dark = dark
         log("dark=$dark")
         navView?.let { v -> main.post { findNavigationView(v)?.let(::applyNightMode) } }
-        mapTypeButton?.dark = dark
-        for (b in mapButtons) b.dark = dark
     }
 
     // Our views are direct children of the frame, so their left/top are surface coordinates.
@@ -774,15 +790,15 @@ class MapSurface(
      *
      * Hard rule 4 lives here: the speed panel bottom right (§8.4), the satellite pill top right and
      * the zoom/recenter column under it (§8), all by their right and top margins; the banner bottom
-     * centre (§12.1). Nothing of ours is placed on the left.
+     * centre (§12.1). Only the Stop X is on the left ([placeStop]).
      */
     private fun layoutOverlays() {
         val (w, h) = surfaceSize ?: return
         // Only when the areas, the surface or the views changed: zoom, recenter and the watchdog come
         // through applyView too and must not re-lay out the overlays for nothing.
-        val clear = mapClear
+        val home = homeShowing
         val map = mapSpan(w)
-        val key = "$w×$h $visibleArea $stableArea $map $clear ${System.identityHashCode(speedPanel)}"
+        val key = "$w×$h $visibleArea $stableArea $map $home ${System.identityHashCode(speedPanel)}"
         if (key == lastOverlayKey) return
         lastOverlayKey = key
         val o = overlays ?: return
@@ -797,13 +813,13 @@ class MapSurface(
             rightMargin = right
             bottomMargin = bottom
         }
-        // The banner: bottom, centred on the car, clear of the speed panel and of a host card on the left while one
-        // is up (a card's inset can outlive it in the visible area, so on a clear map the map's own left counts) (§12.1).
+        // The banner: bottom, centred on the car, clear of the speed panel. On Home the bottom left is free (the turn
+        // card is at the top), so the map's own left counts; another screen's card (the preview's is tall) keeps it right (§12.1).
         o.banner.updateLayoutParams<FrameLayout.LayoutParams> {
             val (padLeft, padRight) = sideInsets(w)
             val at = BannerPlacement.place(
                 centreX = (padLeft + w - padRight) / 2,
-                freeLeft = (if (clear) map.left else v.left) + 16,
+                freeLeft = (if (home) map.left else v.left) + 16,
                 freeRight = v.right - (SPEED_PANEL_CLEAR_DP * density).toInt(),
                 maxWidth = (AlertBannerView.MAX_WIDTH_DP * density).toInt(),
             )
@@ -829,6 +845,19 @@ class MapSurface(
                 topMargin = top
             }
             top += (b.heightDp * density).toInt() + gap
+        }
+        placeStop()
+    }
+
+    /** The Stop X: in line with the turn card's left edge, [STOP_GAP_PX] under its bottom (§8). */
+    private fun placeStop() {
+        val stop = overlays?.stop ?: return
+        val (w, _) = surfaceSize ?: return
+        val density = stop.resources.displayMetrics.density
+        stop.updateLayoutParams<FrameLayout.LayoutParams> {
+            // A learnt panel starts where the host puts its cards; one read from the map's edge is a card margin short of it.
+            leftMargin = mapPanel.panel?.left ?: (mapSpan(w).left + (CARD_MARGIN_DP * density).toInt())
+            topMargin = ((turnCardBottomDp ?: TURN_CARD_CLEAR_DP) * density).toInt() + STOP_GAP_PX
         }
     }
 
@@ -890,6 +919,12 @@ class MapSurface(
         private const val TAP_SLOP_DP = 16f
         /** Room left either side of the banner for the speed panel (its pill and a margin). */
         private const val SPEED_PANEL_CLEAR_DP = 140
+        /** The Stop X's top before the first turn card is worked out: clear of the card at its tallest (§8). */
+        private const val TURN_CARD_CLEAR_DP = 300
+        /** How far the host keeps its cards from the map's edges. */
+        private const val CARD_MARGIN_DP = 12
+        /** Between the turn card and the Stop X. */
+        private const val STOP_GAP_PX = 12
         /** Height kept clear at the top for the host's action strip (its buttons end at 88 px on a 160 dpi DHU). */
         private const val ACTION_STRIP_CLEAR_DP = 88
         /** Closest zoom at which the road map still draws Google traffic (bench, 2026-11-01: 17.5 and 17.75 have it, 18 none; DESIGN.md §8). */

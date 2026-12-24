@@ -4,6 +4,10 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-24
 
+- **Time, distance and arrival are on the turn card at the top**, on their own line ("40 min · 25 mi · 22:52"), and the card at the bottom left is gone. **Stop** is a dark X just under the turn card (DESIGN §8; decided in October, brought over now).
+- **Each route names its main road** in the preview: "Fastest via M1 and A38", "Via A61" (DESIGN §8.3a).
+- **The map buttons are always dark**, like Android Auto's own (DESIGN §8).
+- **Alerts have more room** during a route, so their text is no longer cut short beside the music panel (DESIGN §12.1).
 - **The More menu no longer jumps while driving**: Recents and Satellite map are off it again, as decided in October (both are on the map screen), and the shorter list holds its rows still while the GPS figures update (DESIGN §8).
 - **More → Alerts and Recents open again**: Refresh and Clear all are now the last row of their lists; as buttons they crashed the car app. The Recents icon is drawn properly.
 - **Saving the Maps key no longer closes the app**: saving it again changes nothing, and a different key asks you to close and reopen the app (DESIGN §1.4).

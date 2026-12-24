@@ -91,7 +91,7 @@ class TripMapperCarTest {
 
     @Test fun turnCardIsTheRoadOnlyWithTheSlashSpacedAndTheDistanceToTheStep() {
         val r = miles.routingInfo(info())!!
-        assertEquals("Main Rd / A61", r.currentStep!!.cue.toString())
+        assertEquals("Main Rd / A61", r.currentStep!!.cue.toString().substringBefore("\n"))
         assertEquals("Main Rd/A61", r.currentStep!!.road.toString())
         assertEquals(160.0 to Distance.UNIT_YARDS, r.currentDistance!!.shown())
         assertEquals(Maneuver.TYPE_TURN_NORMAL_LEFT, r.currentStep!!.maneuver!!.type)
@@ -100,11 +100,11 @@ class TripMapperCarTest {
 
     @Test fun turnCardFallsBackToTheFullInstructionWithoutARoad() {
         val dest = step(road = null, text = "Arrive at Tesco", maneuver = Sdk.DESTINATION)
-        assertEquals("Arrive at Tesco", miles.routingInfo(info(current = dest))!!.currentStep!!.cue.toString())
+        assertEquals("Arrive at Tesco", miles.routingInfo(info(current = dest, toDestS = null))!!.currentStep!!.cue.toString())
         val blank = step(road = "  ", text = "Continue")
-        assertEquals("Continue", miles.routingInfo(info(current = blank))!!.currentStep!!.cue.toString())
+        assertEquals("Continue", miles.routingInfo(info(current = blank, toDestS = null))!!.currentStep!!.cue.toString())
         val nothing = step(road = null, text = null, maneuver = Sdk.STRAIGHT)
-        assertEquals("", miles.routingInfo(info(current = nothing))!!.currentStep!!.cue.toString())
+        assertEquals("", miles.routingInfo(info(current = nothing, toDestS = null))!!.currentStep!!.cue.toString())
     }
 
     @Test fun turnCardShowsTheNextStepWhenTheSdkHasOne() {
@@ -138,6 +138,21 @@ class TripMapperCarTest {
         val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         val sdk = miles.routingInfo(info(current = step { setManeuverBitmap(bmp) }))!!.currentStep!!.maneuver!!.icon!!.icon!!
         assertEquals(IconCompat.TYPE_BITMAP, sdk.type)
+    }
+
+    /** The trip under the road on the turn card (§8, owner 2026-10-27). */
+    @Test fun tripSummaryIsTimeDistanceAndArrival() {
+        assertTrue(miles.tripSummary(info(toDest = 40_000, toDestS = 2_400))!!.startsWith("40 min · 25 mi · "))
+        assertTrue(km.tripSummary(info(toDest = 3_400, toDestS = 3_900))!!.startsWith("1 hr 5 min · 3.4 km · "))
+        assertNull(miles.tripSummary(info(toDestS = null)))
+        assertNull(miles.tripSummary(info(toDest = null)))
+    }
+
+    @Test fun turnCardBottomGrowsWithWrappedLinesAndTheNextStep() {
+        val base = miles.turnCardBottomDp(info())!!
+        assertEquals(base + 32, miles.turnCardBottomDp(info(current = step(road = "A".repeat(40))))!!)
+        assertEquals(base + 56, miles.turnCardBottomDp(info(next = step(road = "High St")))!!)
+        assertNull(miles.turnCardBottomDp(info(current = null)))
     }
 
     @Test fun travelEstimateHasDistanceTimeAndArrival() {
@@ -196,7 +211,7 @@ class TripMapperCarTest {
         // 150 m and 149 m both show as 160 yd; 12 000 m and 12 010 m both as 7.5 mi.
         assertEquals(miles.displayKey(info(toStep = 150, toDest = 12_000)), miles.displayKey(info(toStep = 149, toDest = 12_010)))
         // Seconds within the same minute left are no change either.
-        assertEquals(miles.displayKey(info(toDestS = 900)).substringBeforeLast('|'), miles.displayKey(info(toDestS = 930)).substringBeforeLast('|'))
+        assertEquals(miles.tripSummary(info(toDestS = 900))!!.substringBeforeLast(" · "), miles.tripSummary(info(toDestS = 925))!!.substringBeforeLast(" · "))
     }
 
     @Test fun displayKeyChangesWithWhatTheCardsShow() {

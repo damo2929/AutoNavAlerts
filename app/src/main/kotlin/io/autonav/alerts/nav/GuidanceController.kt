@@ -48,11 +48,21 @@ import kotlin.coroutines.resume
 data class Destination(val title: String, val lat: Double, val lon: Double, val placeId: String? = null, val address: String? = null)
 
 /**
- * A route the driver can choose in the preview (DESIGN.md §8.3a): [label] is the row's name
- * ("Fastest", "Energy-efficient (EV)" or "Fastest and most efficient"), [route] the Routes API
+ * A route the driver can choose in the preview (DESIGN.md §8.3a): [short] is what Go calls it
+ * ("Fastest", "Energy-efficient", "Via A38"), [label] the row's name with the route's main road
+ * ("Fastest via M1"; owner, 2026-10-27), [route] the Routes API
  * route with its token, [efficient] true for the energy-efficient row (selected first).
  */
-data class RouteChoice(val label: String, val route: EcoRoutes.Route, val efficient: Boolean)
+data class RouteChoice(val short: String, val route: EcoRoutes.Route, val efficient: Boolean, val label: String = short) {
+    companion object {
+        /** One of the main rows, [name] and its road: "Fastest via M1". */
+        fun named(name: String, route: EcoRoutes.Route, efficient: Boolean) =
+            RouteChoice(name, route, efficient, label = route.description?.let { "$name via $it" } ?: name)
+
+        /** Google's [n]th alternative, called by its road: "Via A38", or "Alternative 1" when Google names none. */
+        fun alternative(n: Int, route: EcoRoutes.Route) = RouteChoice(route.description?.let { "Via $it" } ?: "Alternative $n", route, efficient = false)
+    }
+}
 
 /**
  * The SDK's single route as the preview shows it (DESIGN.md §8): [seconds] and [meters] from
@@ -62,13 +72,13 @@ data class RouteOption(val seconds: Int, val meters: Int, val delaySeverity: Int
 
 /**
  * Who ended guidance (DESIGN.md §9.3): every stop is logged with its caller so a route that
- * vanishes on a drive can be traced. `HOST` is the normal end of a route: the X on the host's
- * travel-estimate card is the one cancel on the car screen (§8; owner, 2026-10-13), and it arrives
- * as `onStopNavigation`, the same callback a host-initiated stop uses. `ARRIVED`: the final
+ * vanishes on a drive can be traced. `DRIVER`: our Stop X under the turn card, the one cancel on
+ * the car screen (§8; owner, 2026-10-27). `HOST`: `onStopNavigation`, the system or another
+ * navigation app taking over. `ARRIVED`: the final
  * destination was reached, which ends guidance at once (owner, 2026-10-13). The car session
  * ending keeps guidance running (§9.3; owner, 2026-10-25), so there is no reason for it.
  */
-enum class StopReason { HOST, ARRIVED, KEY_CHANGED }
+enum class StopReason { DRIVER, HOST, ARRIVED, KEY_CHANGED }
 
 /**
  * What the screens see of the route (DESIGN.md §8, §8.3a, §9.3), published as one value so a
@@ -326,18 +336,18 @@ class GuidanceController @Inject constructor(
 
     /**
      * The preview's rows from a Routes API answer (§8.3a): Fastest (or "Fastest and most efficient"),
-     * Energy-efficient (EV) when [ev] and it differs, then Google's alternatives; three at most.
+     * Energy-efficient when [ev] and it differs, then Google's alternatives; three at most.
      */
     private fun choicesOf(eco: EcoRoutes.Result.Routes, ev: Boolean): List<RouteChoice> {
         // Debug only (bench): show two rows even when Google returns one route.
         val same = (eco.same || eco.fastest == null) && !(BuildConfig.DEBUG && debugTwoChoices)
         val main = when {
             // Without the option Google's default route came back as [efficient] (EcoRoutes.pick).
-            !ev -> listOf(RouteChoice("Fastest", eco.efficient, efficient = false))
-            same -> listOf(RouteChoice("Fastest and most efficient", eco.efficient, efficient = true))
-            else -> listOf(RouteChoice("Fastest", eco.fastest ?: eco.efficient, efficient = false), RouteChoice("Energy-efficient (EV)", eco.efficient, efficient = true))
+            !ev -> listOf(RouteChoice.named("Fastest", eco.efficient, efficient = false))
+            same -> listOf(RouteChoice.named("Fastest and most efficient", eco.efficient, efficient = true))
+            else -> listOf(RouteChoice.named("Fastest", eco.fastest ?: eco.efficient, efficient = false), RouteChoice.named("Energy-efficient", eco.efficient, efficient = true))
         }
-        return (main + eco.alternatives.mapIndexed { i, r -> RouteChoice("Alternative ${i + 1}", r, efficient = false) }).take(MAX_CHOICES)
+        return (main + eco.alternatives.mapIndexed { i, r -> RouteChoice.alternative(i + 1, r) }).take(MAX_CHOICES)
     }
 
     /**

@@ -95,10 +95,30 @@ class HomeScreenTest {
         assertTrue(t.actionStrip!!.actions.all { it.persistent })
     }
 
-    @Test fun noStopOrTextActionOfOursOnTheStrip() {
+    /** One cancel (hard rule 2): the Stop X on the map, so none on the strip. */
+    @Test fun whileGuidingTheStopXOnTheMapEndsTheRoute() {
+        val s = home()
+        s.template()
+        assertFalse(rig.host.surface.stopVisible)
         guiding(true)
-        val t = home().template()
-        assertTrue("icon buttons only: no Stop / Done (hard rule 2)", t.actionStrip!!.actions.all { it.title == null })
+        assertTrue(s.template().actionStrip!!.actions.none { it.iconRes == R.drawable.ic_action_close || it.title != null })
+        assertTrue(rig.host.surface.stopVisible)
+        rig.host.surface.onStopTap!!()
+        rig.idle()
+        assertFalse(rig.deps.guide.guiding.value)
+        s.template()
+        assertFalse(rig.host.surface.stopVisible)
+    }
+
+    @Test fun belowCarApi5StopIsOnTheStripInRecentsPlace() {
+        rig = CarScreenRig(apiLevel = 4)
+        val s = home()
+        guiding(true)
+        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_close, R.drawable.ic_action_more), s.template().strip())
+        assertFalse("the map takes no taps there", rig.host.surface.stopVisible)
+        s.template().actionStrip!!.actions[2].tap()
+        rig.idle()
+        assertFalse(rig.deps.guide.guiding.value)
     }
 
     @Test fun whileGuidingRecentsLeavesTheStrip() {
@@ -157,36 +177,29 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun enRouteShowsTheTurnCardAndTheTravelEstimate() {
+    @Test fun enRouteTheTurnCardCarriesTheTripAndThereIsNoBottomCard() {
         val s = home()
         guiding(true)
         feed(info())
         val t = s.template()
         val r = t.navigationInfo as RoutingInfo
-        assertEquals("Main Rd / A61", r.currentStep!!.cue.toString())
+        val (road, trip) = r.currentStep!!.cue.toString().split("\n")
+        assertEquals("Main Rd / A61", road)
+        assertTrue(trip, trip.startsWith("15 min · 7.5 mi · "))
         assertEquals(160.0, r.currentDistance!!.displayDistance, 0.0)
-        assertEquals(900L, t.destinationTravelEstimate!!.remainingTimeSeconds)
+        assertNull("no travel-estimate card (owner, 2026-10-27)", t.destinationTravelEstimate)
         assertTrue(rig.host.surface.homeCard)
+        assertEquals("card top, header, two lines", 12 + 69 + 2 * 32, rig.host.surface.turnCardBottomDp)
     }
 
-    @Test fun reroutingShowsALoadingTurnCardAndKeepsTheEstimateSoTheXStays() {
+    @Test fun reroutingShowsALoadingTurnCardAndTheStopXStays() {
         val s = home()
         guiding(true)
         feed(info())
         s.template()
         feed(info(state = NavState.REROUTING))
-        val t = s.template()
-        assertTrue((t.navigationInfo as RoutingInfo).isLoading)
-        assertEquals(900L, t.destinationTravelEstimate!!.remainingTimeSeconds)
-    }
-
-    @Test fun anUpdateWithoutAnEstimateKeepsTheLastOne() {
-        val s = home()
-        guiding(true)
-        feed(info())
-        s.template()
-        feed(info(toStep = 90, toDestS = null))
-        assertEquals(900L, s.template().destinationTravelEstimate!!.remainingTimeSeconds)
+        assertTrue((s.template().navigationInfo as RoutingInfo).isLoading)
+        assertTrue(rig.host.surface.stopVisible)
     }
 
     @Test fun beforeTheFirstUpdateOfARouteThereIsNoCard() {
@@ -196,19 +209,6 @@ class HomeScreenTest {
         assertNull(t.navigationInfo)
         assertNull(t.destinationTravelEstimate)
         assertFalse(rig.host.surface.homeCard)
-    }
-
-    @Test fun aStoppedRouteLeavesNoEstimateForTheNextOne() {
-        val s = home()
-        guiding(true)
-        feed(info())
-        s.template()
-        guiding(false)
-        feed(info(state = NavState.REROUTING))
-        guiding(true)
-        val t = s.template()
-        assertTrue((t.navigationInfo as RoutingInfo).isLoading)
-        assertNull("the old route's estimate is gone (§9.3)", t.destinationTravelEstimate)
     }
 
     @Test fun noResendWhileTheCardsShowTheSame() {
