@@ -6,6 +6,7 @@ package io.autonav.alerts
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.os.Build
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
@@ -66,7 +67,14 @@ class App : Application(), Configuration.Provider {
      * dependencies injected.
      */
     override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+        get() = Configuration.Builder().setWorkerFactory(workerFactory)
+            // WorkManager's own log line leaves the reason out (DESIGN.md §8.4a); the root cause is the useful part.
+            .setWorkerInitializationExceptionHandler {
+                val root = generateSequence(it.throwable) { t -> t.cause }.last()
+                Log.e("Workers", "Could not create ${it.workerClassName}", it.throwable)
+                eventLog.record(EventLog.Channel.NAV, "Workers", "could not create ${it.workerClassName}: $root")
+            }
+            .build()
 
     /**
      * Process start-up. Only cheap main-thread work runs inline (the log line, the channel, the

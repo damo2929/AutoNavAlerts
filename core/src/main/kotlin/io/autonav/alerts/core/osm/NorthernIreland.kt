@@ -24,7 +24,8 @@ object NorthernIreland {
     private const val MIN_LON = -8.18; private const val MAX_LON = -5.07
 
     init {
-        val pts = javaClass.getResourceAsStream("ni_ring.txt")!!.bufferedReader().use { it.readText() }.trim().split(Regex("\\s+"))
+        // The full path, not one relative to the class: the release build renames this class out of its package (§8.4a).
+        val pts = javaClass.getResourceAsStream("/io/autonav/alerts/core/osm/ni_ring.txt")!!.bufferedReader().use { it.readText() }.trim().split(Regex("\\s+"))
         lon = DoubleArray(pts.size) { pts[it].substringBefore(',').toInt() / 1e4 }
         lat = DoubleArray(pts.size) { pts[it].substringAfter(',').toInt() / 1e4 }
     }

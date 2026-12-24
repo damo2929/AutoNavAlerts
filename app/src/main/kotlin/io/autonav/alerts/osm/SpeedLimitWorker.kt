@@ -45,6 +45,7 @@ class SpeedLimitWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        repo.watch(id)
         // Android doesn't let a background app start a foreground service (e.g. when the job
         // starts later, once Wi-Fi is back); it then runs as ordinary background work, and if the
         // system stops it, WorkManager runs it again.
@@ -98,8 +99,9 @@ class SpeedLimitWorker @AssistedInject constructor(
             writer.close()
             // Cancel (from the card or the notification): the temp files go, the old file is untouched (§8.4a).
             if (e is CancellationException || isStopped) {
-                Log.i(TAG, "Speed limits download cancelled; the old file is unchanged")
-                repo.report(null)
+                // The card follows from the job's state: cancelled, or waiting for its network again (SpeedLimitRepository.watch).
+                Log.i(TAG, "Speed limits download stopped; the old file is unchanged")
+                repo.stopped(id)
                 throw e
             }
             Log.w(TAG, "Speed limits download failed", e)
@@ -153,8 +155,8 @@ class SpeedLimitWorker @AssistedInject constructor(
         private const val SHP = "gis_osm_roads_free_1.shp"
         /** Douglas-Peucker tolerance in metres for each road's line (§8.4a). */
         private const val SIMPLIFY_M = 3.0
-        /** Geofabrik's free shapefile extracts, rebuilt daily (§8.4a "Source"). */
-        private const val BASE = "https://download.geofabrik.de/europe/united-kingdom"
+        /** Geofabrik's free shapefile extracts, rebuilt daily, each in a folder of its own (§8.4a "Source"). */
+        private const val BASE = "https://download.geofabrik.de/europe"
 
         /** One Geofabrik extract, and which of its roads to keep ([keeps] gets the limit in mph and the road's points). */
         class Region(val name: String, val url: String, val keeps: (mph: Int, xy: DoubleArray) -> Boolean = { _, _ -> true })
@@ -164,13 +166,13 @@ class SpeedLimitWorker @AssistedInject constructor(
          * Northern Ireland comes from the Ireland file, kept to its border.
          */
         val REGIONS = listOf(
-            Region("Wales", "$BASE/wales-latest-free.shp.zip"),
-            Region("Scotland", "$BASE/scotland-latest-free.shp.zip"),
+            Region("Wales", "$BASE/united-kingdom/wales/wales-latest-free.shp.zip"),
+            Region("Scotland", "$BASE/united-kingdom/scotland/scotland-latest-free.shp.zip"),
             // The Ireland file also holds the Republic (km/h limits): NorthernIreland.keeps keeps only roads inside the
             // NI border whose limit is a multiple of 5 mph (§8.4a "Northern Ireland from the Ireland file").
-            Region("Northern Ireland", "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest-free.shp.zip", NorthernIreland::keeps),
+            Region("Northern Ireland", "$BASE/ireland-and-northern-ireland/ireland-and-northern-ireland-latest-free.shp.zip", NorthernIreland::keeps),
             // England is by far the largest (about 700 MB of the 1.07 GB), so it goes last.
-            Region("England", "$BASE/england-latest-free.shp.zip"),
+            Region("England", "$BASE/united-kingdom/england/england-latest-free.shp.zip"),
         )
 
         /** "…/england-261011-free.shp.zip" → "2026-10-11". */

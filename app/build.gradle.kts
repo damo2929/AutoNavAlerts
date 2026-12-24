@@ -33,9 +33,9 @@ android {
         minSdk = 26
         targetSdk = 36
         // Google Play refuses a bundle whose versionCode it has already seen: bump this for every Play upload (DESIGN.md §13.3).
-        versionCode = 4
+        versionCode = 5
         // The default carries the date of the last version bump (DESIGN.md §13.3); -PversionName=… still stamps a one-off build.
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0-2026-12-24"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0-2026-12-24.2"
         // The git commit the build came from, shown in Settings → About; "-dirty" when the tree had changes.
         val commit = providers.exec { commandLine("git", "rev-parse", "--short=9", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }

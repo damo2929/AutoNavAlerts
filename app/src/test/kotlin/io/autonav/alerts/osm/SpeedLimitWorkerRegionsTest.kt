@@ -17,10 +17,10 @@ class SpeedLimitWorkerRegionsTest {
     @Test fun fourRegionsWithEnglandLast() {
         assertEquals(listOf("Wales", "Scotland", "Northern Ireland", "England"), SpeedLimitWorker.REGIONS.map { it.name })
         val base = "https://download.geofabrik.de/europe/united-kingdom/"
-        assertEquals(base + "wales-latest-free.shp.zip", SpeedLimitWorker.REGIONS[0].url)
-        assertEquals(base + "scotland-latest-free.shp.zip", SpeedLimitWorker.REGIONS[1].url)
-        assertEquals("https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest-free.shp.zip", SpeedLimitWorker.REGIONS[2].url)
-        assertEquals(base + "england-latest-free.shp.zip", SpeedLimitWorker.REGIONS[3].url)
+        assertEquals(base + "wales/wales-latest-free.shp.zip", SpeedLimitWorker.REGIONS[0].url)
+        assertEquals(base + "scotland/scotland-latest-free.shp.zip", SpeedLimitWorker.REGIONS[1].url)
+        assertEquals("https://download.geofabrik.de/europe/ireland-and-northern-ireland/ireland-and-northern-ireland-latest-free.shp.zip", SpeedLimitWorker.REGIONS[2].url)
+        assertEquals(base + "england/england-latest-free.shp.zip", SpeedLimitWorker.REGIONS[3].url)
         // All over HTTPS from Geofabrik only (one bulk download, never live lookups, §8.4).
         assertTrue(SpeedLimitWorker.REGIONS.all { it.url.startsWith("https://download.geofabrik.de/") })
     }

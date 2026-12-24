@@ -6,7 +6,9 @@ package io.autonav.alerts.osm
 import android.content.Context
 import android.util.Log
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.App
@@ -19,8 +21,12 @@ import io.autonav.alerts.util.network
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.cos
@@ -52,6 +58,10 @@ class SpeedLimitRepository @Inject constructor(@ApplicationContext private val c
     val progress: StateFlow<Progress?> = _progress
     /** The worker's progress updates. */
     internal fun report(p: Progress?) { _progress.value = p }
+
+    /** Follows the current download job, [watched] ([watch]). */
+    private var watching: Job? = null
+    private var watched: UUID? = null
 
     @Volatile private var reader: OsmLimitFile.Reader? = null
     @Volatile private var index: LimitIndex = LimitIndex.EMPTY
@@ -167,16 +177,58 @@ class SpeedLimitRepository @Inject constructor(@ApplicationContext private val c
     /**
      * Starts (or restarts) the UK download as a WorkManager job (§8.4a "When"): Wi-Fi only (UNMETERED) by default,
      * or any network when the user turned Wi-Fi only off. REPLACE so pressing Update restarts a stalled job.
-     * The old file keeps working until the new one is complete.
+     * The old file keeps working until the new one is complete. The job is watched to its end, so one that fails
+     * without the worker reporting (it couldn't be created) shows as failed, not as waiting for ever.
      */
     fun download(wifiOnly: Boolean) {
-        _progress.value = Progress("", if (wifiOnly) "Waiting for Wi-Fi" else "Waiting for a connection", 0, 0, false)
+        _progress.value = waiting(wifiOnly)
         val req = OneTimeWorkRequestBuilder<SpeedLimitWorker>().setConstraints(network(wifiOnly).build()).build()
+        watching?.cancel()
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, req)
+        watch(req.id)
     }
+
+    /**
+     * Keeps the card on the job's own state until it ends, for what the worker can't say itself: waiting again after
+     * its network went, cancelled from the notification, or failed without starting. Called by [download], and by the
+     * worker for a job that carried on in a new process.
+     */
+    @Synchronized
+    internal fun watch(id: UUID) {
+        if (watched == id && watching?.isActive == true) return
+        watching?.cancel()
+        watched = id
+        watching = App.appScope.launch {
+            WorkManager.getInstance(context).getWorkInfoByIdFlow(id).filterNotNull().transformWhile { emit(it); !it.state.isFinished }.collect(::follow)
+        }
+    }
+
+    /** The card for the job's state; while it runs the worker's own progress stands. */
+    private fun follow(job: WorkInfo) {
+        when (job.state) {
+            WorkInfo.State.ENQUEUED -> _progress.value = waiting(job.constraints.requiredNetworkType == NetworkType.UNMETERED)
+            WorkInfo.State.CANCELLED -> _progress.value = null
+            WorkInfo.State.FAILED -> _progress.update { p ->
+                if (p?.finished == true) p else Progress("", "Failed", 0, 0, true, "the download couldn't start")
+            }
+            else -> Unit
+        }
+    }
+
+    /**
+     * The worker's last word when it is stopped: a progress update already on its way when Cancel was pressed can land
+     * after the card was cleared, so the card is set from the job's state once more. Blocks; not for the main thread.
+     */
+    internal fun stopped(id: UUID) {
+        if (watched != id) return
+        WorkManager.getInstance(context).getWorkInfoById(id).get()?.let(::follow)
+    }
+
+    private fun waiting(wifiOnly: Boolean) = Progress("", if (wifiOnly) "Waiting for Wi-Fi" else "Waiting for a connection", 0, 0, false)
 
     /** The Cancel button and notification action (§8.4a: stops within a fraction of a second; the old file is kept). */
     fun cancel() {
+        watching?.cancel()
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
         _progress.value = null
     }
