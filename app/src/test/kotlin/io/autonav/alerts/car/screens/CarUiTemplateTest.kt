@@ -61,20 +61,7 @@ class CarUiTemplateTest {
         assertEquals(listOf("one", "two"), t.singleList!!.items.map { (it as androidx.car.app.model.Row).titleText })
     }
 
-    /**
-     * The Car App Library 1.7 `ListTemplate` takes only floating action buttons (`ACTIONS_CONSTRAINTS_FAB`: no
-     * custom title, and an icon with a background colour), so neither a text action such as Refresh or Clear all
-     * nor a plain icon action can be passed to [CarUi.list]: the builder throws. Pinned as found:
-     * `AlertsRecordsScreen` and `RecentsScreen` pass text actions (see their tests).
-     */
-    @Test fun listRefusesTheActionsCarUiBuildsAsTheLibraryDoes() {
-        val text = runCatching { CarUi.list(CarUi.header("Alerts"), ItemList.Builder().build(), CarUi.textAction("Refresh") { }) }.exceptionOrNull()
-        assertTrue("got $text", text is IllegalArgumentException && "custom titles" in text.message.orEmpty())
-        val icon = runCatching { CarUi.list(CarUi.header("Alerts"), ItemList.Builder().build(), CarUi.action(car, R.drawable.ic_action_delete) { }) }.exceptionOrNull()
-        assertTrue("got $icon", icon is IllegalArgumentException && "background color" in icon.message.orEmpty())
-    }
-
-    @Test fun listWithoutActionsHasNone() {
+    @Test fun listHasNoActions() {
         val t = CarUi.list(CarUi.header("POI layers"), ItemList.Builder().build())
         assertTrue(t.actions.isEmpty())
     }

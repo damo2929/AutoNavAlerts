@@ -232,6 +232,9 @@ class BenchReceiver : BroadcastReceiver() {
             }
             // The More screen (DESIGN.md §8), for screenshots and the no-shake check (TESTING.md U2).
             intent.getBooleanExtra("more", false) -> push(session) { MoreScreen(session.carContext, session) }
+            // More → Alerts (the speech records) and Recents, each with its last row (DESIGN.md §8, §8.2).
+            intent.getBooleanExtra("records", false) -> push(session) { io.autonav.alerts.car.screens.AlertsRecordsScreen(session.carContext, session.deps.tts()) }
+            intent.getBooleanExtra("recents", false) -> push(session) { io.autonav.alerts.car.screens.RecentsScreen(session.carContext, session) }
             // More → POI layers: each set with its map icon (DESIGN.md §8).
             intent.getBooleanExtra("layers", false) -> push(session) { PoiLayersScreen(session.carContext, session) }
             // The search screen with nothing typed: Home, Work, then recents (DESIGN.md §8.2).

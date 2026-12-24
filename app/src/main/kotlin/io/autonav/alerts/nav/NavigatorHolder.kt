@@ -14,6 +14,8 @@ import io.autonav.alerts.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -24,7 +26,7 @@ import kotlin.coroutines.resume
  * NOT_AUTHORIZED is the SDK's word for a key that isn't enabled for the Navigation SDK or is restricted
  * to another app; the phone's Settings explains it (§13.1).
  */
-enum class NavUnavailable { NO_API_KEY, TERMS_NOT_ACCEPTED, NOT_AUTHORIZED, NETWORK, LOCATION_PERMISSION, UNKNOWN }
+enum class NavUnavailable { NO_API_KEY, TERMS_NOT_ACCEPTED, NOT_AUTHORIZED, NETWORK, LOCATION_PERMISSION, RESTART_NEEDED, UNKNOWN }
 
 /**
  * Owns the Navigation SDK [Navigator] and the Places client. The Maps API key can be supplied by the
@@ -57,28 +59,42 @@ class NavigatorHolder @Inject constructor(
     val unavailable: StateFlow<NavUnavailable?> = _unavailable
 
     private var places: PlacesClient? = null
-    /** The key the SDK and Places were last initialised with, so a saved-again key isn't re-applied. */
+    /** The key Places was last initialised with, so a saved-again key isn't re-applied. */
     private var keyApplied: String? = null
+    /** The key the Navigation SDK has. It takes one per process: a second `setApiKey`, even with the same key, throws. */
+    private var sdkKey: String? = null
+    /** One caller at a time: the car's map, the session and the phone's Settings can all ask at once. */
+    private val keyLock = Mutex()
 
     /**
      * Gives the SDK and Places the stored key, once per key. False (and [unavailable] = NO_API_KEY)
-     * when none is stored: the caller must then make no SDK call. Reads DataStore, so suspend.
+     * when none is stored: the caller must then make no SDK call. False too (RESTART_NEEDED) when the
+     * stored key isn't the one the SDK started with, until the app is restarted. Reads DataStore, so suspend.
      */
-    suspend fun applyApiKey(): Boolean {
+    suspend fun applyApiKey(): Boolean = keyLock.withLock {
         val key = settings.mapsApiKey()
         if (key.isNullOrBlank()) {
             _unavailable.value = NavUnavailable.NO_API_KEY
             return false
         }
-        if (key != keyApplied) {
+        if (sdkKey == null) {
+            // We hold no Bluetooth permission (AndroidManifest.xml), and positioning is ours to choose (DESIGN.md §10).
+            NavigationApi.setBluetoothLocationSnappingEnabled(false)
             NavigationApi.setApiKey(key)
+            sdkKey = key
+        }
+        if (key != sdkKey) {
+            _unavailable.value = NavUnavailable.RESTART_NEEDED
+            return false
+        }
+        if (key != keyApplied) {
             // A new key needs a new Places client: Places caches the key it was initialised with.
             if (Places.isInitialized()) Places.deinitialize()
             Places.initializeWithNewPlacesApiEnabled(app, key)
             places = Places.createClient(app)
             keyApplied = key
         }
-        return true
+        true
     }
 
     /**
@@ -169,9 +185,8 @@ class NavigatorHolder @Inject constructor(
         keyListener = l
     }
 
-    /** Call after the user changes the key so the next use re-initialises. */
+    /** Call after the user changes the key: guidance stops, and the next use applies it or asks for a restart ([applyApiKey]). */
     fun keyChanged() {
-        keyApplied = null
         // The listener first: it needs the navigator that is about to go.
         keyListener?.let { l -> runCatching(l).onFailure { Log.w(TAG, "keyChanged listener", it) } }
         _navigator.value?.cleanup()

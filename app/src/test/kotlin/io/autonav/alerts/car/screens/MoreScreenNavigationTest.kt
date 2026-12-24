@@ -33,8 +33,6 @@ class MoreScreenNavigationTest {
         return rig.screens.screensPushed.drop(before).map { it.javaClass.simpleName }
     }
 
-    @Test fun recentsRowOpensRecents() = assertEquals(listOf("RecentsScreen"), pushedBy("Recents"))
-
     @Test fun poiLayersRowOpensPoiLayers() = assertEquals(listOf("PoiLayersScreen"), pushedBy("POI layers"))
 
     @Test fun routeOptionsRowOpensRouteOptions() = assertEquals(listOf("RouteOptionsScreen"), pushedBy("Route options"))

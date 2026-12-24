@@ -144,6 +144,7 @@ class HomeScreenTest {
             NavUnavailable.LOCATION_PERMISSION to "Allow location access in the phone app.",
             NavUnavailable.NOT_AUTHORIZED to "The Maps API key isn't authorised for the Navigation SDK.",
             NavUnavailable.NETWORK to "No network connection.",
+            NavUnavailable.RESTART_NEEDED to "Close and reopen the phone app to use the new Maps API key.",
             NavUnavailable.UNKNOWN to "Navigation isn't available right now.",
         )
         expected.forEach { (u, text) ->

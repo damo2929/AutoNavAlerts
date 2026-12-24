@@ -4,6 +4,11 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-24
 
+- **The More menu no longer jumps while driving**: Recents and Satellite map are off it again, as decided in October (both are on the map screen), and the shorter list holds its rows still while the GPS figures update (DESIGN §8).
+- **More → Alerts and Recents open again**: Refresh and Clear all are now the last row of their lists; as buttons they crashed the car app. The Recents icon is drawn properly.
+- **Saving the Maps key no longer closes the app**: saving it again changes nothing, and a different key asks you to close and reopen the app (DESIGN §1.4).
+- **A smaller app**: the installable file drops from 59 MB to 25 MB. It now needs a 64-bit phone, which nearly every phone since 2017 is (DESIGN §14).
+- **Google's latest navigation software**: Navigation SDK 8.2.0, Android Auto library 1.8.0 (with a security fix) and Places 6.1.0. The new SDK's Bluetooth positioning is left out, so the app asks for no Bluetooth permission (DESIGN §1).
 - **The car always centres itself on the map**: beside the media panel the car could sit well to the right, with our buttons and the speed panel hidden behind the panel, because Android Auto hadn't said how much of the screen the map gets. The app now asks for it when a drive starts (a loading card may flash for a moment), and puts the car back in the middle by itself if it is ever drawn off it (DESIGN §8).
 - **Two alerts at once now come one after another, the most important first**, on the screen as well as in the voice. Before, the card of a less important alert could cover the passing alert's. Each card shows as its words start (DESIGN §12.1).
 - **The passing alert no longer waits its turn to speak**: it cuts in on whatever is being said, a direction included, and the interrupted alert is said again afterwards if it still matters (DESIGN §12.3).

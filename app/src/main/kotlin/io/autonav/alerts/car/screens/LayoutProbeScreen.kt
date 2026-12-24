@@ -6,12 +6,14 @@ package io.autonav.alerts.car.screens
 import android.os.SystemClock
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
-import androidx.car.app.model.Header
+import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.Template
-import androidx.car.app.navigation.model.RoutePreviewNavigationTemplate
+import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.car.app.navigation.model.RoutingInfo
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import io.autonav.alerts.R
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.map.MapSurface
 import kotlinx.coroutines.delay
@@ -51,11 +53,11 @@ class LayoutProbeScreen(carContext: CarContext, private val surface: MapSurface,
         if (screenManager.top === this) screenManager.pop() else screenManager.remove(this)
     }
 
-    /** The route planner's template in its loading state: the left card that makes the host report the areas. */
+    /** The map's own template with its turn card loading: a left card, which makes the host report the areas. */
     override fun onGetTemplate(): Template =
-        RoutePreviewNavigationTemplate.Builder()
-            .setHeader(Header.Builder().setTitle("Getting the map ready").build())
-            .setLoading(true)
+        NavigationTemplate.Builder()
+            .setActionStrip(ActionStrip.Builder().addAction(CarUi.action(carContext, R.drawable.ic_action_search) {}).build())
+            .setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
             .build()
 
     companion object {

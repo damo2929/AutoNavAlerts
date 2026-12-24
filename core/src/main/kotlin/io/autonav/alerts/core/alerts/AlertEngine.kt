@@ -444,7 +444,7 @@ class AlertEngine(
             val crossedFirst = canStage && !state.firstFired && d <= state.firstTriggerM
             when {
                 crossedPassing -> fire(poi, state, AlertKind.PASSING, d, fix, passingTrigger, null, out)
-                crossedSecond -> fire(poi, state, AlertKind.SECOND, d, fix, secondTrigger!!, passingTrigger, out)
+                crossedSecond -> fire(poi, state, AlertKind.SECOND, d, fix, secondTrigger, passingTrigger, out)
                 crossedFirst -> fire(poi, state, AlertKind.FIRST, d, fix, state.firstTriggerM, secondTrigger ?: passingTrigger, out)
             }
             // The zone chain (§11 step 8) counts a camera as passed when the car reaches it: 1 s ahead, never under

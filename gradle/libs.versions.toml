@@ -3,9 +3,13 @@ agp = "9.4.1"
 kotlin = "2.4.21"
 ksp = "2.3.12"
 coroutines = "1.11.0"
-carApp = "1.7.0"
-navigationSdk = "8.0.0"
-places = "6.0.2"
+carApp = "1.8.0"
+navigationSdk = "8.2.0"
+places = "6.1.0"
+# Transitive pins for security fixes: Guava from Places and the Car App Library (GHSA-xxph-c9ww-hj94, fixed
+# in 33.7.2); protobuf-javalite from Cronet (GHSA-735f-pc8j-v9w8, fixed in 3.25.5).
+guava = "33.7.2-android"
+protobufJavalite = "3.25.9"
 playServicesLocation = "21.4.0"
 playServicesAuth = "22.0.0"
 room = "2.8.5"
@@ -32,6 +36,8 @@ androidx-car-app = { module = "androidx.car.app:app", version.ref = "carApp" }
 androidx-car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "carApp" }
 google-navigation = { module = "com.google.android.libraries.navigation:navigation", version.ref = "navigationSdk" }
 google-places = { module = "com.google.android.libraries.places:places", version.ref = "places" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavalite" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 
