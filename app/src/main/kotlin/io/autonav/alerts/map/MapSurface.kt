@@ -28,7 +28,11 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import io.autonav.alerts.R
 import io.autonav.alerts.car.CarDeps
+import io.autonav.alerts.core.nav.BannerPlacement
+import io.autonav.alerts.core.nav.CarCentreCheck
+import io.autonav.alerts.core.nav.CarCentreGuard
 import io.autonav.alerts.core.nav.FollowWatchdog
+import io.autonav.alerts.core.nav.MapPanel
 import io.autonav.alerts.core.nav.TapTargets
 import io.autonav.alerts.diag.EventLog
 import com.google.android.gms.maps.CameraUpdate
@@ -66,7 +70,7 @@ import kotlin.math.ln
  * (§8 "Map buttons"), the map's camera frame ([applyView]: padding, follow, zoom lock; §8 "Where
  * the car sits", "One view with and without a route"), the follow watchdog (§8), the map type and
  * traffic (§8), day and night (§8 "Looking like Google Maps"), the host's visible and stable
- * areas and their per-size memory (§8 "Visible and stable areas"), and taps ([onClick]).
+ * areas (§8 "Visible and stable areas"), and taps ([onClick]).
  *
  * Lifecycle: created by `NavSession.onCreateScreen`; the host drives it through
  * `onSurfaceAvailable` / `onSurfaceDestroyed` (the map is built and released with the surface,
@@ -77,9 +81,10 @@ import kotlin.math.ln
  *
  * Hard rules it upholds: the SDK's own on-map controls are turned off and hidden and ours are the
  * only live ones (rule 2, [disableSdkControls]); every button is on the right-hand side, the speed
- * panel bottom right, the banner bottom centre (rule 4, [layoutOverlays]); the frame, the overlays
- * and the saved areas are written only when they changed (rule 3); and no map exists before the
- * user's own key is applied (rule 5).
+ * panel bottom right, the banner bottom centre (rule 4, [layoutOverlays]); the frame and the overlays
+ * are written only when they changed (rule 3); no map exists before the user's own key is applied
+ * (rule 5); and the car is kept in the middle of the map shown, whatever the host reports (rule 13,
+ * [MapPanel], [CarCentreCheck]).
  */
 class MapSurface(
     private val carContext: CarContext,
@@ -94,6 +99,13 @@ class MapSurface(
      * "Follow watchdog"; the pure rules are in `:core`). Not while panned or on the route preview.
      */
     private val watchdog = FollowWatchdog()
+    /** Says when a car drawn off the middle must be centred again (DESIGN.md §8 "The car centres itself" 4). */
+    private val centreGuard = CarCentreGuard()
+
+    init {
+        // The areas builds before 2026-12-24 saved per surface size; nothing is kept across connections now (§8).
+        runCatching { carContext.deleteSharedPreferences("map_surface") }
+    }
     /** Set by `RoutePreviewScreen` while it's on screen: the route overview moves the camera on purpose, so the zoom lock lifts (§8). */
     @Volatile var previewShowing = false
         set(v) { if (field != v) { field = v; applyView("preview") } }
@@ -103,8 +115,26 @@ class MapSurface(
      * visible area the host reports after it is read right (DESIGN.md §8 "Where the car sits").
      */
     @Volatile var homeCard = false
-    /** A host card over the map's left: the route preview's, or Home's. The cards never push the car (§8). */
-    private val hostCard: Boolean get() = previewShowing || homeCard
+        set(v) { if (field != v) { field = v; applyView("card") } }
+    /** Whether `HomeScreen` is the top screen; set by `NavSession`. */
+    @Volatile var homeOnTop: () -> Boolean = { false }
+    /**
+     * Until when (elapsed ms) a report counts as the layout probe's card (`LayoutProbeScreen`): while it
+     * shows, then a moment more, since the host's report can come after it has gone.
+     */
+    @Volatile var probeEndsAt = 0L
+        set(v) {
+            field = v
+            // The banner takes its clear-map place once the probe is over.
+            if (v != Long.MAX_VALUE) main.postDelayed({ applyView("probe over") }, (v - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 50)
+        }
+    /**
+     * The map is known to be clear: Home on top with no card. Only then does a report teach the map
+     * panel; every other screen and card counts as card up by default, so a new screen can never put
+     * the car off the middle (DESIGN.md §8 "The car centres itself" 2).
+     */
+    private val mapClear: Boolean get() = !homeCard && !previewShowing && SystemClock.elapsedRealtime() >= probeEndsAt &&
+        runCatching(homeOnTop).getOrDefault(false)
     /**
      * Whether guidance is running; set by `NavSession`. Guidance pads the map differently (the SDK
      * puts the car low) and the watchdog judges by the drawn position rather than the camera target then (§8).
@@ -144,10 +174,17 @@ class MapSurface(
     /** The host's stable area (never covered by its transient UI) and visible area (clear of its cards), in surface pixels (§8). */
     private var stableArea: Rect? = null
     private var visibleArea: Rect? = null
+    /** Whether the host has reported a visible area for this surface size; until it has, `NavSession` asks for one (§8). */
+    @Volatile var areaReported = false
+        private set
+    /** Told on each visible-area report; `LayoutProbeScreen` closes itself on it. */
+    @Volatile var onAreaReport: (() -> Unit)? = null
+    /** Told when a surface is set up with no visible area reported for it: `NavSession` asks the host (§8). */
+    @Volatile var onAreaMissing: (() -> Unit)? = null
+    /** A visible-area report that came before the surface, with whether the map was clear then. */
+    private var preSurface: Pair<Rect, Boolean>? = null
     /** The part of the surface the host shows our map in (DESIGN.md §8): the car is centred across it. */
-    private var panel: Rect? = null
-    /** The host's left card inset last measured against [panel]. */
-    private var cardInset = 0
+    private val mapPanel = MapPanel()
     /** Camera follow is on (the user hasn't panned since the last recenter). */
     private var following = true
     /**
@@ -213,10 +250,16 @@ class MapSurface(
         surfaceHeight = container.height
         log("surface ${surfaceWidth}×$surfaceHeight dpi=${container.dpi} ($reason)")
         // Areas belong to the surface they were reported for; a report before any surface counts for this one.
-        if (areasFor != null && areasFor != sizeKey) { visibleArea = null; stableArea = null; panel = null; cardInset = 0 }
+        if (areasFor != null && areasFor != sizeKey) {
+            visibleArea = null
+            stableArea = null
+            areaReported = false
+            mapPanel.clear()
+        }
         areasFor = sizeKey
-        restoreAreas()
-        saveAreas()
+        // A report that came before this surface counts now, as clear as the map was then.
+        preSurface?.let { (area, clear) -> preSurface = null; updatePanel(area, clear) }
+        if (!areaReported) onAreaMissing?.invoke()
         // OWN_CONTENT_ONLY: the display shows only what we draw on it, at the container's size and dpi. Not paced:
         // a display made with VirtualDisplayConfig's requested refresh rate showed nothing on the car (bench 2026-10-25).
         val dm = carContext.getSystemService(DisplayManager::class.java)
@@ -302,25 +345,27 @@ class MapSurface(
 
     /**
      * The host's visible area changed (§8 "Visible and stable areas"): the overlays follow it, the
-     * map panel is worked out from it, it is saved for this surface size, and the frame is re-applied
+     * map panel is worked out from it, and the frame is re-applied
      * (a follow is sent only when the padding actually changed).
      */
     override fun onVisibleAreaChanged(area: Rect) {
         log("visible $area stable=$stableArea surface=${surfaceWidth}×$surfaceHeight")
         if (!usable(area)) return
         visibleArea = area
+        areaReported = true
         areasFor = sizeKey
-        updatePanel(area)
-        saveAreas()
+        if (surfaceSize == null) { preSurface = Rect(area) to mapClear; return }
+        updatePanel(area, mapClear)
         applyView("visible")
+        // Last: the probe closes itself on this, and the report must be read while its card counts as up.
+        onAreaReport?.invoke()
     }
 
-    /** The host's stable area changed: kept for the satellite pill's top (always below the action strip) and saved. */
+    /** The host's stable area changed: kept for the satellite pill's top (always below the action strip). */
     override fun onStableAreaChanged(area: Rect) {
         if (!usable(area)) return
         stableArea = area
         areasFor = sizeKey
-        saveAreas()
         applyView("stable")
     }
 
@@ -331,57 +376,42 @@ class MapSurface(
     private var areasFor: String? = null
     private val sizeKey: String? get() = if (surfaceWidth > 0 && surfaceHeight > 0) "${surfaceWidth}x$surfaceHeight" else null
 
-    /**
-     * The map panel from the host's report (DESIGN.md §8 "Where the car sits"): with no card of ours up
-     * the visible area is the panel; with one up the panel keeps and the card's inset is measured, unless
-     * the right edge moved (the host re-laid out with the card up), when the panel follows it.
-     */
-    private fun updatePanel(area: Rect) {
-        val p = panel
-        val next = when {
-            !hostCard -> Rect(area)
-            // A report with a card up and no panel known yet says nothing about the panel: the padding
-            // uses the visible area until a card-free report comes (never this one, it would stick).
-            p == null -> null
-            abs(area.right - p.right) > PANEL_MOVE_PX -> Rect(area.left - cardInset, area.top, area.right, area.bottom)
-            else -> p
-        }
-        cardInset = if (hostCard && next != null) (area.left - next.left).coerceAtLeast(0) else 0
-        if (next != p) { panel = next; log("panel $next card=$hostCard inset=$cardInset") }
+    /** Feeds a report to [mapPanel]; [clear] is whether the map was known to be clear. A narrower clear one settles a second later. */
+    private fun updatePanel(area: Rect, clear: Boolean) {
+        mapPanel.report(span(area), clear, surfaceWidth, SystemClock.elapsedRealtime())?.let { log("$it clear=$clear inset=${mapPanel.cardInset}") }
+        main.removeCallbacks(settlePanel)
+        if (mapPanel.settling) main.postDelayed(settlePanel, MapPanel.SETTLE_MS)
     }
+
+    private val settlePanel = Runnable {
+        mapPanel.settle(SystemClock.elapsedRealtime())?.let { log(it); applyView("panel") }
+    }
+
+    private fun span(r: Rect) = CarCentreCheck.Span(r.left, r.right)
+
+    /** The part of the [w]-pixel surface our map shows in: the learnt panel, else read from the host's last report (§8). */
+    private fun mapSpan(w: Int): CarCentreCheck.Span = mapPanel.panel ?: (visibleArea ?: stableArea).let { mapPanel.fallback(it?.let(::span), w, reportMargin(it)) }
 
     /**
-     * The host reports the visible and stable areas only when they change, and what it last told us
-     * outlives our process (DESIGN.md §8 "Visible and stable areas"): after a restart under a connected
-     * head unit nothing arrives, so the last areas for this surface size are kept and restored.
+     * How far the host keeps [area] from the map's edges: its top gap when no action strip is above it (the
+     * probe's and the route preview's cards: 28 px at the top and at the right), else the clear map's 12 dp.
      */
-    private fun saveAreas() {
-        val w = surfaceWidth.takeIf { it > 0 } ?: return
-        val value = "${visibleArea?.flattenToString() ?: ""}|${stableArea?.flattenToString() ?: ""}|${panel?.flattenToString() ?: ""}|$cardInset"
-        // The host sends a burst of reports while its layout animates; one write per change, not per report.
-        if (value == lastSaved) return
-        lastSaved = value
-        areaPrefs.edit().putString("${w}x$surfaceHeight", value).apply()
+    private fun reportMargin(area: Rect?): Int {
+        val density = presentation?.context?.resources?.displayMetrics?.density ?: 1f
+        return area?.top?.takeIf { it < ACTION_STRIP_CLEAR_DP / 2 * density } ?: (12 * density).toInt()
     }
 
-    private var lastSaved: String? = null
-
-    // Before any callback for a new surface: the last areas saved for this exact size, each checked
-    // to be usable and inside the surface (§8 "Visible and stable areas", bench 2026-10-23).
-    private fun restoreAreas() {
-        if (visibleArea != null || stableArea != null) return
-        val saved = areaPrefs.getString("${surfaceWidth}x$surfaceHeight", null) ?: return
-        val f = saved.split('|')
-        val inside = Rect(0, 0, surfaceWidth, surfaceHeight)
-        fun rect(i: Int) = Rect.unflattenFromString(f.getOrElse(i) { "" })?.takeIf { usable(it) && inside.contains(it) }
-        visibleArea = rect(0)
-        stableArea = rect(1)
-        panel = rect(2)
-        cardInset = f.getOrNull(3)?.toIntOrNull() ?: 0
-        log("visible restored $visibleArea stable=$stableArea panel=$panel inset=$cardInset surface=${surfaceWidth}×$surfaceHeight")
+    /**
+     * The padding's left and right (DESIGN.md §8 "Where the car sits"): [mapSpan]'s insets, keeping a map
+     * at least [MIN_MAP_PX] wide. The car is drawn in their middle and the alert banner is centred on it.
+     */
+    private fun sideInsets(w: Int): Pair<Int, Int> {
+        val map = mapSpan(w)
+        var left = map.left.coerceIn(0, w - MIN_MAP_PX)
+        var right = (w - map.right).coerceIn(0, w - MIN_MAP_PX)
+        if (w - left - right < MIN_MAP_PX) { right = (w - MIN_MAP_PX - left).coerceAtLeast(0); left = (w - MIN_MAP_PX - right).coerceAtLeast(0) }
+        return left to right
     }
-
-    private val areaPrefs by lazy { carContext.getSharedPreferences("map_surface", Context.MODE_PRIVATE) }
 
     /**
      * A tap on the map: the satellite toggle switches the map type; the alert banner dismisses the alert.
@@ -512,6 +542,7 @@ class MapSurface(
         Location.distanceBetween(target.latitude, target.longitude, loc.latitude, loc.longitude, d)
         // Is the car drawn near its spot at the locked zoom (DESIGN.md §8 "Follow watchdog", 2026-11-01)?
         val inPlace = carInPlace(m, loc)
+        if (inPlace == true && following && !previewShowing && ageMs <= CENTRE_FIX_AGE_MS) checkCentred(m, loc, now)
         when (val r = watchdog.check(now, following, guidingProvider(), previewShowing, ageMs, d[0], inPlace)) {
             is FollowWatchdog.Decision.None ->
                 eventLog.onChange("map.watchdog", r.reason, EventLog.Channel.NAV, "Map") { "watchdog skip (${r.reason}) d=${d[0].toInt()} age=${ageMs}ms" }
@@ -541,6 +572,22 @@ class MapSurface(
         val p = runCatching { m.projection.toScreenLocation(LatLng(loc.latitude, loc.longitude)) }.getOrNull() ?: return null
         val spot = FollowWatchdog.carSpot(w, h, pad[0], pad[1], pad[2], pad[3], guidingProvider(), GUIDED_CAR_FRACTION)
         return FollowWatchdog.nearSpot(p.x.toFloat(), p.y.toFloat(), spot, w, h) && abs(m.cameraPosition.zoom - followZoom) <= ZOOM_TOLERANCE
+    }
+
+    /**
+     * The hard check of rule 13 (DESIGN.md §8 "The car centres itself" 4): the car must be drawn in the
+     * middle of the padded map. Off it for a few fixes running, the padding and the follow are applied again.
+     */
+    private fun checkCentred(m: GoogleMap, loc: Location, now: Long) {
+        val pad = lastPadding ?: return
+        val w = surfaceWidth
+        val x = runCatching { m.projection.toScreenLocation(LatLng(loc.latitude, loc.longitude)) }.getOrNull()?.x?.toFloat() ?: return
+        val centred = CarCentreCheck.centred(x, pad[0], pad[2], w)
+        eventLog.onChange("map.centre", centred, EventLog.Channel.NAV, "Map") {
+            if (centred) "centre ok x=${x.toInt()} pad=${pad[0]},${pad[2]}"
+            else "centre off by ${CarCentreCheck.offCentrePx(x, pad[0], pad[2], w).toInt()} px x=${x.toInt()} pad=${pad[0]},${pad[2]}"
+        }
+        if (centreGuard.check(centred, now)) { log("centre again"); applyView("centre") }
     }
 
     /** The padding [applyPadding] last set, as l, t, r, b in pixels, for [carInPlace]. */
@@ -697,10 +744,7 @@ class MapSurface(
         // Across the map panel, not the visible area: the host's cards float over the map and never push
         // the car. The panel can sit anywhere, e.g. starting past the middle when our map is the host's
         // right-hand panel (x 1216–1804 of 1816 on the DHU); only keep a map at least MIN_MAP_PX wide.
-        val visible = panel ?: visibleArea ?: Rect(0, 0, w, h)
-        var left = visible.left.coerceIn(0, w - MIN_MAP_PX)
-        var right = (w - visible.right).coerceIn(0, w - MIN_MAP_PX)
-        if (w - left - right < MIN_MAP_PX) { right = (w - MIN_MAP_PX - left).coerceAtLeast(0); left = (w - MIN_MAP_PX - right).coerceAtLeast(0) }
+        val (left, right) = sideInsets(w)
         // Top: the action strip's clearance (88 dp). Bottom: the banner (96 dp) plus its 16 px margin and
         // an 8 dp gap, so a camera alert never covers the car (§8 "Where the car sits").
         val top = (ACTION_STRIP_CLEAR_DP * density).toInt()
@@ -730,7 +774,9 @@ class MapSurface(
         val (w, h) = surfaceSize ?: return
         // Only when the areas, the surface or the views changed: zoom, recenter and the watchdog come
         // through applyView too and must not re-lay out the overlays for nothing.
-        val key = "$w×$h $visibleArea $stableArea ${System.identityHashCode(speedPanel)}"
+        val clear = mapClear
+        val map = mapSpan(w)
+        val key = "$w×$h $visibleArea $stableArea $map $clear ${System.identityHashCode(speedPanel)}"
         if (key == lastOverlayKey) return
         lastOverlayKey = key
         val o = overlays ?: return
@@ -745,12 +791,18 @@ class MapSurface(
             rightMargin = right
             bottomMargin = bottom
         }
-        // The banner: bottom centre of the visible area, kept clear of the speed panel on the left. Up to 640 dp
-        // wide, the same clearance each side so it stays centred, never under half the visible width (§12.1).
+        // The banner: bottom, centred on the car, clear of the speed panel and of a host card on the left while one
+        // is up (a card's inset can outlive it in the visible area, so on a clear map the map's own left counts) (§12.1).
         o.banner.updateLayoutParams<FrameLayout.LayoutParams> {
-            val clear = (SPEED_PANEL_CLEAR_DP * density).toInt()
-            width = minOf(v.width() - clear * 2, (AlertBannerView.MAX_WIDTH_DP * density).toInt()).coerceAtLeast(v.width() / 2)
-            leftMargin = v.left + (v.width() - width) / 2
+            val (padLeft, padRight) = sideInsets(w)
+            val at = BannerPlacement.place(
+                centreX = (padLeft + w - padRight) / 2,
+                freeLeft = (if (clear) map.left else v.left) + 16,
+                freeRight = v.right - (SPEED_PANEL_CLEAR_DP * density).toInt(),
+                maxWidth = (AlertBannerView.MAX_WIDTH_DP * density).toInt(),
+            )
+            width = at.width
+            leftMargin = at.left
             bottomMargin = bottom
         }
         // The satellite toggle: top-right corner of the visible area. The host shrinks that area while its
@@ -837,8 +889,8 @@ class MapSurface(
         private const val CAR_GAP_DP = 8
         /** The padded map is never narrower than this, whatever the host reports (§8). */
         private const val MIN_MAP_PX = 200
-        /** A right edge moved by more than this while a card is up means the host re-laid out (§8). */
-        private const val PANEL_MOVE_PX = 32
+        /** The centre check only trusts an SDK position at most this old. */
+        private const val CENTRE_FIX_AGE_MS = 1_500L
         /** The camera's zoom may differ from the locked one by this much before the watchdog re-follows (§8). */
         private const val ZOOM_TOLERANCE = 0.25f
         /** Where the SDK's guidance camera puts the car: this far down the padded area (measured on the DHU, 2026-10-23). */
@@ -846,6 +898,6 @@ class MapSurface(
         /** Follows again after guidance starts or stops: the SDK moves its camera a moment later (§8). */
         private val REFOLLOW_MS = longArrayOf(300, 700, 1_200, 2_000)
         /** Events after which the SDK's camera was moved or dropped, so the follow is sent whatever the frame (§8). */
-        private val FOLLOW_REASONS = setOf("ready", "mapType", "navUi on", "recenter", "watchdog")
+        private val FOLLOW_REASONS = setOf("ready", "mapType", "navUi on", "recenter", "watchdog", "centre")
     }
 }

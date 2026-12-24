@@ -27,6 +27,7 @@ import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.osm.LimitIndex
 import io.autonav.alerts.core.osm.OsmSpeedLimits
 import io.autonav.alerts.core.poi.importers.CsvProfile
+import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.diag.EventLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -314,6 +315,8 @@ class BenchReceiver : BroadcastReceiver() {
                 // Set names come from the file name (DESIGN.md §5), so the same file name means the same set: replace, don't duplicate.
                 val existing = pois.sets().values.firstOrNull { it.name == file.nameWithoutExtension || it.name == file.name }
                 val out = pois.importFile(Uri.fromFile(file), csvProfile = profile, replaceSetId = existing?.id)
+                // A file import gets the pin by default; the scenarios' points are cameras, so they look like them (owner, 2026-12-24).
+                out.setId?.let { pois.sets()[it] }?.let { pois.updateSet(it.copy(defaultIconId = IconRepository.CAMERA_FIXED)) }
                 val msg = "Import $name: ${if (out.failed) "FAILED " else ""}${out.imported} imported, ${out.skipped} skipped, set=${out.setId} ${out.message}"
                 Log.i(TAG, msg)
                 deps.eventLog().record(EventLog.Channel.NAV, "Bench", msg)
