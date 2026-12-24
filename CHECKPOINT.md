@@ -7,7 +7,7 @@
 
 - **Repo:** `git@github.com:damo2929/AutoNavAlerts.git`. Everything is on `main` (2026-12-24, §4l). `more_playing` stays as an old local branch; what was still wanted from it is listed in §4l "Next".
 - **Build:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` is green (§4l).
-- **Version:** 0.1.0-2026-11-01, versionCode 3 (not yet uploaded to Play; the release APK/bundle at this version were not rebuilt).
+- **Version:** 0.1.0-2026-12-24.2, versionCode 5, built and signed (§4m). On Play internal testing: versionCode 4 since 2026-12-24 22:21; versionCode 5 still to be uploaded by the owner when this was written.
 
 **Test bench on this PC:**
 - Android SDK in `~/Android/Sdk`.
@@ -368,6 +368,14 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 **Seen, not fixed:** at 800×480 recenter overlaps the speed panel. **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
 
 **Bench tools:** `tools/scenario.sh two-cameras` (A22, A27). The DHU can't be tapped from a script; closing the music panel needs the owner's click (bottom-left icon).
+
+## 4m. Session 13, late (2026-12-24, PC `fedora`): the speed-limit download, versionCode 5
+
+- **The owner's phone (versionCode 4, clean install) showed "Waiting for Wi-Fi" for ever** on the OpenStreetMap download. Two causes: the Northern Ireland border resource was read by a path relative to its class, which R8 moves, so the job couldn't be created in any release build since `352790f` (2026-10-25); and Geofabrik had moved its files into a folder per region (404). Both fixed, and the card now follows the job's own state (DESIGN §8.4a).
+- **Run on the emulator with release builds:** a full download (1,346,627 roads, 29 MB, data 2026-12-23) on the first fixed build; on versionCode 5 as shipped, Cancel three times, with no crash; on the build before it, Wi-Fi lost and back (starts again from the beginning). Delete and starting without Wi-Fi passed too.
+- **Not tested:** the download over mobile data (X15a); the PocketGPSWorld camera and low-bridge downloads against the real site in a release build (the emulator has no login; the owner has to type it). The emulator has no speed limits file now: download it again before X17 or X35.
+- **Release builds need their own check:** debug builds hid this for two months. TESTING X16a before every Play upload.
+- **Bench:** the emulator has the release build on it; put the debug build back with `tools/bench.sh reload`. Bundles need the pinned NDK installed, or they carry no native symbols and say nothing.
 
 ## 5. Decisions and rules the user has set (don't undo these)
 

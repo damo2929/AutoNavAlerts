@@ -4,6 +4,7 @@ package io.autonav.alerts.osm
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.Configuration
@@ -23,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.math.cos
@@ -150,6 +152,37 @@ class SpeedLimitRepositoryTest {
         repo.cancel()
         assertNull(repo.progress.value)
         assertTrue(wm.getWorkInfosForUniqueWork(SpeedLimitRepository.WORK).get().none { it.state == WorkInfo.State.ENQUEUED })
+    }
+
+    @Test fun aLateProgressUpdateDoesNotBringTheCardBackAfterCancel() {
+        repo.download(wifiOnly = true)
+        val job = WorkManager.getInstance(context).getWorkInfosForUniqueWork(SpeedLimitRepository.WORK).get().single()
+        repo.cancel()
+        eventually { shadowOf(Looper.getMainLooper()).idle(); true.takeIf { WorkManager.getInstance(context).getWorkInfoById(job.id).get()?.state == WorkInfo.State.CANCELLED } }
+        repo.report(SpeedLimitRepository.Progress("Wales", "roads", 1, 2, false))
+        repo.stopped(job.id)
+        assertNull(repo.progress.value)
+    }
+
+    @Test fun cancellingFromTheNotificationClearsTheCard() {
+        repo.download(wifiOnly = true)
+        val wm = WorkManager.getInstance(context)
+        val job = wm.getWorkInfosForUniqueWork(SpeedLimitRepository.WORK).get().single()
+        // What the notification's Cancel does: the job goes without the repository being told.
+        wm.cancelWorkById(job.id).result.get()
+        assertNotNull(eventually { shadowOf(Looper.getMainLooper()).idle(); true.takeIf { repo.progress.value == null } })
+    }
+
+    @Test fun aJobThatCannotStartShowsAsFailedNotAsWaiting() {
+        // The default factory can't build a Hilt worker, as a release build couldn't (§8.4a, 2026-12-24).
+        repo.download(wifiOnly = true)
+        val wm = WorkManager.getInstance(context)
+        val job = wm.getWorkInfosForUniqueWork(SpeedLimitRepository.WORK).get().single()
+        WorkManagerTestInitHelper.getTestDriver(context)!!.setAllConstraintsMet(job.id)
+
+        val p = eventually { shadowOf(Looper.getMainLooper()).idle(); repo.progress.value?.takeIf { it.finished } }
+        assertNotNull("still shows ${repo.progress.value?.step}", p)
+        assertNotNull(p!!.error)
     }
 
     @Test fun theWorkerFetchesTheFourUkRegionsEnglandLast() {
