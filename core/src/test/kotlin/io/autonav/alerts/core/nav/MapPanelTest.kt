@@ -5,6 +5,7 @@ package io.autonav.alerts.core.nav
 
 import io.autonav.alerts.core.nav.CarCentreCheck.Span
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -170,5 +171,12 @@ class MapPanelTest {
         // The DHU beside its media panel, 2026-12-24: the probe's report ends 28 px short of the map, a clear one is 12–1180.
         val f = MapPanel().fallback(CarCentreCheck.Span(440, 1164), 1816, margin = 28)
         assertEquals((12 + 1180) / 2, (f.left + f.right) / 2)
+    }
+
+    @Test fun aReplayedCardReportIsKnownByItsShape() {
+        // Every shape the DHU has reported (debug-nav, to 2026-12-24): left to top.
+        for ((left, top) in listOf(440 to 28, 440 to 92, 424 to 88, 440 to 84, 440 to 31)) assertTrue("$left,$top", MapPanel.cardShaped(left, top, 1f))
+        for ((left, top) in listOf(12 to 88, 1216 to 96)) assertFalse("$left,$top", MapPanel.cardShaped(left, top, 1f))
+        assertTrue("in dp, not pixels", MapPanel.cardShaped(660, 138, 1.5f))
     }
 }

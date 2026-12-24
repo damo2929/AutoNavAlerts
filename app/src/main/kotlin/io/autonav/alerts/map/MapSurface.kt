@@ -174,9 +174,11 @@ class MapSurface(
     /** The host's stable area (never covered by its transient UI) and visible area (clear of its cards), in surface pixels (§8). */
     private var stableArea: Rect? = null
     private var visibleArea: Rect? = null
-    /** Whether the host has reported a visible area for this surface size; until it has, `NavSession` asks for one (§8). */
+    /** Whether the host has reported a visible area for this surface since it came (a replay before it doesn't count); until then `NavSession` asks (§8). */
     @Volatile var areaReported = false
         private set
+    /** Whether any area is known, a replayed one included: enough to centre by, so the host is asked only once more. */
+    val areaKnown: Boolean get() = visibleArea != null
     /** Told on each visible-area report; `LayoutProbeScreen` closes itself on it. */
     @Volatile var onAreaReport: (() -> Unit)? = null
     /** Told when a surface is set up with no visible area reported for it: `NavSession` asks the host (§8). */
@@ -352,9 +354,10 @@ class MapSurface(
         log("visible $area stable=$stableArea surface=${surfaceWidth}×$surfaceHeight")
         if (!usable(area)) return
         visibleArea = area
-        areaReported = true
         areasFor = sizeKey
+        // Before the surface it may be a replay from the last session, whose layout can have changed since: the host is still asked.
         if (surfaceSize == null) { preSurface = Rect(area) to mapClear; return }
+        areaReported = true
         updatePanel(area, mapClear)
         applyView("visible")
         // Last: the probe closes itself on this, and the report must be read while its card counts as up.
@@ -376,8 +379,9 @@ class MapSurface(
     private var areasFor: String? = null
     private val sizeKey: String? get() = if (surfaceWidth > 0 && surfaceHeight > 0) "${surfaceWidth}x$surfaceHeight" else null
 
-    /** Feeds a report to [mapPanel]; [clear] is whether the map was known to be clear. A narrower clear one settles a second later. */
-    private fun updatePanel(area: Rect, clear: Boolean) {
+    /** Feeds a report to [mapPanel]; [homeClear] is whether our screens had it clear; a card-shaped one never is (a replay). A narrower clear one settles a second later. */
+    private fun updatePanel(area: Rect, homeClear: Boolean) {
+        val clear = homeClear && !MapPanel.cardShaped(area.left, area.top, (container?.dpi ?: 160) / 160f)
         mapPanel.report(span(area), clear, surfaceWidth, SystemClock.elapsedRealtime())?.let { log("$it clear=$clear inset=${mapPanel.cardInset}") }
         main.removeCallbacks(settlePanel)
         if (mapPanel.settling) main.postDelayed(settlePanel, MapPanel.SETTLE_MS)
@@ -397,8 +401,8 @@ class MapSurface(
      * probe's and the route preview's cards: 28 px at the top and at the right), else the clear map's 12 dp.
      */
     private fun reportMargin(area: Rect?): Int {
-        val density = presentation?.context?.resources?.displayMetrics?.density ?: 1f
-        return area?.top?.takeIf { it < ACTION_STRIP_CLEAR_DP / 2 * density } ?: (12 * density).toInt()
+        val density = (container?.dpi ?: 160) / 160f
+        return area?.top?.takeIf { it < MapPanel.CARD_TOP_DP * density } ?: (12 * density).toInt()
     }
 
     /**
@@ -756,6 +760,7 @@ class MapSurface(
             (2 * carY - (h - bottom)).toInt().coerceIn(top, h - bottom - 1)
         }
         val pad = intArrayOf(left, padTop, right, bottom)
+        if (resend) m.setPadding(0, 0, 0, 0) // the SDK may think it still has ours when it dropped it: make it a change
         if (resend || !pad.contentEquals(lastPadding)) m.setPadding(left, padTop, right, bottom)
         lastPadding = pad
         return "$left,$padTop,$right,$bottom"
@@ -858,8 +863,13 @@ class MapSurface(
     private var lastCameraCallMs = 0L
     /** The inner `NavigationView` [navUiListener] is registered on, so it is added once and removed on [release]. */
     private var navUiWatched: NavigationView? = null
-    /** The SDK switching its navigation UI on or off, which Google says also starts or stops following (§8). Logging only. */
-    private val navUiListener = OnNavigationUiChangedListener { on -> logSdkCamera("sdkNavUi ${if (on) "on" else "off"}") }
+    /** The SDK switching its navigation UI on or off, which Google says also starts or stops following (§8): logged, and our frame set again once it is on. */
+    private val navUiListener = OnNavigationUiChangedListener { on ->
+        logSdkCamera("sdkNavUi ${if (on) "on" else "off"}")
+        // Switching it on drops our padding, and it completes up to half a second after we ask (bench, 2026-12-24:
+        // the car sat mid-height for 12 s until the rebuild), so the frame is set again now (DESIGN.md §8).
+        if (on) applyView("navUi changed")
+    }
 
     /**
      * One SDK camera event to `debug-nav`, with our own last camera call and how long before it came, and
@@ -898,6 +908,6 @@ class MapSurface(
         /** Follows again after guidance starts or stops: the SDK moves its camera a moment later (§8). */
         private val REFOLLOW_MS = longArrayOf(300, 700, 1_200, 2_000)
         /** Events after which the SDK's camera was moved or dropped, so the follow is sent whatever the frame (§8). */
-        private val FOLLOW_REASONS = setOf("ready", "mapType", "navUi on", "recenter", "watchdog", "centre")
+        private val FOLLOW_REASONS = setOf("ready", "mapType", "navUi on", "navUi changed", "recenter", "watchdog", "centre")
     }
 }
