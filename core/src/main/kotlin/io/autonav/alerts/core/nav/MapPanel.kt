@@ -106,6 +106,21 @@ class MapPanel(private val settleMs: Long = SETTLE_MS) {
         /** The narrowest map panel kept. */
         const val MIN_PANEL_PX = 200
 
+        /**
+         * Whether a report has the shape of one taken with a host card up, whatever our screens say: the host
+         * replays its last report to a restarted app, so Home can be on top while the report is an old card's
+         * (bench, 2026-12-24: the probe's 440–1164 put the car 212 px right). Home always has the action strip
+         * above the clear map, so a [top] gap under half of it is a card's; and the host's left cards end
+         * 424 or 440 dp from the surface's edge.
+         */
+        fun cardShaped(left: Int, top: Int, density: Float): Boolean =
+            top < CARD_TOP_DP * density || left / density in CARD_LEFT_DP
+
+        /** Under the action strip (88 dp) by half: a clear map starts at 88, a card with no strip at 28. */
+        const val CARD_TOP_DP = 44
+        /** Where the host's left cards leave the map's visible area starting (424 and 440 dp on the DHU). */
+        private val CARD_LEFT_DP = 400f..460f
+
         /** [s] kept on a [width]-pixel surface: a few pixels off it are clamped, never dropped (hard check 3). */
         fun clamp(s: Span, width: Int): Span = Span(s.left.coerceIn(0, width), s.right.coerceIn(0, width))
     }
