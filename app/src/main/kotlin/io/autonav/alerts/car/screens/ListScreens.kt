@@ -6,10 +6,10 @@ package io.autonav.alerts.car.screens
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.CarToast
-import androidx.car.app.model.Action
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.CarIcon
+import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.model.Toggle
 import androidx.car.app.versioning.CarAppApiLevels
@@ -37,7 +37,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * More: Recents, POI layers, mute, route options, satellite, Alerts and GPS (DESIGN.md §8). The GPS
+ * More: POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
+ * with six the host slides the whole list on every live change, with five it only fades the change
+ * (owner, bench, 2026-10-27 and 2026-12-24); Recents and Satellite are on the map screen. The GPS
  * and Alerts rows are live: a once-a-second ticker checks their text while the screen is visible and
  * re-sends the template **only when a line has changed** (the row titles don't change, so each
  * refresh is a host "refresh", not a new template). Re-sending an identical template made the host
@@ -60,9 +62,10 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         // Follows the settings, so a change made elsewhere (the map's pill, the phone) shows here,
         // and only a change re-sends the template (no shake, DESIGN.md §8).
         session.deps.settings().settings.onEach { s ->
-            if (s.mutedUntilMs == mutedUntil && s.satelliteMap == satellite) return@onEach
+            val changed = s.mutedUntilMs != mutedUntil || (s.satelliteMap != satellite && !CarUi.surfaceTakesTaps(carContext))
             mutedUntil = s.mutedUntilMs
             satellite = s.satelliteMap
+            if (!changed) return@onEach
             invalidate()
         }.launchIn(lifecycleScope)
         // The ticker runs only while the screen is showing (STARTED), and compares before it re-sends.
@@ -110,7 +113,6 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         val muted = mutedUntil > System.currentTimeMillis()
         val live = liveTexts().also { liveKey = it }
         val list = ItemList.Builder()
-            .addItem(CarUi.row(carContext, "Recents", R.drawable.ic_action_recents) { screenManager.push(RecentsScreen(carContext, session)) })
             .addItem(CarUi.row(carContext, "POI layers", R.drawable.ic_action_layers) { screenManager.push(PoiLayersScreen(carContext, session)) })
             .addItem(CarUi.row(carContext, live[0], if (muted) R.drawable.ic_action_volume_on else R.drawable.ic_action_volume_off) {
                 lifecycleScope.launch {
@@ -124,22 +126,25 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
             .addItem(CarUi.row(carContext, "Route options", R.drawable.ic_action_navigate, "Avoid tolls, energy-efficient EV routes") {
                 screenManager.push(RouteOptionsScreen(carContext, session))
             })
-            .addItem(CarUi.row("Satellite map", image = CarUi.icon(carContext, R.drawable.ic_action_layers), toggle = Toggle.Builder { on ->
-                // Kept here at once: the next template must not show the old state (it snapped back).
-                satellite = on
-                lifecycleScope.launch { session.deps.settings().update { it.copy(satelliteMap = on) } }
-            }.setChecked(satellite).build()))
             .addItem(CarUi.row(carContext, "Alerts", R.drawable.ic_action_volume_on, live[1], live[2]) {
                 screenManager.push(AlertsRecordsScreen(carContext, session.deps.tts()))
             })
             .addItem(CarUi.row("GPS", live[3], live[4]))
+        // The map's own pill does this job where it takes taps (hard rule 2).
+        if (!CarUi.surfaceTakesTaps(carContext)) {
+            list.addItem(CarUi.row("Satellite map", image = CarUi.icon(carContext, R.drawable.ic_action_layers), toggle = Toggle.Builder { on ->
+                // Kept here at once: the next template must not show the old state (it snapped back).
+                satellite = on
+                lifecycleScope.launch { session.deps.settings().update { it.copy(satelliteMap = on) } }
+            }.setChecked(satellite).build()))
+        }
         return CarUi.list(CarUi.header("More"), list.build())
     }
 }
 
 /**
  * A list screen whose rows come from one suspending [load] (DESIGN.md §8): the host's own spinner under
- * [title] until [items] are in, then the rows and any [actions], with [emptyText] when a loaded list has
+ * [title] until [items] are in, then the rows and any [lastRow], with [emptyText] when a loaded list has
  * none. Re-sent once per load (hard rule 3). [reload] runs on every resume when [reloadOnResume] (Recents
  * and Contacts, whose order a Go or a pick changes); the other screens call it when they want it. Main
  * thread (`lifecycleScope`); the repositories do their own I/O.
@@ -159,20 +164,26 @@ abstract class LoadingListScreen<T : Any>(carContext: CarContext, reloadOnResume
 
     protected abstract suspend fun load(): T
     protected abstract fun ItemList.Builder.addRows(items: T)
-    protected open fun actions(items: T): List<Action> = emptyList()
+    /** What the list can do to itself (Refresh, Clear all), as its last row; null for nothing. */
+    protected open fun lastRow(items: T): Row? = null
+    /** How many of [addRows]' rows fit when [lastRow] must stay within the host's list limit. */
+    protected fun rowsBeforeLast(): Int = (CarUi.listLimit(carContext) - 1).coerceAtLeast(0)
 
     protected fun reload() {
         lifecycleScope.launch { items = load(); invalidate() }
     }
 
-    /** The rows and actions, or a loading template before the first load. */
+    /** The rows, or a loading template before the first load. */
     override fun onGetTemplate(): Template {
         val header = CarUi.header(title)
         val t = items ?: return CarUi.loading(header)
         val list = ItemList.Builder()
-        if (t is Collection<*> && t.isEmpty()) emptyText?.let(list::setNoItemsMessage)
+        val last = lastRow(t)
+        // The host shows its empty message only for a list with no rows at all.
+        if (t is Collection<*> && t.isEmpty()) emptyText?.let { if (last == null) list.setNoItemsMessage(it) else list.addItem(CarUi.row(it)) }
         list.addRows(t)
-        return CarUi.list(header, list.build(), *actions(t).toTypedArray())
+        last?.let(list::addItem)
+        return CarUi.list(header, list.build())
     }
 }
 
@@ -284,7 +295,7 @@ class AlertsRecordsScreen(carContext: CarContext, private val tts: NavTts) : Loa
     override fun ItemList.Builder.addRows(items: List<SpeechScheduler.Record>) {
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
         // Limit changes and directions are their own kinds, never shown as a camera stage (§8.4a, §12.3).
-        items.asReversed().take(CarUi.listLimit(carContext)).forEach { r ->
+        items.asReversed().take(rowsBeforeLast()).forEach { r ->
             val u = r.utterance
             val title = when (u.kind) {
                 io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE -> "Speed limit change ${r.outcome}"
@@ -297,7 +308,7 @@ class AlertsRecordsScreen(carContext: CarContext, private val tts: NavTts) : Loa
         }
     }
 
-    override fun actions(items: List<SpeechScheduler.Record>): List<Action> = listOf(CarUi.textAction("Refresh") { reload() })
+    override fun lastRow(items: List<SpeechScheduler.Record>): Row = CarUi.row("Refresh") { reload() }
 }
 
 /**
@@ -320,7 +331,7 @@ class RecentsScreen(carContext: CarContext, private val session: CarScreenHost) 
     override fun ItemList.Builder.addRows(items: List<PlaceEntity>) {
         // Row.addAction needs car API 6 (§8.2 "Deleting from the car screen").
         val rowActions = carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_6
-        items.forEach { place ->
+        items.take(if (items.hasRecent()) rowsBeforeLast() else items.size).forEach { place ->
             val delete = if (rowActions && place.kind == PlaceKind.RECENT) CarUi.action(carContext, R.drawable.ic_action_delete) { delete(place) } else null
             addItem(CarUi.row(place.name, place.address, action = delete) {
                 if (rowActions) navigate(place) else screenManager.push(PlaceDetailScreen(carContext, session, place) { reload() })
@@ -328,14 +339,14 @@ class RecentsScreen(carContext: CarContext, private val session: CarScreenHost) 
         }
     }
 
-    /** Clear all, when any recent exists. */
-    override fun actions(items: List<PlaceEntity>): List<Action> = listOfNotNull(
-        CarUi.textAction("Clear all") {
-            screenManager.push(ConfirmScreen(carContext, "Clear all recents?") {
-                lifecycleScope.launch { session.deps.places().clearRecents(); reload() }
-            })
-        }.takeIf { items.any { it.kind == PlaceKind.RECENT } },
-    )
+    /** Clear all recents, when any exists. */
+    override fun lastRow(items: List<PlaceEntity>): Row? = if (!items.hasRecent()) null else CarUi.row("Clear all recents") {
+        screenManager.push(ConfirmScreen(carContext, "Clear all recents?") {
+            lifecycleScope.launch { session.deps.places().clearRecents(); reload() }
+        })
+    }
+
+    private fun List<PlaceEntity>.hasRecent() = any { it.kind == PlaceKind.RECENT }
 
     private fun navigate(p: PlaceEntity) {
         screenManager.push(RoutePreviewScreen(carContext, session, p.toDestination()))

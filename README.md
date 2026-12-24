@@ -287,7 +287,7 @@ The emulator ships only a stub of Android Auto. TESTING.md §3 shows how to copy
 Every source file starts with a comment that names its DESIGN.md section, the thread it runs on and the rule it upholds.
 DESIGN.md §3 maps every class to its job, and §2 has diagrams of how the parts fit together.
 
-Main versions: AGP 9.4.1, Kotlin 2.4.21, Gradle 9.8.1, Car App Library 1.7.0, Navigation SDK 8.0.0.
+Main versions: AGP 9.4.1, Kotlin 2.4.21, Gradle 9.8.1, Car App Library 1.8.0, Navigation SDK 8.2.0.
 Android: minSdk 26, targetSdk 36, compileSdk 37.
 
 ## 12. Data and licensing

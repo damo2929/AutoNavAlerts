@@ -99,20 +99,16 @@ class App : Application(), Configuration.Provider {
     }
 
     /**
-     * Memory pressure, from Android on the main thread. A low-memory warning often precedes a kill,
-     * so the debug logs' pending 15 s batch is written out (DESIGN.md §15.5). `TRIM_MEMORY_COMPLETE`
-     * is the last warning before a kill, so only then is the write waited for; the lower levels
-     * return at once so the main thread isn't held for disk I/O.
+     * Memory pressure, from Android on the main thread. From the background level a kill may follow, so
+     * the debug logs' pending 15 s batch is written out (DESIGN.md §15.5). `TRIM_MEMORY_BACKGROUND`
+     * writes without holding the main thread; anything stronger, which only older Androids send, is
+     * the last warning before a kill, so the write is waited for.
      */
-    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Memory pressure may be followed by a kill: get the pending 15 s onto disk (DESIGN.md §15.5).
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            eventLog.record(EventLog.Channel.NAV, "App", "trimMemory level=$level")
-            // Only a kill-level warning holds the main thread for the write.
-            eventLog.flush("trimMemory", wait = level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
-        }
+        if (level < ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
+        eventLog.record(EventLog.Channel.NAV, "App", "trimMemory level=$level")
+        eventLog.flush("trimMemory", wait = level > ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
     }
 
     companion object {

@@ -199,14 +199,6 @@ fun Screen.rowsFor(items: Any): List<Row> {
     return b.build().rows
 }
 
-/** The template actions a [io.autonav.alerts.car.screens.LoadingListScreen] offers for [items]. */
-@Suppress("UNCHECKED_CAST")
-fun Screen.actionsFor(items: Any): List<androidx.car.app.model.Action> {
-    val m = javaClass.declaredMethods.single { it.name == "actions" && it.parameterCount == 1 && it.parameterTypes[0] != Any::class.java }
-        .apply { isAccessible = true }
-    return m.invoke(this, items) as List<androidx.car.app.model.Action>
-}
-
 /** A list template's single list. */
 val Template.list: ItemList get() = (this as ListTemplate).singleList!!
 

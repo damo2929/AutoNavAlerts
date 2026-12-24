@@ -40,7 +40,7 @@ class EcoRoutes @Inject constructor(
     private val keys: MapsKeyCreator,
 ) {
     /**
-     * One route Google offers: its [token] for `CustomRoutesOptions`, [seconds] with today's
+     * One route Google offers: its [token] for `Navigator.setDestinationsWithToken`, [seconds] with today's
      * traffic (`duration`), [meters] along it, and [freeFlowSeconds] without traffic
      * (`staticDuration`, null when Google gave none). The derived properties are what the
      * preview's rows show (§8.3a "Traffic on each route").

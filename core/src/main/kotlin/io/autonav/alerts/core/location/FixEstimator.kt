@@ -247,7 +247,7 @@ class FixEstimator(private val config: Config = Config()) {
         val track = ema
         val tAcc = trackAccDeg?.coerceAtLeast(1.0)
         val (heading, hAcc, source) = when {
-            track != null && tAcc != null && gpsUsable && Geo.absAngleDiffDeg(b!!, track) <= config.gpsMaxOffTrackDeg -> {
+            track != null && tAcc != null && gpsUsable && Geo.absAngleDiffDeg(b, track) <= config.gpsMaxOffTrackDeg -> {
                 // Inverse-variance blend (§10.6a): the better-known of track and GPS bearing pulls harder.
                 val wT = 1.0 / (tAcc * tAcc)
                 val wG = 1.0 / (bAcc * bAcc)

@@ -1,4 +1,4 @@
-# Checkpoint: session 12 (2026-11-01, PC `fedora`: merged to main, 3 s passing alert, zoom cap 17.5, low bridges, follow fixes; branch `route-ready-follow-events` waits to be merged; read §4k first); earlier sessions below
+# Checkpoint: session 13 (2026-12-24, PC `fedora`: alerts one after another, the car centres itself, Navigation SDK 8.2.0, arm64 only; **four local branches, nothing pushed; read §4l first**); earlier sessions below
 
 > Read this first when resuming. Then read [DESIGN.md](DESIGN.md) (the source of truth), [TESTING.md](TESTING.md) (the bench guide) and [docs/SETTINGS.md](docs/SETTINGS.md).
 > The code is AI-assisted (Claude). Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.**
@@ -332,6 +332,40 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 5. Owner decisions waiting: one-fix look-ahead for stage timing; markers at low zoom (hide below 13 or scale the 3 km radius); dim + / − at the zoom limits; hold the watchdog briefly after our own zoom (false miss during the zoom animation); a distinct Bridges tab icon; try the viewport experiment.
 6. Release APK/bundle at versionCode 3 when the owner wants a Play upload.
 
+## 4l. Session 13 (2026-12-24, PC `fedora`): alerts in turn, self-centring, SDK 8.2.0, arm64 only
+
+**Nothing is pushed.** `main` = `origin/main` = `bfb7132`. Local branches:
+
+| Branch | At | What | State |
+|---|---|---|---|
+| `alerts-one-after-another` | `40411cd` | Alert cards in turn, the passing alert cuts in (DESIGN §12.1, §12.3) | Committed; seen working on the DHU |
+| `car-self-centre` | `f8869e2` | The car centres itself whatever the host reports, hard rule 13 (DESIGN §8) | Committed; seen working on the DHU |
+| `bench-combined` | `d184457` | The two merged, for the bench only | Committed |
+| `sdk-8.2` (checked out) | `d184457` + **uncommitted changes, and the More menu fix** | SDK port, arm64 only, clean-up | **Not committed**; last step not checked on the bench |
+
+**In the uncommitted `sdk-8.2` work:**
+- Navigation SDK 8.0.0 → **8.2.0**, Car App Library 1.7.0 → **1.8.0** (security fix), Places 6.0.2 → **6.1.0**; Guava 33.7.2 and protobuf-javalite 3.25.9 held at their security-fixed versions.
+- Routes API routes are set with `setDestinationsWithToken` (`CustomRoutesOptions` is deprecated). `LayoutProbeScreen` uses `NavigationTemplate` with its turn card loading (the route preview template is deprecated). `BLUETOOTH_SCAN`, merged in by 8.2.0, removed and the feature off. SDK traffic prompts and incident cards off. The one deprecated Google call left is the follow zoom (ISSUES L8, no replacement).
+- **Maps key crash fixed, not yet tried on a device:** the SDK takes one key per run, so saving the key with the app running crashed it (emulator, 20:16). Same key: nothing happens; another key: "Close and reopen the phone app" (`RESTART_NEEDED`).
+- **arm64-v8a only, release and debug** (owner). Release APK 58.7 → **25.1 MB**. Letting R8 strip the SDK saves only 0.8 MB: left out. **Check that no tester has a 32-bit phone before a Play upload.**
+- `ListScreensTest` flake (B14) fixed: a load that ends before the screen shows sends no refresh, so the tests now wait for the loaded rows; 5 of 5 with every core busy. `onTrimMemory` uses current levels only.
+
+**Checked on the DHU (1080p, before the arm64-only change):** car within 3 px of the middle of the map in free drive and guidance, with and without the music panel, after restarts (seven) and when the panel closes; one frame off as the first moving fixes arrive. Alerts: `cutIn` at 20:27:59, two on one fix at 20:27:20, cards matching the voice. SDK 8.2.0: opens centred, a guided drive with a token route, car at x = 994–1000.
+
+**arm64 on the bench (21:07 onwards):** the x86_64 emulator image runs the arm64 build through its translator: the map draws, no crash, car at x = 999 of 1000 parked. (An earlier note here said the arm64 build had been loaded at 21:04; it hadn't, the log read was an older one.) A real arm64 Android can't be booted with acceleration on this x86 PC. The owner said yes to testing this way.
+
+**The More menu's jump (owner, 21:09: "look at the shake on the menu again"; "we had fixed this before so we have some regressions"):** a regression, not the SDK port: Car App 1.7.0 jumps the same. The five-row menu the owner decided on 2026-10-27 was only on `more_playing`. Android Auto slides a list of six rows or more at every live change and only fades one of five (DESIGN §8 "no shake"). Restored, and measured at 30 mph: 0 jumps in 90 frames (14 before), 16 faint fades. The owner: "looking better". From the same branch: ISSUES B8 (More → Alerts and Recents crashed) fixed, both seen open on the DHU. The Recents icon's path was wrong, redrawn.
+
+**Next:**
+1. **Owner to decide which other `more_playing` work to bring over**: it has two commits (28 Oct) that never reached `main`; compare with its CHANGELOG 2026-10-27.
+2. Save the same Maps key on the phone screen with the car screen up: no crash.
+3. Commit `sdk-8.2`; the owner decides what to merge and push.
+4. Not tested: muted alerts in turn; a passing alert over a spoken direction; the map as the host's right-hand panel; a release build on the owner's phone.
+
+**Waiting on the owner:** the alert title is cut short in guidance beside the music panel ("Fixed ahead, 40…"): smaller text was proposed, no answer. **Seen, not fixed:** at 800×480 recenter overlaps the speed panel. **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
+
+**Bench tools:** `tools/scenario.sh two-cameras` (A22, A27). The DHU can't be tapped from a script; closing the music panel needs the owner's click (bottom-left icon).
+
 ## 5. Decisions and rules the user has set (don't undo these)
 
 - **Never a built-in or fallback Maps key.** Each user's Maps use is billed to their own Google account; the maintainer never pays for other users.
@@ -362,6 +396,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **HARD RULE: one cancel on the car screen, Google's** (user, 2026-10-13: "we just need one the google provided on[e]"): the X on the host's travel-estimate card ends a route; we never add a Stop/Done action of our own.
 - **Passing alert 3 s ahead, ≥ 50 yd; 1st and 2nd measured out from it** (owner, 2026-11-01: "it needs to fire at 50 yards at 10mph and then work out my speed there after", "the rest of the alert stages should then work out from that"; chose 50 yd floor + time to speak, and passing + N s / N/2 s). Was 1 s, ≥ 20 yd. DESIGN §11.1.
 - **Two alerts at once: one after another, most important first** (owner, 2026-12-24): the cards follow the voice, and a passing alert cuts in at once on anything less important being spoken, which is then said again if it still matters. DESIGN §12.1, §12.3.
+- **arm64-v8a only**, release and debug (owner, 2026-12-24: "only build for arm64"); APK under 50 MB. DESIGN §14.
 - **Zoom cap 17.5, start 17** (owner, 2026-11-01: "so the limit should be 17.5"): the road map draws traffic at 17.5 (M25 and central London tested), none from 18; satellite has it to 21. DESIGN §8.
 - **HARD RULE: every on-screen button on the car map is on the right-hand side only** (user, 2026-10-12): the Satellite/Map pill, zoom +/−, recenter, and anything added later go down the right edge, below the action strip; the speed panel is bottom-right. Nothing of ours on the left. Check every layout change on the bench with a screenshot.
 - **Alert templates:** only `{category} {speed} {units} {distance} {direction}`. There's no name, set or road.

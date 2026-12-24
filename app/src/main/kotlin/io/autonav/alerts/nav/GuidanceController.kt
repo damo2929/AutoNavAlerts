@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.libraries.navigation.AudioGuidanceSettings
-import com.google.android.libraries.navigation.CustomRoutesOptions
 import com.google.android.libraries.navigation.NavigationUpdatesOptions
 import com.google.android.libraries.navigation.Navigator
 import com.google.android.libraries.navigation.RoadSnappedLocationProvider
@@ -354,20 +353,20 @@ class GuidanceController @Inject constructor(
     /** The SDK's own route with the tolls option; every status is logged (DESIGN.md §15.5). */
     private suspend fun plainRoute(nav: Navigator, waypoint: Waypoint, why: String): Navigator.RouteStatus {
         val options = RoutingOptions().avoidTolls(settings.current().avoidTolls)
-        return setDest(nav, waypoint, why) { wps, done -> nav.setDestinations(wps, options, done) }
+        return setDest(nav, waypoint, why) { done -> nav.setDestinations(listOf(waypoint), options, done) }
     }
 
     /**
-     * One `setDestinations` request to [waypoint], made by [request] (the SDK's own routing or a Routes
+     * One route request to [waypoint], made by [request] (the SDK's own routing or a Routes
      * API token), awaited and logged with its status, time and point count ([logRouteStatus], §15.5);
      * on OK the route points are re-read ([refreshRoutePoints]). Cancelled while it runs (Back on the
      * preview), it clears the route the SDK may still set ([clearIfNotGuiding]).
      */
-    private suspend fun setDest(nav: Navigator, waypoint: Waypoint, why: String, request: (List<Waypoint>, RouteDescriptionLoadCallback) -> Unit): Navigator.RouteStatus {
+    private suspend fun setDest(nav: Navigator, waypoint: Waypoint, why: String, request: (RouteDescriptionLoadCallback) -> Unit): Navigator.RouteStatus {
         val t0 = SystemClock.elapsedRealtime()
         val status = suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { clearIfNotGuiding(nav) }
-            request(listOf(waypoint)) { desc -> if (cont.isActive) cont.resume(desc.routeStatus) }
+            request { desc -> if (cont.isActive) cont.resume(desc.routeStatus) }
         }
         logRouteStatus(nav, status, t0, why)
         ready.onResult(waypoint, ok = status == Navigator.RouteStatus.OK)
@@ -410,13 +409,14 @@ class GuidanceController @Inject constructor(
     }.getOrNull()
 
     /**
-     * Sets a Routes API route in the SDK by its token (`CustomRoutesOptions`, §8.3a "How"). On OK the
+     * Sets a Routes API route in the SDK by its token (§8.3a "How"), which carries its own
+     * destination, travel mode and tolls option. On OK the
      * token is remembered in [state] so the re-ask applies only a token that differs from it.
      */
     private suspend fun setToken(nav: Navigator, waypoint: Waypoint, token: String, why: String): Navigator.RouteStatus {
-        val options = CustomRoutesOptions.Builder().setRouteToken(token).setTravelMode(CustomRoutesOptions.TravelMode.DRIVING).build()
-        return setDest(nav, waypoint, "token $why") { wps, done -> nav.setDestinations(wps, options, done) }
-            .also { if (it == Navigator.RouteStatus.OK) state = state.tokenApplied(token) }
+        val status = setDest(nav, waypoint, "token $why") { done -> nav.setDestinationsWithToken(token, done) }
+        if (status == Navigator.RouteStatus.OK) state = state.tokenApplied(token)
+        return status
     }
 
     /** The driver picked a route in the preview: show it on the map; Go then guides along it. */
@@ -598,7 +598,8 @@ class GuidanceController @Inject constructor(
         // Arrival ends guidance at once (owner, 2026-10-13): the session says so with a toast.
         nav.addArrivalListener { event ->
             if (!event.isFinalDestination) return@addArrivalListener
-            val title = event.waypoint?.title ?: _route.value.destination?.title ?: ""
+            // A route set by its token has a waypoint with no title of ours.
+            val title = event.waypoint?.title?.ifBlank { null } ?: _route.value.destination?.title ?: ""
             if (!state.guiding) { log("arrived \"$title\" ignored (not guiding)"); return@addArrivalListener }
             log("arrived \"$title\"")
             directions.arrived()

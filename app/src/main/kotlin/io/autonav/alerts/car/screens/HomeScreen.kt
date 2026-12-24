@@ -166,6 +166,7 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         NavUnavailable.LOCATION_PERMISSION -> "Allow location access in the phone app."
         NavUnavailable.NOT_AUTHORIZED -> "The Maps API key isn't authorised for the Navigation SDK."
         NavUnavailable.NETWORK -> "No network connection."
+        NavUnavailable.RESTART_NEEDED -> "Close and reopen the phone app to use the new Maps API key."
         NavUnavailable.UNKNOWN -> "Navigation isn't available right now."
     }
 

@@ -16,6 +16,7 @@ import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Toggle
+import androidx.car.app.versioning.CarAppApiLevels
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
 import io.autonav.alerts.R
@@ -41,9 +42,15 @@ object CarUi {
     /** A list still loading under [header]; the host shows its own spinner. */
     fun loading(header: Header): ListTemplate = ListTemplate.Builder().setHeader(header).setLoading(true).build()
 
-    /** A one-list template under [header], with any [actions] (Refresh…). */
-    fun list(header: Header, items: ItemList, vararg actions: Action): ListTemplate =
-        ListTemplate.Builder().setHeader(header).setSingleList(items).apply { actions.forEach(::addAction) }.build()
+    /**
+     * A one-list template under [header]. It takes no actions: a `ListTemplate`'s own are floating icon
+     * buttons, and one with a title crashed the car app, so Refresh and Clear all are last rows (DESIGN.md §8).
+     */
+    fun list(header: Header, items: ItemList): ListTemplate =
+        ListTemplate.Builder().setHeader(header).setSingleList(items).build()
+
+    /** Whether our buttons drawn on the map take taps (car API 5+, `SurfaceCallback.onClick`); below it their jobs go on the host's templates (DESIGN.md §8). */
+    fun surfaceTakesTaps(ctx: CarContext): Boolean = ctx.carAppApiLevel >= CarAppApiLevels.LEVEL_5
 
     /** A row with an icon and up to two [text] lines that runs [onClick] (More's and Search's navigation rows). */
     fun row(ctx: CarContext, title: String, @DrawableRes res: Int, vararg text: String, onClick: () -> Unit): Row =

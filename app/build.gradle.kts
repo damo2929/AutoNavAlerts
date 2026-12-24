@@ -43,6 +43,9 @@ android {
             .standardOutput.asText.map { if (it.isBlank()) "" else "-dirty" }
         buildConfigField("String", "GIT_COMMIT", "\"${commit.get()}${dirty.get()}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 64-bit ARM only, debug too (owner, 2026-12-24; DESIGN.md §14): the Navigation SDK's copies for PC emulators
+        // and 32-bit phones were 33 MB. The x86_64 bench emulator runs the arm64 code through its translator.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -129,6 +132,12 @@ dependencies {
     // The Navigation SDK bundles its own Maps classes; Places must not pull in play-services-maps.
     implementation(libs.google.places) {
         exclude(group = "com.google.android.gms", module = "play-services-maps")
+    }
+
+    // Security fixes in libraries Google's bring in, raised to the patched versions (libs.versions.toml).
+    constraints {
+        implementation(libs.guava)
+        implementation(libs.protobuf.javalite)
     }
 
     implementation(libs.androidx.room.runtime)

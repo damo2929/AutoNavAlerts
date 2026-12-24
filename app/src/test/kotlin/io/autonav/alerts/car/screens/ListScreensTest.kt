@@ -4,6 +4,7 @@
 package io.autonav.alerts.car.screens
 
 import android.app.Application
+import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
@@ -19,7 +20,6 @@ import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.StageCols
 import io.autonav.alerts.testing.CarScreenRig
-import io.autonav.alerts.testing.actionsFor
 import io.autonav.alerts.testing.field
 import io.autonav.alerts.testing.headerTitle
 import io.autonav.alerts.testing.iconRes
@@ -67,6 +67,12 @@ class ListScreensTest {
     private fun record(kind: AlertKind, outcome: SpeechScheduler.Outcome, poi: Long = 7, waited: Long? = null, by: AlertKind? = null, detail: String? = null, at: Long = 1_000) =
         SpeechScheduler.Record(SpeechScheduler.Utterance(at, poi, kind, "text", kind.priority, 100.0, null, false, at), outcome, at, waitedMs = waited, byKind = by, detail = detail)
 
+    /**
+     * Waits for the screen's first load. Not for a template re-send: a load that finishes before the
+     * screen is shown has nothing to refresh, so none is sent (B14: the wait then never ended).
+     */
+    private fun awaitLoaded(s: Screen) = rig.awaitUntil { s.field("items").get(s) != null }
+
     // --- Route options (§8.3a) ---------------------------------------------------------------
 
     @Test fun aLoadingListShowsTheHostsSpinnerUntilItsFirstLoad() {
@@ -89,7 +95,7 @@ class ListScreensTest {
         rig.settings { it.copy(avoidTolls = true, evEfficientRoutes = false) }
         val s = RouteOptionsScreen(rig.car, rig.host)
         rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
         val rows = s.onGetTemplate().list.rows
         assertEquals(listOf("Avoid tolls", "Energy-efficient routes (EV)"), rows.map { it.titleText })
         assertEquals(listOf("Where there's a way round"), rows[0].lines)
@@ -101,23 +107,25 @@ class ListScreensTest {
     @Test fun routeOptionsLoadsOnceAndAResumeDoesNotResend() {
         val s = RouteOptionsScreen(rig.car, rig.host)
         val c = rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
+        repeat(10) { rig.idle(); Thread.sleep(5) }
+        val loaded = rig.invalidations(s)
         c.moveToState(Lifecycle.State.CREATED).moveToState(Lifecycle.State.RESUMED)
         repeat(10) { rig.idle(); Thread.sleep(5) }
-        assertEquals(1, rig.invalidations(s))
+        assertEquals(loaded, rig.invalidations(s))
     }
 
     @Test fun routeOptionsToggleWritesTheSettingAndShowsWhatWasSaved() {
         rig.settings { it.copy(avoidTolls = true, evEfficientRoutes = false) }
         val s = RouteOptionsScreen(rig.car, rig.host)
         rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
         s.onGetTemplate().list.rows[1].switch(true)
-        rig.awaitUntil { rig.invalidations(s) == 2 }
+        rig.awaitUntil { s.onGetTemplate().list.rows.map { it.toggle!!.isChecked } == listOf(true, true) }
         assertTrue(runBlocking { rig.deps.store.current() }.evEfficientRoutes)
         assertEquals(listOf(true, true), s.onGetTemplate().list.rows.map { it.toggle!!.isChecked })
         s.onGetTemplate().list.rows[0].switch(false)
-        rig.awaitUntil { rig.invalidations(s) == 3 }
+        rig.awaitUntil { !s.onGetTemplate().list.rows[0].toggle!!.isChecked }
         assertFalse(runBlocking { rig.deps.store.current() }.avoidTolls)
     }
 
@@ -126,7 +134,7 @@ class ListScreensTest {
     @Test fun poiLayersWithNoSetsSaysWhereToGetThem() {
         val s = PoiLayersScreen(rig.car, rig.host)
         rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
         val t = s.onGetTemplate()
         assertEquals("POI layers", t.headerTitle)
         assertEquals("No POI sets yet. Import or sync on your phone.", t.list.noItemsMessage.toString())
@@ -140,7 +148,7 @@ class ListScreensTest {
         }
         val s = PoiLayersScreen(rig.car, rig.host)
         rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
         val rows = s.onGetTemplate().list.rows
         assertEquals("by name", listOf("Gatso", "Mobile"), rows.map { it.titleText })
         assertEquals(listOf("120 POIs · alerts on"), rows[0].lines)
@@ -154,7 +162,7 @@ class ListScreensTest {
         runBlocking { repeat(12) { rig.db.poiSets().insert(set("Set %02d".format(it))) } }
         val s = PoiLayersScreen(rig.car, rig.host)
         rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
         assertEquals(minOf(12, CarUi.listLimit(rig.car)), s.onGetTemplate().list.rows.size)
     }
 
@@ -162,25 +170,33 @@ class ListScreensTest {
         val id = runBlocking { rig.db.poiSets().insert(set("Gatso")) }
         val s = PoiLayersScreen(rig.car, rig.host)
         rig.start(s)
-        rig.awaitUntil { rig.invalidations(s) == 1 }
+        awaitLoaded(s)
         s.onGetTemplate().list.rows.single().switch(false)
-        rig.awaitUntil { rig.invalidations(s) == 2 }
+        rig.awaitUntil { rig.invalidations(s) >= 2 }
         assertFalse(runBlocking { rig.db.poiSets().get(id) }!!.enabled)
         assertFalse(s.onGetTemplate().list.rows.single().toggle!!.isChecked)
     }
 
     // --- Alerts: the speech records (§12.3) ---------------------------------------------------
 
-    /**
-     * Found while pinning: the records screen passes a text "Refresh" action to `ListTemplate`, which the Car App
-     * Library 1.7 refuses ("max 0 actions with custom titles"), so its template can't be built at all and the
-     * More → Alerts row can't open a usable screen. Pinned as built; reported against hard rule 2.
-     */
-    @Test fun recordsTemplateIsRefusedByTheLibraryBecauseOfItsTextRefresh() {
+    /** B8: a titled action on a `ListTemplate` crashed the car app, so Refresh is a row. */
+    @Test fun recordsEmptySaysSoAboveRefresh() {
+        val t = AlertsRecordsScreen(rig.car, rig.deps.tts).onGetTemplate()
+        assertEquals(listOf("No alerts spoken yet", "Refresh"), t.list.rows.map { it.titleText })
+        assertTrue((t as ListTemplate).actions.isEmpty())
+    }
+
+    @Test fun refreshIsTheLastRowAndShowsTheNewRecords() {
         val s = AlertsRecordsScreen(rig.car, rig.deps.tts)
-        val e = runCatching { s.onGetTemplate() }.exceptionOrNull()
-        assertTrue("got $e", e is IllegalArgumentException)
-        assertEquals(listOf("Refresh"), s.actionsFor(emptyList<SpeechScheduler.Record>()).map { it.title.toString() })
+        rig.start(s)
+        rig.deps.tts.privateFlow<List<SpeechScheduler.Record>>("_records").value =
+            (1L..20L).map { record(AlertKind.FIRST, SpeechScheduler.Outcome.SPOKEN, poi = it) }
+        s.onGetTemplate().list.rows.last().tap()
+        rig.idle()
+        val rows = s.onGetTemplate().list.rows
+        assertEquals("within the host's limit, Refresh included", CarUi.listLimit(rig.car), rows.size)
+        assertEquals("FIRST poi 20 SPOKEN", rows.first().titleText)
+        assertEquals("Refresh", rows.last().titleText)
     }
 
     @Test fun recordsAreTakenWhenTheScreenIsMadeNeverASpinner() {
@@ -212,13 +228,6 @@ class ListScreensTest {
         assertTrue(full.lines.single(), Regex("""\d\d:\d\d:\d\d · waited 120 ms · by PASSING · closer""").matches(full.lines.single()))
         val bare = s.rowsFor(listOf(record(AlertKind.FIRST, SpeechScheduler.Outcome.TIMED_OUT))).single()
         assertTrue(bare.lines.single(), Regex("""\d\d:\d\d:\d\d · waited –""").matches(bare.lines.single()))
-    }
-
-    @Test fun recordRowsStopAtTheHostsListLimit() {
-        val s = AlertsRecordsScreen(rig.car, rig.deps.tts)
-        val rows = s.rowsFor((1L..20L).map { record(AlertKind.FIRST, SpeechScheduler.Outcome.SPOKEN, poi = it) })
-        assertEquals(CarUi.listLimit(rig.car), rows.size)
-        assertEquals("FIRST poi 20 SPOKEN", rows.first().titleText)
     }
 
     // --- Recents (§8.2) ----------------------------------------------------------------------
@@ -284,17 +293,13 @@ class ListScreensTest {
         assertEquals("RoutePreviewScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }
 
-    @Test fun clearAllIsOfferedOnlyWhenARecentExists() {
-        val s = recents()
-        assertTrue(s.actionsFor(listOf(place("Office", PlaceKind.FAVOURITE))).isEmpty())
-        assertEquals(listOf("Clear all"), s.actionsFor(listOf(place("Tesco"))).map { it.title.toString() })
-    }
-
-    /** Found while pinning: as with the records' Refresh, the text "Clear all" makes `ListTemplate` throw (reported). */
-    @Test fun recentsTemplateWithARecentIsRefusedByTheLibraryBecauseOfClearAll() {
-        runBlocking { rig.db.places().insert(place("Tesco")) }
-        val s = recents()
-        assertTrue(runCatching { s.onGetTemplate() }.exceptionOrNull() is IllegalArgumentException)
+    /** B8: as a titled action, Clear all crashed the car app; as a row it must stay inside the host's limit. */
+    @Test fun clearAllIsTheLastRowEvenWithMoreRecentsThanTheHostShows() {
+        runBlocking { (1..20).forEach { rig.db.places().insert(place("Shop $it", used = it.toLong())) } }
+        val rows = recents().onGetTemplate().list.rows
+        assertEquals(CarUi.listLimit(rig.car), rows.size)
+        assertEquals("Shop 20", rows.first().titleText)
+        assertEquals("Clear all recents", rows.last().titleText)
     }
 
     @Test fun recentsWithOnlyFavouritesBuildsWithoutActions() {
@@ -317,7 +322,7 @@ class ListScreensTest {
     @Test fun clearAllAsksFirstAndKeepsFavourites() {
         runBlocking { rig.db.places().insert(place("Tesco")); rig.db.places().insert(place("Office", PlaceKind.FAVOURITE)) }
         val s = recents()
-        s.actionsFor(s.loaded()).single().tap()
+        s.onGetTemplate().list.rows.last().tap()
         rig.idle()
         val confirm = rig.screens.screensPushed.last() as ConfirmScreen
         rig.start(confirm)
@@ -335,7 +340,6 @@ class ListScreensTest {
         rig.awaitUntil { s.field("items").get(s) != null }
         assertTrue(s.loaded().isEmpty())
         val before = rig.invalidations(s)
-        // A favourite, so the list template can be built (a recent brings the refused Clear all, above).
         runBlocking { rig.db.places().insert(place("Office", PlaceKind.FAVOURITE)) }
         c.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
         rig.awaitUntil { s.loaded().isNotEmpty() }

@@ -545,8 +545,9 @@ class MapSurface(
         val d = FloatArray(1)
         Location.distanceBetween(target.latitude, target.longitude, loc.latitude, loc.longitude, d)
         // Is the car drawn near its spot at the locked zoom (DESIGN.md §8 "Follow watchdog", 2026-11-01)?
-        val inPlace = carInPlace(m, loc)
-        if (inPlace == true && following && !previewShowing && ageMs <= CENTRE_FIX_AGE_MS) checkCentred(m, loc, now)
+        val drawn = runCatching { m.projection.toScreenLocation(LatLng(loc.latitude, loc.longitude)) }.getOrNull()
+        val inPlace = drawn?.let { carInPlace(m, it) }
+        if (inPlace == true && following && !previewShowing && ageMs <= CENTRE_FIX_AGE_MS) checkCentred(drawn.x, now)
         when (val r = watchdog.check(now, following, guidingProvider(), previewShowing, ageMs, d[0], inPlace)) {
             is FollowWatchdog.Decision.None ->
                 eventLog.onChange("map.watchdog", r.reason, EventLog.Channel.NAV, "Map") { "watchdog skip (${r.reason}) d=${d[0].toInt()} age=${ageMs}ms" }
@@ -564,28 +565,27 @@ class MapSurface(
     }
 
     /**
-     * Whether the car is in place: the SDK's position projects within a tenth of the surface each way of
+     * Whether the car is in place: the SDK's position, [drawn] on the surface, is within a tenth of the surface each way of
      * the car's spot ([FollowWatchdog.carSpot] from the padding last set; owner, 2026-11-01: on screen
      * alone let a frozen camera go unnoticed until the car drove off the top) and the camera is at the
      * locked zoom; null before the map has a frame. Same for both map types (DESIGN.md §8 "One view with
      * and without a route").
      */
-    private fun carInPlace(m: GoogleMap, loc: Location): Boolean? {
+    private fun carInPlace(m: GoogleMap, drawn: Point): Boolean? {
         val pad = lastPadding ?: return null
         val (w, h) = surfaceSize ?: return null
-        val p = runCatching { m.projection.toScreenLocation(LatLng(loc.latitude, loc.longitude)) }.getOrNull() ?: return null
         val spot = FollowWatchdog.carSpot(w, h, pad[0], pad[1], pad[2], pad[3], guidingProvider(), GUIDED_CAR_FRACTION)
-        return FollowWatchdog.nearSpot(p.x.toFloat(), p.y.toFloat(), spot, w, h) && abs(m.cameraPosition.zoom - followZoom) <= ZOOM_TOLERANCE
+        return FollowWatchdog.nearSpot(drawn.x.toFloat(), drawn.y.toFloat(), spot, w, h) && abs(m.cameraPosition.zoom - followZoom) <= ZOOM_TOLERANCE
     }
 
     /**
      * The hard check of rule 13 (DESIGN.md §8 "The car centres itself" 4): the car must be drawn in the
      * middle of the padded map. Off it for a few fixes running, the padding and the follow are applied again.
      */
-    private fun checkCentred(m: GoogleMap, loc: Location, now: Long) {
+    private fun checkCentred(drawnX: Int, now: Long) {
         val pad = lastPadding ?: return
         val w = surfaceWidth
-        val x = runCatching { m.projection.toScreenLocation(LatLng(loc.latitude, loc.longitude)) }.getOrNull()?.x?.toFloat() ?: return
+        val x = drawnX.toFloat()
         val centred = CarCentreCheck.centred(x, pad[0], pad[2], w)
         eventLog.onChange("map.centre", centred, EventLog.Channel.NAV, "Map") {
             if (centred) "centre ok x=${x.toInt()} pad=${pad[0]},${pad[2]}"
@@ -619,6 +619,7 @@ class MapSurface(
         val setters = listOf(
             inner::setHeaderEnabled, inner::setEtaCardEnabled, inner::setRecenterButtonEnabled,
             inner::setSpeedometerEnabled, inner::setTripProgressBarEnabled, inner::setSpeedLimitIconEnabled,
+            inner::setTrafficPromptsEnabled, inner::setTrafficIncidentCardsEnabled,
         )
         // The navigation camera (tilted, our padding) only works with the navigation UI on; a fresh start
         // had it off until the first route, so free drive showed a flat map with the car centred (DESIGN.md §8).
