@@ -4,6 +4,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-26
 
+- **The final camera alert comes 5 seconds before the camera** at your speed, never less (it was meant to be 3 seconds, and came 2 to 2.6 seconds before on the last drives). The 1st and 2nd alerts come 2 seconds earlier with it, and the "now" card stays up until you reach the camera (DESIGN §11.1).
 - **The car is in the middle of the map in right-hand-drive cars**: with the music panel on the left and the map on the right, the car was drawn well to the left of the map's middle. The app took the map's true area for one of Android Auto's cards (DESIGN §8 "The car centres itself").
 - **More of the road ahead during a route**: the car now sits as low on the screen with a route as without one, on every size of car screen; it sat higher on short, wide screens (DESIGN §8).
 - **A smaller camera alert**: the alert card on the map is a third less high, with the timer bar straight under the icon and larger text on sharp screens. It and the speed display grow with the size of the car's screen. It and the speed panel sit lower, level with the bottom of Android Auto's own bar (DESIGN §12.1).

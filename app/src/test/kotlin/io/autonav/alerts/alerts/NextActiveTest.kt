@@ -14,8 +14,8 @@ class NextActiveTest {
 
     @Test fun aLesserAlertOfAnotherPoiWaitsForThePassingsTime() {
         assertSame(passing, AlertCoordinator.nextActive(passing, alert(2, AlertKind.FIRST)))
-        assertSame(passing, AlertCoordinator.nextActive(passing, alert(2, AlertKind.SECOND, 4_999)))
-        val later = alert(2, AlertKind.FIRST, 5_000)
+        assertSame(passing, AlertCoordinator.nextActive(passing, alert(2, AlertKind.SECOND, 6_999)))
+        val later = alert(2, AlertKind.FIRST, 7_000)
         assertSame(later, AlertCoordinator.nextActive(passing, later))
     }
 

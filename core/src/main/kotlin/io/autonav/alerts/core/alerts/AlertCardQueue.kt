@@ -133,7 +133,7 @@ class AlertCardQueue(val config: Config = Config()) {
 
     companion object {
         const val CARD_MS = 8_000L
-        const val PASSING_MS = 5_000L
+        const val PASSING_MS = 7_000L
 
         /** How long a card for [kind] stays (§12.1). */
         fun durationMs(kind: AlertKind): Long = if (kind == AlertKind.PASSING) PASSING_MS else CARD_MS

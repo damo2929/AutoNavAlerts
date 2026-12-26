@@ -280,6 +280,8 @@ class AlertEngine(
     private var movingFlag = false
     private var lastMovedMs = Long.MIN_VALUE / 2
     private var lastFixMs = Long.MIN_VALUE
+    /** Seconds between the last two fixes, for the passing alert's one-fix look-ahead (§11.1); 0 on the first. */
+    private var fixGapS = 0.0
     private val dirTol = minOf(config.directionToleranceDeg, 45.0)
     private val sinFar = sin(Math.toRadians(config.freeDriveFarDeg))
 
@@ -341,6 +343,7 @@ class AlertEngine(
         prevLon = fix.lon
         fixCandidates = candidates
         fixHeading = heading
+        fixGapS = if (lastFixMs == Long.MIN_VALUE) 0.0 else ((now - lastFixMs) / 1000.0).coerceIn(0.0, PASSING_LOOK_AHEAD_MAX_S)
         lastFixMs = now
         // The heading accuracy the dimming confidence uses: clamped 5–20°, 10° when unknown (§8.1).
         val headingAcc = (fix.headingAccuracyDeg ?: 10.0).coerceIn(5.0, 20.0)
@@ -366,7 +369,7 @@ class AlertEngine(
             if (heading != null && offAxis > 90.0 && d > config.behindClearM) { resetApproach(poi.id, state, d, ClearReason.BEHIND); continue }
             if (d > config.maxLookaheadM) { setVerdict(state, poi, Verdict.OUT_OF_RANGE, false, d, offAxis, heading, Double.NaN, Double.NaN); continue }
 
-            // 3 s ahead at the current speed, never under 50 yd (§11.1, owner 2026-11-01); the stages count out from it.
+            // 5 s ahead at the current speed, never under 50 yd (§11.1, owner 2026-12-26); the stages count out from it.
             val passingTrigger = max(config.passingM, fix.speedMps * config.passingLeadS)
             // The ratchet (§11 step 5): the trigger never shrinks while the POI is in its lookahead.
             val firstNow = poi.first.triggerMetres(fix.speedMps, passingTrigger)
@@ -436,9 +439,11 @@ class AlertEngine(
             val canPass = (verdict == Verdict.AHEAD_OK || verdict == Verdict.NOT_MOVING) && fix.speedMps >= config.passingMinMps
             // Stages: only the closest crossed stage is spoken; skipped stages are marked fired.
             // Passing is measured along the track (§11.1): a camera beside the carriageway is announced
-            // as the car draws level with it; straight ahead, along equals d.
+            // as the car draws level with it; straight ahead, along equals d. On the last fix before the mark: at one
+            // fix a second the first one after it was up to a second late.
             val along = if (offAxis <= 90.0) d * cos(Math.toRadians(offAxis)) else d
-            val crossedPassing = canPass && poi.soundOn && !state.passingFired && along <= passingTrigger
+            val crossedPassing = canPass && poi.soundOn && !state.passingFired &&
+                (along <= passingTrigger || along - fix.speedMps * fixGapS < passingTrigger)
             val secondTrigger = effectiveSecondTrigger(poi, state)
             val crossedSecond = canStage && secondTrigger != null && !state.secondFired && d <= secondTrigger
             val crossedFirst = canStage && !state.firstFired && d <= state.firstTriggerM
@@ -448,7 +453,7 @@ class AlertEngine(
                 crossedFirst -> fire(poi, state, AlertKind.FIRST, d, fix, state.firstTriggerM, secondTrigger ?: passingTrigger, out)
             }
             // The zone chain (§11 step 8) counts a camera as passed when the car reaches it: 1 s ahead, never under
-            // 20 yd, as before. The spoken passing alert now comes 3 s out (owner, 2026-11-01), and a zone still
+            // 20 yd, as before. The spoken passing alert comes 5 s out (owner, 2026-12-26), and a zone still
             // starts and ends at its cameras (AGENTS §3.2). Sound off: no PASSING, but the zone still needs it.
             if (canPass && along <= max(ZONE_PASS_M, fix.speedMps * ZONE_PASS_LEAD_S)) {
                 if (!poi.soundOn) state.passingFired = true
@@ -659,14 +664,16 @@ class AlertEngine(
     companion object {
         /** 50 yards: the passing alert's floor (DESIGN.md §11.1; owner, 2026-11-01; 20 yd before, 100 yd before that). */
         const val PASSING_METRES = 45.72
-        /** The passing alert comes this long before the camera: 1 s plus about 2 s to say it (owner, 2026-11-01; was 1 s). */
-        const val PASSING_LEAD_S = 3.0
+        /** The passing alert comes at least this long before the camera (owner, 2026-12-26; 3 s before, 1 s before that). */
+        const val PASSING_LEAD_S = 5.0
+        /** The longest gap between fixes looked ahead over, so a late fix after a gap can't fire it far too early. */
+        const val PASSING_LOOK_AHEAD_MAX_S = 1.5
 
         /** The car counts as at the camera for the zone chain (§11 step 8): 20 yd, or 1 s at speed (the old passing rule). */
         const val ZONE_PASS_M = 18.288
         const val ZONE_PASS_LEAD_S = 1.0
 
-        /** The passing alert's distance at [speedMps] with the built-in rule (§11.1): 3 s ahead, never under 50 yd. */
+        /** The passing alert's distance at [speedMps] with the built-in rule (§11.1): 5 s ahead, never under 50 yd. */
         fun passingTriggerM(speedMps: Double): Double = max(PASSING_METRES, speedMps * PASSING_LEAD_S)
         /** The 2nd alert is never closer than this (§11.1); fixed, not tied to the passing distance. */
         const val SECOND_FLOOR_M = 142.0

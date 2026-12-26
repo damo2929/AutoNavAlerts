@@ -28,7 +28,7 @@ class AlertCardQueueTest {
         assertNull(q.showing)
         assertNull(q.nextWakeMs)
         val p = card(AlertKind.PASSING)
-        assertEquals(Show(p, 5_000), q.offer(p, 9_000))
+        assertEquals(Show(p, 7_000), q.offer(p, 9_000))
     }
 
     @Test
@@ -48,7 +48,7 @@ class AlertCardQueueTest {
         val f = card(AlertKind.FIRST, poi = 2); val p = card(AlertKind.PASSING, poi = 1)
         q.offer(f, 0)
         q.onSpeechStart(f.id, 10)
-        assertEquals(Show(p, 5_000), q.offer(p, 1_000))
+        assertEquals(Show(p, 7_000), q.offer(p, 1_000))
         assertEquals(listOf(f), q.waiting)
         q.onSpeechEnd(p.id, Outcome.SPOKEN)
         assertEquals(Show(f, 8_000), q.onSpeechStart(f.id, 3_400))
@@ -70,7 +70,7 @@ class AlertCardQueueTest {
         assertEquals(Show(s, 8_000), q.offer(s, 6_000))
         assertEquals(14_000L, q.nextWakeMs)
         val p = card(AlertKind.PASSING)
-        assertEquals(Show(p, 5_000), q.offer(p, 9_000))
+        assertEquals(Show(p, 7_000), q.offer(p, 9_000))
         assertEquals(emptyList<Card>(), q.waiting)
     }
 
@@ -97,7 +97,7 @@ class AlertCardQueueTest {
         val a = card(AlertKind.PASSING, poi = 1); val b = card(AlertKind.PASSING, poi = 2)
         q.offer(a, 0)
         assertNull(q.offer(b, 100))
-        assertEquals(Show(b, 5_000), q.onSpeechStart(b.id, 2_400))
+        assertEquals(Show(b, 7_000), q.onSpeechStart(b.id, 2_400))
     }
 
     @Test
@@ -107,10 +107,10 @@ class AlertCardQueueTest {
         q.offer(card(AlertKind.PASSING, poi = 1), 0)
         for (c in listOf(far, near, z)) q.offer(c, 0)
         assertEquals(listOf(z, near, far), q.waiting)
-        assertEquals(z, q.tick(5_000)?.card)
-        assertEquals(near, q.tick(13_000)?.card)
-        assertEquals(far, q.tick(21_000)?.card)
-        assertNull(q.tick(29_000))
+        assertEquals(z, q.tick(7_000)?.card)
+        assertEquals(near, q.tick(15_000)?.card)
+        assertEquals(far, q.tick(23_000)?.card)
+        assertNull(q.tick(31_000))
         assertNull(q.showing)
     }
 
@@ -134,7 +134,7 @@ class AlertCardQueueTest {
             val f = card(AlertKind.FIRST, poi = 2)
             q.offer(card(AlertKind.PASSING, poi = 1), 0); q.offer(f, 0)
             q.onSpeechEnd(f.id, outcome)
-            assertEquals("$outcome", if (kept) f else null, q.tick(5_000)?.card)
+            assertEquals("$outcome", if (kept) f else null, q.tick(7_000)?.card)
         }
     }
 
@@ -143,13 +143,13 @@ class AlertCardQueueTest {
         val p = card(AlertKind.PASSING, poi = 1, speak = false)
         val z = card(AlertKind.ZONE_ENTER, poi = 2, speak = false); val f = card(AlertKind.FIRST, poi = 3, speak = false)
         q.offer(p, 0); q.offer(z, 0); q.offer(f, 0)
-        assertEquals(5_000L, q.nextWakeMs)
-        assertEquals("3 s while another waits", Show(z, 3_000), q.tick(5_000))
-        assertEquals("the last has its normal time", Show(f, 8_000), q.tick(8_000))
+        assertEquals(7_000L, q.nextWakeMs)
+        assertEquals("3 s while another waits", Show(z, 3_000), q.tick(7_000))
+        assertEquals("the last has its normal time", Show(f, 8_000), q.tick(10_000))
         // One arriving behind it shortens it, and at once if it has had its turn.
         val g = card(AlertKind.FIRST, poi = 4, speak = false)
-        q.offer(g, 12_000)
-        assertEquals(g, q.tick(12_000)?.card)
+        q.offer(g, 14_000)
+        assertEquals(g, q.tick(14_000)?.card)
     }
 
     @Test
@@ -159,7 +159,7 @@ class AlertCardQueueTest {
         assertNull(q.onSpeechStart(f.id, 100))
         assertEquals(p, q.showing)
         q.onSpeechEnd(f.id, Outcome.SPOKEN)
-        assertEquals("said while it waited, but not yet seen", f, q.tick(5_000)?.card)
+        assertEquals("said while it waited, but not yet seen", f, q.tick(7_000)?.card)
     }
 
     @Test

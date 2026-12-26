@@ -82,7 +82,7 @@ Its Appendix B lists what is built and what is not.
   (CSV is a plain text table. OV2 is TomTom's POI file format.)
 - Each set gets its own icon and its own spoken text. You can preview it and press **Test speak**.
 - Three alert stages for each camera:
-  - a passing alert 3 seconds before the camera, never less than 50 yards away, so it has finished speaking by the time you reach the camera. This one always plays while sound is on.
+  - a passing alert 5 seconds before the camera, never less than 50 yards away, so it has finished speaking by the time you reach the camera. This one always plays while sound is on.
   - a 2nd alert, half the slider's seconds further out than the passing alert
   - a 1st alert, the slider's full seconds further out than the passing alert
 

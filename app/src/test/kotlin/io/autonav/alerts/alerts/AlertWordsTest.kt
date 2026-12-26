@@ -181,20 +181,20 @@ class AlertWordsTest {
         val first = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.FIRST, r, v)
         val second = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.SECOND, r, v)
         val passing = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, v)
-        // 30 mph is 13.4 m/s: the passing alert's 3 s (40.2 m) is under the 50 yd minimum, so 45.7 m; the stages count
-        // out from it (§11.1, 2026-11-01): 45.7 + 402.3 = 448.1 m, and 45.7 + 201.2 = 246.9 m, inside the 1st by over 100 m.
-        assertEquals(448.1, first, 0.5)
-        assertEquals(246.9, second, 0.5)
-        assertEquals(io.autonav.alerts.core.alerts.AlertEngine.PASSING_METRES, passing, 0.0)
+        // 30 mph is 13.4 m/s: the passing alert's 5 s is 67.1 m; the stages count
+        // out from it (§11.1, 2026-11-01): 67.1 + 402.3 = 469.4 m, and 67.1 + 201.2 = 268.2 m, inside the 1st by over 100 m.
+        assertEquals(469.4, first, 0.5)
+        assertEquals(268.2, second, 0.5)
+        assertEquals(67.06, passing, 0.01)
         assertTrue(first > second && second > passing)
         val text = AlertCoordinator.alertText(renderer, "{category} ahead, {speed} {units}, {distance}", r, first, "ahead")
-        // Metric display units, as a live alert: the 30 mph limit in km/h, and 448 m said to the nearest 50 m.
-        assertEquals("Fixed camera ahead, 48 km/h, 450 m", text.display)
+        // Metric display units, as a live alert: the 30 mph limit in km/h, and 469 m said to the nearest 10 m.
+        assertEquals("Fixed camera ahead, 48 km/h, 470 m", text.display)
         // At a crawl the floors hold: 242 m, then the 2nd 100 m inside it, never under 142 m.
         assertEquals(242.0, AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.FIRST, r, 2.0), 0.0)
         assertEquals(142.0, AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.SECOND, r, 2.0), 0.0)
-        // At 70 mph the passing alert is 3 s ahead: 93.9 m.
-        assertEquals(93.9, AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, 70 * Geo.MPS_PER_MPH), 0.1)
+        // At 70 mph the passing alert is 5 s ahead: 156.5 m.
+        assertEquals(156.5, AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, 70 * Geo.MPS_PER_MPH), 0.1)
         // The over-limit suffix is speech only, as on a live alert.
         val over = AlertCoordinator.alertText(renderer, "{category}", r, first, "ahead", overspeed = true)
         assertEquals("Fixed camera", over.display)

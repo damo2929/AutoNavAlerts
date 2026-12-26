@@ -42,10 +42,10 @@ class AlertCardsTest {
         offer(1, AlertKind.PASSING)
         offer(2, AlertKind.FIRST)
         advance(2_000)
-        assertEquals("nothing is shown twice", listOf("PASSING 1 5000"), shown)
+        assertEquals("nothing is shown twice", listOf("PASSING 1 7000"), shown)
         tts.cardListener!!.onSpeechEnd(1, Outcome.SPOKEN)
         tts.cardListener!!.onSpeechStart(2)
-        assertEquals(listOf("PASSING 1 5000", "FIRST 2 8000"), shown)
+        assertEquals(listOf("PASSING 1 7000", "FIRST 2 8000"), shown)
         advance(20_000)
         assertEquals(2, shown.size)
     }
@@ -53,7 +53,7 @@ class AlertCardsTest {
     @Test fun theTimerShowsTheNextWhenTheVoiceNeverAnswers() {
         offer(1, AlertKind.PASSING)
         offer(2, AlertKind.FIRST)
-        advance(4_900)
+        advance(6_900)
         assertEquals(1, shown.size)
         advance(200)
         assertEquals("FIRST 2 8000", shown.last())

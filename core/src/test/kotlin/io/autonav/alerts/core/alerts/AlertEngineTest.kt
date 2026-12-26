@@ -66,6 +66,9 @@ class AlertEngineTest {
         override fun dimmed(poiId: Long, dimmed: Boolean, mismatchDeg: Double, headingAccuracyDeg: Double) { dims += Triple(poiId, dimmed, mismatchDeg) }
     }
 
+    /** The passing alert's distance at 30 mph: 5 s, 67 m. */
+    private val passing30 = AlertEngine.passingTriggerM(30.0 * Geo.MPS_PER_MPH)
+
     // ---- The original straight-track cases ----
 
     @Test
@@ -74,11 +77,11 @@ class AlertEngineTest {
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), events.kinds())
         assertEquals(800.0, events[0].distanceM, 10.0)
         assertEquals(300.0, events[1].distanceM, 10.0)
-        assertTrue(events[2].distanceM <= AlertEngine.PASSING_METRES)
+        assertEquals(passing30, events[2].distanceM, 3.0)
         // Each event says what it was triggered by and when speech of it would be stale (§12.3).
         assertEquals(800.0, events[0].triggerM, 0.01)
         assertEquals(300.0, events[0].staleBelowM!!, 0.01)
-        assertEquals(AlertEngine.PASSING_METRES, events[1].staleBelowM!!, 0.01)
+        assertEquals(passing30, events[1].staleBelowM!!, 0.01)
         assertNull(events[2].staleBelowM)
     }
 
@@ -87,7 +90,7 @@ class AlertEngineTest {
         val events = drive(AlertEngine(), listOf(camera(second = AlertStage(false, DistanceMode.FIXED, 300))))
         assertEquals(listOf(AlertKind.FIRST, AlertKind.PASSING), events.kinds())
         // With no 2nd stage, the 1st goes stale at the passing distance.
-        assertEquals(AlertEngine.PASSING_METRES, events[0].staleBelowM!!, 0.01)
+        assertEquals(passing30, events[0].staleBelowM!!, 0.01)
     }
 
     @Test
@@ -104,22 +107,41 @@ class AlertEngineTest {
             pos += mps * 0.2; t += 200
         }
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), kinds)
-        // Level with the camera (within 20 yd along the track), not from the missed-passing net once behind.
-        assertTrue("passing at $passedAtM m north", passedAtM >= 2_000.0 - AlertEngine.PASSING_METRES && passedAtM <= 2_000.0 + 1.0)
+        // 5 s before it along the track (and at most one fix more), not from the missed-passing net once behind.
+        assertTrue("passing at $passedAtM m north", passedAtM >= 2_000.0 - passing30 - mps * 0.2 && passedAtM <= 2_000.0 - passing30)
     }
 
     @Test
-    fun passingComesThreeSecondsAheadAtSpeed() {
-        // 70 mph: 31.3 m a second, so the trigger is 3 s (93.9 m) ahead, well outside the 50 yd floor (§11.1, owner 2026-11-01).
-        val engine = AlertEngine()
-        val events = drive(engine, listOf(camera()), mph = 70.0, stepMs = 100)
-        val passing = events.first(AlertKind.PASSING)
-        val lead = 3 * 70.0 * Geo.MPS_PER_MPH
-        assertTrue("fired at ${passing.distanceM} m", passing.distanceM <= lead + 0.01 && passing.distanceM > lead - 4.0)
+    fun passingComesFiveSecondsAheadAtSpeed() {
+        // 70 mph: 31.3 m a second, so 156.5 m ahead (§11.1, owner 2026-12-26), on the last fix before the mark.
+        val passing = drive(AlertEngine(), listOf(camera()), mph = 70.0, stepMs = 100).first(AlertKind.PASSING)
+        val lead = 5 * 70.0 * Geo.MPS_PER_MPH
+        assertTrue("fired at ${passing.distanceM} m", passing.distanceM >= lead - 0.01 && passing.distanceM < lead + 3.2)
         assertEquals(lead, passing.triggerM, 0.01)
-        // At 30 mph the floor rules: 3 s is 40.2 m, under 50 yd.
-        val slow = drive(AlertEngine(), listOf(camera()))
-        assertEquals(AlertEngine.PASSING_METRES, slow.first(AlertKind.PASSING).triggerM, 0.01)
+        // At 15 mph the 50 yd floor rules: 5 s is 33.5 m.
+        assertEquals(AlertEngine.PASSING_METRES, drive(AlertEngine(), listOf(camera()), mph = 15.0).first(AlertKind.PASSING).triggerM, 0.01)
+    }
+
+    @Test
+    fun atOneFixASecondPassingIsNeverUnderFiveSeconds() {
+        // Speeds of real approaches (mph), where the 3 s alert came 2.0 to 2.6 s before the
+        // camera, from every point the once-a-second fixes can fall on.
+        for (mph in listOf(48.0, 45.0, 43.0, 43.0, 50.0, 49.0, 30.0, 70.0)) for (tenth in 0..9) {
+            val mps = mph * Geo.MPS_PER_MPH
+            val e = drive(AlertEngine(), listOf(camera()), mph = mph, stepMs = 1_000, startM = mps * tenth / 10).first(AlertKind.PASSING)
+            val seconds = e.distanceM / mps
+            assertTrue("$mph mph: $seconds s before", seconds >= 4.99 && seconds <= 6.01)
+        }
+    }
+
+    @Test
+    fun aGapInTheFixesDoesNotFirePassingFarTooEarly() {
+        // 4 s without a fix, then one 9 s out: the look-ahead is capped at 1.5 s, so it waits.
+        val engine = AlertEngine()
+        val mps = 50.0 * Geo.MPS_PER_MPH
+        engine.onFix(Fix(latAt(2_000.0 - 13 * mps), 0.0, mps, 0.0, 0), listOf(camera()))
+        val kinds = engine.onFix(Fix(latAt(2_000.0 - 9 * mps), 0.0, mps, 0.0, 4_000), listOf(camera())).kinds()
+        assertTrue("$kinds", AlertKind.PASSING !in kinds)
     }
 
     @Test
@@ -333,13 +355,13 @@ class AlertEngineTest {
         val fast = straight(70.0)
         val at70 = fast.drive(AlertEngine(), listOf(fast.camera(1, 2_000.0)), 0.0, 2_300.0)
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), at70.kinds())
-        assertEquals(563.0, at70[0].distanceM, 8.0)
-        assertEquals(329.0, at70[1].distanceM, 8.0)
+        assertEquals(626.0, at70[0].distanceM, 8.0)
+        assertEquals(391.0, at70[1].distanceM, 8.0)
         val slow = straight(30.0)
         val at30 = slow.drive(AlertEngine(), listOf(slow.camera(1, 2_000.0)), 0.0, 2_300.0)
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), at30.kinds())
-        assertEquals(247.0, at30[0].distanceM, 4.0) // 45.7 + 201.2 m, just above the 242 m floor
-        assertEquals(146.0, at30[1].distanceM, 4.0) // 45.7 + 100.6 m
+        assertEquals(268.0, at30[0].distanceM, 4.0) // 67.1 + 201.2 m
+        assertEquals(168.0, at30[1].distanceM, 4.0) // 67.1 + 100.6 m
     }
 
     @Test
@@ -367,9 +389,17 @@ class AlertEngineTest {
 
     @Test
     fun cameraOnGentleBendAlertsAllThreeStages() {
-        val bend = NoisyTrack(radiusM = 800.0, sigmaM = 2.5, headingAccuracyDeg = 5.0) { NoisyTrack.mph(70.0) }
-        val cam = bend.camera(1, 1_500.0, bearing = NoisyTrack.compass8(bend.road(1_500.0).headingDeg))
-        val events = bend.drive(AlertEngine(), listOf(cam), 0.0, 1_700.0)
+        fun on(radiusM: Double): List<AlertEvent> {
+            val bend = NoisyTrack(radiusM = radiusM, sigmaM = 2.5, headingAccuracyDeg = 5.0) { NoisyTrack.mph(70.0) }
+            val cam = bend.camera(1, 1_500.0, bearing = NoisyTrack.compass8(bend.road(1_500.0).headingDeg))
+            return bend.drive(AlertEngine(), listOf(cam), 0.0, 1_700.0)
+        }
+        // On an 800 m bend at 70 mph the camera comes into the corridor only inside the 2nd alert's 391 m (since the
+        // stages moved out with the 5 s passing alert, 2026-12-26): the nearest stage due is the one spoken.
+        val tight = on(800.0)
+        assertEquals(listOf(AlertKind.SECOND, AlertKind.PASSING), tight.kinds())
+        assertTrue("SECOND at ${tight[0].distanceM}", tight[0].distanceM >= 300.0)
+        val events = on(1_500.0)
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), events.kinds())
         assertTrue(events[0].distanceM > events[1].distanceM && events[1].distanceM >= 142.0)
     }
@@ -465,12 +495,12 @@ class AlertEngineTest {
         val trace = RecordingTrace()
         val engine = AlertEngine(trace = trace)
         val cam = track.camera(1, 1_000.0)
-        val before = track.drive(engine, listOf(cam), 0.0, 770.0) // FIRST fires at 242 m, we stop at 230 m
+        val before = track.drive(engine, listOf(cam), 0.0, 750.0) // FIRST fires at 268 m, we stop at 250 m
         assertEquals(listOf(AlertKind.FIRST), before.kinds())
         // 100 s parked with no approach: the fired state expires (§11 step 7), so the real approach alerts.
-        assertTrue(track.hold(engine, listOf(cam), 770.0, 100.0, startMs = 60_000).isEmpty())
+        assertTrue(track.hold(engine, listOf(cam), 750.0, 100.0, startMs = 60_000).isEmpty())
         assertTrue(1L to ClearReason.STALE in trace.cleared)
-        val after = track.drive(engine, listOf(cam), 770.0, 1_150.0, startMs = 170_000)
+        val after = track.drive(engine, listOf(cam), 750.0, 1_150.0, startMs = 170_000)
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), after.kinds())
     }
 
@@ -497,7 +527,7 @@ class AlertEngineTest {
         val crawl = NoisyTrack { 0.8 }
         val events = crawl.drive(engine, listOf(cam), 880.0, 995.0, startMs = 20_000)
         assertEquals(listOf(AlertKind.PASSING), events.kinds())
-        assertTrue(events[0].distanceM <= AlertEngine.PASSING_METRES)
+        assertTrue(events[0].distanceM <= AlertEngine.PASSING_METRES + 0.8 * AlertEngine.PASSING_LOOK_AHEAD_MAX_S)
     }
 
     @Test
@@ -507,10 +537,10 @@ class AlertEngineTest {
         val track = NoisyTrack { s -> when { s < 1_400.0 -> NoisyTrack.mph(70.0); s < 1_520.0 -> NoisyTrack.mph(70.0 - (s - 1_400.0) / 3.0); else -> NoisyTrack.mph(30.0) } }
         val events = track.drive(AlertEngine(), listOf(track.camera(1, 2_000.0)), 0.0, 2_200.0)
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), events.kinds())
-        assertTrue("FIRST at ${events[0].distanceM}", events[0].distanceM >= 0.9 * 563.0)
-        assertEquals(563.0, events[0].triggerM, 2.0)
+        assertTrue("FIRST at ${events[0].distanceM}", events[0].distanceM >= 0.9 * 626.0)
+        assertEquals(626.0, events[0].triggerM, 2.0)
         // The 2nd keeps its ratcheted distance too (passing + 7.5 s at 70 mph), not its 30 mph distance.
-        assertEquals(329.0, events[1].distanceM, 8.0)
+        assertEquals(391.0, events[1].distanceM, 8.0)
     }
 
     @Test

@@ -23,13 +23,13 @@ class SettingsLabelsTest {
     }
 
     @Test fun firstAlertDistanceAtEachSpeed() {
-        // Counted out from the passing alert (§11.1, 2026-11-01): 30 mph, 45.7 m + 201 m = 247 m, just over the
-        // 242 m floor; 70 mph, 93.9 m + 469 m = 563 m; 20 mph, 45.7 m + 134 m = 180 m, lifted to the floor.
-        assertEquals("270 yd", leadDistanceText(30, 15, Units.IMPERIAL))
-        assertEquals("247 m", leadDistanceText(30, 15, Units.METRIC))
-        assertEquals("616 yd", leadDistanceText(70, 15, Units.IMPERIAL))
-        assertEquals("563 m", leadDistanceText(70, 15, Units.METRIC))
-        assertEquals("1.13 mi", leadDistanceText(70, 55, Units.IMPERIAL))
+        // Counted out from the passing alert (§11.1, 2026-11-01): 30 mph, 67 m + 201 m = 268 m, just over the
+        // 242 m floor; 70 mph, 156 m + 469 m = 626 m; 20 mph, 45.7 m + 134 m = 180 m, lifted to the floor.
+        assertEquals("293 yd", leadDistanceText(30, 15, Units.IMPERIAL))
+        assertEquals("268 m", leadDistanceText(30, 15, Units.METRIC))
+        assertEquals("685 yd", leadDistanceText(70, 15, Units.IMPERIAL))
+        assertEquals("626 m", leadDistanceText(70, 15, Units.METRIC))
+        assertEquals("1.17 mi", leadDistanceText(70, 55, Units.IMPERIAL))
         assertEquals("265 yd (minimum)", leadDistanceText(20, 15, Units.IMPERIAL))
         assertEquals("242 m (minimum)", leadDistanceText(20, 15, Units.METRIC))
     }

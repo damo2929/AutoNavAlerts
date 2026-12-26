@@ -88,7 +88,7 @@ class AlertBannerView(context: Context, scale: Float = 1f) : FrameLayout(context
      * @param id the POI id, the banner's identity (§12.1 "Identity").
      * @param icon the set's icon bitmap (128 px from `IconRepository`), or none.
      * @param title the alert text; [subtitle] the distance and limit line, may be empty.
-     * @param durationMs how long it stays: 8 s, or 5 s for a passing alert (§12.1); restarted by every call.
+     * @param durationMs how long it stays: 8 s, or 7 s for a passing alert (§12.1); restarted by every call.
      */
     fun show(id: Long, icon: Bitmap?, title: String, subtitle: String, durationMs: Long) {
         // A different POI, or a return from hidden, fades in; the same POI changes text with no fade (§12.1).

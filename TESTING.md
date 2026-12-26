@@ -295,9 +295,9 @@ Work through these and tick off each expected result. "DHU" means the car screen
 ### 6.3 POI alerts (simulate past test POIs from §4)
 | # | Steps | Expected |
 |---|---|---|
-| A1 | Drive towards a camera facing your direction | **Passing alert** 3 s ahead at your current speed, at least 50 yd (46 m; 94 m at 70 mph; owner 2026-11-01, it was 1 s / 20 yd), its words finished before the camera; **2nd alert** passing + 7.5 s (at least 142 m / 155 yd; ~329 m at 70 mph), **1st alert** passing + 15 s (at least 242 m / 265 yd; ~563 m at 70 mph). An average-speed zone still opens and closes at its cameras. `alert-debug`: `stage FIRST poi=… d=… spd=… expectedD=…` with `d` matching speed × seconds, then `Tts … spoken`. Each is a card on the DHU and a spoken alert. |
+| A1 | Drive towards a camera facing your direction | **Passing alert** 5 to 6 s before the camera at your current speed, at least 50 yd (67 m at 30 mph, 156 m at 70 mph, and up to one fix more; owner 2026-12-26, it was 3 s), its words finished before the camera; **2nd alert** passing + 7.5 s (at least 142 m / 155 yd; ~391 m at 70 mph), **1st alert** passing + 15 s (at least 242 m / 265 yd; ~626 m at 70 mph). An average-speed zone still opens and closes at its cameras. `alert-debug`: `stage FIRST poi=… d=… spd=… expectedD=…` with `d` matching speed × seconds, then `Tts … spoken`. Each is a card on the DHU and a spoken alert. |
 | A2 | Look at the alert | A banner at the **bottom centre** of the map, clear of the speed panel, that fades in without sliding: the POI icon, the text from the set's template, the distance and the limit, and a progress bar |
-| A2a | Let the 2nd and passing alerts fire for the same camera | The same banner updates in place; it goes after 8 s (5 s for passing) |
+| A2a | Let the 2nd and passing alerts fire for the same camera | The same banner updates in place; it goes after 8 s (7 s for passing) |
 | A2b | Tap the banner | It's dismissed |
 | A3 | Set editor: change the 1st alert to "Distance 800 yd", save, drive again | The 1st alert now fires at about 800 yd |
 | A4 | Set editor: switch the **2nd alert** off | Only the 1st and passing alerts fire |
