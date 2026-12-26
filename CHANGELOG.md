@@ -4,6 +4,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-26
 
+- **The icons in the car's menus show by day**: on More, Search and Contacts they were white on white in light mode (DESIGN §8).
 - **POI layers in the car can only be changed while parked**; the page closes when you drive off, and lists the cameras first (DESIGN §8).
 - **With km/h units, camera reports save the right limit**: it was the km/h figure labelled mph. More → GPS and the alert slider's examples are in km/h too, and the passing alert's minimum in metres (DESIGN §8.5).
 - **A camera download that can't be read never removes the cameras you have**: switching between OV2 and iGO did, if every new file failed. The error is now one line (DESIGN §5.2).

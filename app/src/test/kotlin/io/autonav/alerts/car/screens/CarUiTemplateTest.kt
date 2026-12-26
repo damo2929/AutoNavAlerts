@@ -155,6 +155,15 @@ class CarUiTemplateTest {
         assertTrue(CarUi.textAction("Go", persistent = true) { }.persistent)
     }
 
+    /** White drawables must be tinted by the host, or they vanish by day; camera pictures keep their colours (DESIGN.md §8). */
+    @Test fun ourDrawablesAreTintedAndBitmapsAreNot() {
+        val drawable = CarUi.icon(car, R.drawable.ic_action_layers)
+        val bitmap = CarUi.icon(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888))
+        assertEquals(androidx.car.app.model.Row.IMAGE_TYPE_ICON, CarUi.row("a", image = drawable).rowImageType)
+        assertEquals(androidx.car.app.model.Row.IMAGE_TYPE_ICON, CarUi.parkedRow(car, "a", R.drawable.ic_action_layers, "b") {}.rowImageType)
+        assertEquals(androidx.car.app.model.Row.IMAGE_TYPE_SMALL, CarUi.row("a", image = bitmap).rowImageType)
+    }
+
     @Test fun listLimitIsWhatTheHostAllowsOrSix() {
         val limit = CarUi.listLimit(car)
         assertTrue("host limit or the default 6, got $limit", limit >= 6)

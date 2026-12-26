@@ -19,7 +19,6 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-10-25. E
 | B15 | **Limit drops not announced** in free drive: 60→30 and 50→30 with no `limitAhead` line at all; also a lower limit announced that didn't come, and said again later | Not traced; the fork rule or a gap in the OSM pieces are the first places to look | DESIGN §8.4a |
 | B16 | **A limit change announced while parked** (speed 0, held heading) | `LimitAnnouncer` has no moving check; not fixed | DESIGN §8.4a |
 | B17 | **The panel showed 60 on a road OpenStreetMap has at 50**, from a pending mobile site's own limit, which ranks above OSM | Owner's call: should an unverified site's limit beat OSM's? | DESIGN §8.4 |
-| B19 | **The icons on More are white on white in light mode** (POI layers, Mute, Route options, Alerts) | Seen on the bench, 2026-12-26; not fixed. Likely the row image type: `CarUi.row` sets a small image, which the host doesn't tint | DESIGN §8 |
 | B21 | **Average-speed cameras imported by hand never open a zone**: only downloaded sets get the zone role (`PoiRepository.storeImport`), though the Cameras tab offers the import as cameras | Same check; owner's call | DESIGN §11 step 8, §13 item 8 |
 
 ## 2. Waiting on the owner's decision

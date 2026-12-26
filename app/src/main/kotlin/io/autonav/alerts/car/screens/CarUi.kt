@@ -59,17 +59,25 @@ object CarUi {
 
     /** The same row, but the host runs [onClick] only while the car is parked, and tells the driver so otherwise (DESIGN.md §8 "POI layers"). */
     fun parkedRow(ctx: CarContext, title: String, @DrawableRes res: Int, text: String, onClick: () -> Unit): Row =
-        Row.Builder().setTitle(title).addText(text).setImage(icon(ctx, res)).setOnClickListener(ParkedOnlyOnClickListener.create { onClick() }).build()
+        Row.Builder().setTitle(title).addText(text).picture(icon(ctx, res)).setOnClickListener(ParkedOnlyOnClickListener.create { onClick() }).build()
 
     /**
-     * Any list row the screens build: [title], the non-null [text] lines, an [image] (a small one, as the host
-     * draws a bitmap untinted), a [toggle], a row [action] (car API 6) and [onClick]; each left out when null.
+     * A row's picture. Our drawables are white shapes, so they go as `IMAGE_TYPE_ICON`, which the host tints for its
+     * light or dark theme (as a small image they were white on white by day; bench, 2026-12-26); a bitmap (a set's
+     * camera icon) keeps its own colours.
+     */
+    private fun Row.Builder.picture(icon: CarIcon) =
+        setImage(icon, if (icon.icon?.type == IconCompat.TYPE_RESOURCE) Row.IMAGE_TYPE_ICON else Row.IMAGE_TYPE_SMALL)
+
+    /**
+     * Any list row the screens build: [title], the non-null [text] lines, an [image] (tinted by the host
+     * when it is one of our drawables, as it is when a bitmap; [picture]), a [toggle], a row [action] (car API 6) and [onClick]; each left out when null.
      */
     fun row(
         title: String, vararg text: String?, image: CarIcon? = null, toggle: Toggle? = null, action: Action? = null, onClick: (() -> Unit)? = null,
     ): Row = Row.Builder().setTitle(title).apply {
         text.filterNotNull().forEach(::addText)
-        image?.let(::setImage)
+        image?.let { picture(it) }
         toggle?.let(::setToggle)
         action?.let(::addAction)
         onClick?.let { setOnClickListener(it) }
