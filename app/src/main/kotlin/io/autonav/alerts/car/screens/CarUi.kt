@@ -14,6 +14,7 @@ import androidx.car.app.model.CarText
 import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Row
 import androidx.car.app.model.Toggle
 import androidx.car.app.versioning.CarAppApiLevels
@@ -55,6 +56,10 @@ object CarUi {
     /** A row with an icon and up to two [text] lines that runs [onClick] (More's and Search's navigation rows). */
     fun row(ctx: CarContext, title: String, @DrawableRes res: Int, vararg text: String, onClick: () -> Unit): Row =
         row(title, *text, image = icon(ctx, res), onClick = onClick)
+
+    /** The same row, but the host runs [onClick] only while the car is parked, and tells the driver so otherwise (DESIGN.md §8 "POI layers"). */
+    fun parkedRow(ctx: CarContext, title: String, @DrawableRes res: Int, text: String, onClick: () -> Unit): Row =
+        Row.Builder().setTitle(title).addText(text).setImage(icon(ctx, res)).setOnClickListener(ParkedOnlyOnClickListener.create { onClick() }).build()
 
     /**
      * Any list row the screens build: [title], the non-null [text] lines, an [image] (a small one, as the host

@@ -32,5 +32,7 @@ class SettingsLabelsTest {
         assertEquals("1.17 mi", leadDistanceText(70, 55, Units.IMPERIAL))
         assertEquals("265 yd (minimum)", leadDistanceText(20, 15, Units.IMPERIAL))
         assertEquals("242 m (minimum)", leadDistanceText(20, 15, Units.METRIC))
+        // The km/h examples: 50 km/h is 13.9 m/s, so 5 s + 15 s is 278 m.
+        assertEquals("278 m", leadDistanceText(50 / 3.6, 15, Units.METRIC))
     }
 }

@@ -483,7 +483,7 @@ Technical detail: DESIGN.md §8, §12.3.
 | Item | What it does |
 |---|---|
 | **Mute alerts for 30 min / Unmute alerts** | Silences all POI speech for 30 minutes. Cards and notifications still show. While muted, the passing alert is silent too, because muting turns sound off |
-| **POI layers** | Turns each set on or off, the same as the set switches on the phone's POIs and Cameras tabs |
+| **POI layers** | Turns each set on or off, the same as the set switches on the phone's POIs and Cameras tabs. **Only while parked**: Android Auto refuses the tap while driving, and the page closes when the car moves off |
 | **GPS** | Read-only and live. It updates once a second while open, and only when something changed, so it does not flicker while parked. It shows the requested GPS rate and the rate actually delivered, the speed the alert engine is using and the speed on the dial with where each comes from (car or phone), and your heading with its source |
 | **Alerts** | Read-only and live: how many cameras are ahead and how many facing away, the last stage fired (which camera, distance, whether it was spoken), the last suppression (which camera and why), and the speech records |
 | **Route options** | Avoid tolls, and energy-efficient routes for electric cars (section 1.4b) |

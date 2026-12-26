@@ -95,8 +95,8 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     @Volatile private var speedingSeverity = SpeedPanelView.Severity.NONE
     /** When the SDK last reported speeding; an older % isn't used to work out the limit (§8.4). */
     @Volatile private var speedingAtMs = 0L
-    /** Google's limit worked out from the last speeding update, and when; kept for 60 s (§8.4). */
-    @Volatile private var derivedLimit: Pair<Int, Long>? = null
+    /** Google's limit worked out from the last speeding update, in m/s and not yet snapped, and when; kept for 60 s (§8.4). */
+    @Volatile private var derivedLimit: Pair<Double, Long>? = null
     /**
      * The settings the session reads on every fix (units, speed panel, OSM limits, limit announcements, voice,
      * mute), copied from the store's flow so the hot paths never touch DataStore; the defaults until it answers.
@@ -236,19 +236,22 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
 
     /**
      * Best-known speed limit right now, for a report (DESIGN.md §8.5): Google's (only known while
-     * speeding), else the camera being alerted, else none.
+     * speeding), else the camera being alerted, else none. Always in mph, whatever the display units: the
+     * report, its review and PocketGPSWorld's form are all in mph.
      */
     override fun currentLimit(): Pair<Int?, io.autonav.alerts.data.LimitSource> {
         val now = System.currentTimeMillis()
-        // Same windows as the speed panel (§8.4): Google's limit for 60 s, a camera's for 20 s. The
-        // camera's limit is in its data's own unit; the report keeps the source so review can show it.
-        googleLimit(now)?.let { return it to io.autonav.alerts.data.LimitSource.GOOGLE }
-        freshAlert(deps.alerts().active.value, now)?.speedLimit?.let { return it to io.autonav.alerts.data.LimitSource.CAMERA }
+        // Same windows as the speed panel (§8.4): Google's limit for 60 s, a camera's for 20 s.
+        googleLimit(now, imperial = true)?.let { return it to io.autonav.alerts.data.LimitSource.GOOGLE }
+        freshAlert(deps.alerts().active.value, now)?.let { a ->
+            a.speedLimit?.let { return io.autonav.alerts.core.osm.LimitSnap.toMph(it, a.speedUnit) to io.autonav.alerts.data.LimitSource.CAMERA }
+        }
         return null to io.autonav.alerts.data.LimitSource.NONE
     }
 
-    /** Google's limit from the last speeding update, while it is under 60 s old at [now] (§8.4). */
-    private fun googleLimit(now: Long): Int? = derivedLimit?.takeIf { now - it.second < 60_000 }?.first
+    /** Google's limit from the last speeding update, while it is under 60 s old at [now] (§8.4): the real limit nearest it, in mph or km/h. */
+    private fun googleLimit(now: Long, imperial: Boolean): Int? = derivedLimit?.takeIf { now - it.second < 60_000 }
+        ?.let { io.autonav.alerts.core.osm.LimitSnap.snap(if (imperial) it.first / Geo.MPS_PER_MPH else it.first * 3.6, imperial) }
 
     /** [active] while it is under 20 s old at [now]: the camera whose limit the panel and a report may use (§8.4, §8.5). */
     private fun freshAlert(active: ActiveAlert?, now: Long): ActiveAlert? = active?.takeIf { now - it.timeMs < 20_000 }
@@ -432,12 +435,11 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         // the engine's speed (GPS or the car's raw), not the dashboard figure, which reads high (§8.4).
         // Snapped to a limit that exists, and only from an update in the last 2 s (bench, 2026-10-23: "45").
         if (speedingSeverity != SpeedPanelView.Severity.NONE && speedingPct > 0f && now - speedingAtMs <= 2_000) {
-            val lim = io.autonav.alerts.core.osm.LimitSnap.snap(display(speedMps) / (1 + speedingPct / 100.0), imperial)
-            derivedLimit = lim to now
+            derivedLimit = speedMps / (1 + speedingPct / 100.0) to now
         }
         // Source order (§8.4): Google (kept 60 s), then the camera being alerted (20 s; a zone exit has
         // no limit of its own to show), then OpenStreetMap. A camera's limit is converted to the display units.
-        val google = googleLimit(now)
+        val google = googleLimit(now, imperial)
         val camera = freshAlert(active, now)?.takeIf { it.kind != AlertKind.ZONE_EXIT }?.limitShown(imperial)
         // OpenStreetMap last (DESIGN.md §8.4a): from the downloaded tiles, never a live lookup.
         val osm = if (google == null && camera == null && settings.osmLimitsOn) {

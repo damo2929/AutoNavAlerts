@@ -25,6 +25,7 @@ import io.autonav.alerts.core.alerts.Verdict
 import io.autonav.alerts.data.PlaceEntity
 import io.autonav.alerts.data.PlaceKind
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,6 +93,8 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         val muted = mutedUntil > System.currentTimeMillis()
         val stats = session.deps.location().stats.value
         val alerts = session.deps.alerts()
+        // Speeds in the display units, like the speed panel (DESIGN.md §8.4).
+        fun speed(mph: Double) = if (session.imperial) "%.0f mph".format(mph) else "%.0f km/h".format(mph * io.autonav.alerts.core.geo.Geo.KMH_PER_MPH)
         val aheadCount = alerts.verdicts.value.count { it.value == Verdict.AHEAD_OK }
         val awayCount = alerts.facingAway.value.size
         return listOf(
@@ -101,8 +104,8 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
             "Requested ${stats.requestedHz} Hz · actual ${"%.1f".format(stats.actualHz)} Hz · " +
                 "heading ${stats.headingDeg?.let { "%.0f°".format(it) } ?: "–"} (${stats.headingSrc.ifEmpty { "none" }}" +
                 "${stats.headingAccDeg?.let { " ±%.0f°".format(it) } ?: ""})",
-            "Engine ${"%.0f".format(stats.speedMph)} mph (${stats.speedSrc.ifEmpty { "none" }}) · " +
-                "dial ${stats.dialSpeedMph?.let { "%.0f mph (car)".format(it) } ?: "${"%.0f".format(stats.speedMph)} mph (${if (stats.speedFromCar) "car" else "phone"})"} · " +
+            "Engine ${speed(stats.speedMph)} (${stats.speedSrc.ifEmpty { "none" }}) · " +
+                "dial ${stats.dialSpeedMph?.let { "${speed(it)} (car)" } ?: "${speed(stats.speedMph)} (${if (stats.speedFromCar) "car" else "phone"})"} · " +
                 "location ${if (stats.locationFromCar) "car" else "phone"}" +
                 (stats.accuracyM?.let { " ±%.0f m".format(it) } ?: ""),
         )
@@ -113,7 +116,7 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         val muted = mutedUntil > System.currentTimeMillis()
         val live = liveTexts().also { liveKey = it }
         val list = ItemList.Builder()
-            .addItem(CarUi.row(carContext, "POI layers", R.drawable.ic_action_layers) { screenManager.push(PoiLayersScreen(carContext, session)) })
+            .addItem(CarUi.parkedRow(carContext, "POI layers", R.drawable.ic_action_layers, "Only while parked") { screenManager.push(PoiLayersScreen(carContext, session)) })
             .addItem(CarUi.row(carContext, live[0], if (muted) R.drawable.ic_action_volume_on else R.drawable.ic_action_volume_off) {
                 lifecycleScope.launch {
                     // Mute silences speech only for 30 min; banners and cards still show (§12.3).
@@ -229,6 +232,9 @@ class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenH
  * thread. A toggle writes the set through `PoiRepository`, which the marker layer and the alert
  * engine both read, so the map follows at the next fix. Re-sent only after the load or a toggle
  * (hard rule 3).
+ *
+ * Only while parked (owner, 2026-12-26): More opens it through the host's parked-only tap, and it closes
+ * itself once the car moves, so it is never there to change at the next red light.
  */
 class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost) : LoadingListScreen<List<PoiSetEntity>>(carContext) {
     override val title = "POI layers"
@@ -238,25 +244,39 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     init {
         reload()
+        lifecycleScope.launch {
+            session.deps.alerts().lastFix.first { it != null && it.speedMps > MOVING_MPS }
+            CarToast.makeText(carContext, "POI layers can only be changed while parked", CarToast.LENGTH_SHORT).show()
+            screenManager.remove(this@PoiLayersScreen)
+        }
     }
 
     override suspend fun load(): List<PoiSetEntity> {
-        val s = session.deps.pois().activeSets.first()
+        // The cameras first, by name; the bridges' many sets last, so they never fill the host's list.
+        val s = session.deps.pois().activeSets.first().sortedBy { ORDER.indexOf(it.source).let { i -> if (i < 0) ORDER.size else i } }
         icons = withContext(Dispatchers.IO) {
             // 48 dp, never under 48 px, so the host's small-image slot doesn't upscale a tiny bitmap.
             val px = (ICON_DP * carContext.resources.displayMetrics.density).toInt().coerceAtLeast(48)
             s.map { it.defaultIconId }.distinct().associateWith { CarUi.icon(session.deps.icons().bitmap(it, px)) }
         }
+        session.deps.eventLog().record(io.autonav.alerts.diag.EventLog.Channel.NAV, "Session", "poiLayers sets=${s.size} listLimit=${CarUi.listLimit(carContext)}")
         return s
     }
 
     /** One row per set up to the host's list limit, with its icon, counts and the on/off toggle. */
     override fun ItemList.Builder.addRows(items: List<PoiSetEntity>) {
-        items.take(CarUi.listLimit(carContext)).forEach { set ->
+        items.take(shown(items)).forEach { set ->
             addItem(CarUi.row(set.name, "${set.poiCount} POIs · alerts ${if (set.enabled && set.alertsEnabled) "on" else "off"}", image = icons[set.defaultIconId],
                 toggle = Toggle.Builder { on -> update(set.copy(enabled = on)) }.setChecked(set.enabled).build()))
         }
     }
+
+    /** How many sets fit: all of them, or one row fewer than the host allows, for the row that says so. */
+    private fun shown(items: List<PoiSetEntity>) = if (items.size <= CarUi.listLimit(carContext)) items.size else rowsBeforeLast()
+
+    /** Says what the host's list limit left out (never a list that just stops). */
+    override fun lastRow(items: List<PoiSetEntity>): Row? =
+        (items.size - shown(items)).takeIf { it > 0 }?.let { CarUi.row("$it more in the phone app") }
 
     // The local copy is patched rather than re-read, so the toggle doesn't snap back before Room has caught up.
     private fun update(set: PoiSetEntity) {
@@ -267,7 +287,12 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
         }
     }
 
-    private companion object { const val ICON_DP = 48 }
+    private companion object {
+        const val ICON_DP = 48
+        /** Above this the car is moving (the engine's own "stopped" mark, DESIGN.md §11). */
+        const val MOVING_MPS = 1.0
+        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_BRIDGE)
+    }
 }
 
 /**

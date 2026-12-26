@@ -35,6 +35,15 @@ class MoreScreenNavigationTest {
 
     @Test fun poiLayersRowOpensPoiLayers() = assertEquals(listOf("PoiLayersScreen"), pushedBy("POI layers"))
 
+    /** The host refuses the tap while driving (owner, 2026-12-26); the other rows stay usable. */
+    @Test fun onlyPoiLayersIsParkedOnly() {
+        val rig = CarScreenRig()
+        val s = MoreScreen(rig.car, rig.host)
+        rig.start(s)
+        val parkedOnly = s.onGetTemplate().list.rows.filter { it.onClickDelegate?.isParkedOnly == true }.map { it.titleText }
+        assertEquals(listOf("POI layers"), parkedOnly)
+    }
+
     @Test fun routeOptionsRowOpensRouteOptions() = assertEquals(listOf("RouteOptionsScreen"), pushedBy("Route options"))
 
     @Test fun alertsRowOpensTheSpeechRecords() = assertEquals(listOf("AlertsRecordsScreen"), pushedBy("Alerts"))

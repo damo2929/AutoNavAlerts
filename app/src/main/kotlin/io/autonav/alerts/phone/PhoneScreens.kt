@@ -918,7 +918,7 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
         StageEditor("1st alert", set.firstAlert, canDisable = false, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(firstAlert = it) }
         StageEditor("2nd alert", set.secondAlert, canDisable = true, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(secondAlert = it) }
         // Compulsory and fixed (DESIGN.md §11.1; AGENTS.md §3.2): shown so the user knows it exists, with nothing to change.
-        Section("Passing alert (5 s ahead, at least 50 yd)") {
+        Section("Passing alert (5 s ahead, at least ${if (yd) "50 yd" else "46 m"})") {
             Help("Always on while sound is enabled for this set.")
         }
         // Only these five placeholders exist (DESIGN.md §7.2; AGENTS.md §3.2).
@@ -1524,7 +1524,9 @@ private fun AlertLeadSlider(current: Int, units: Units, onChange: (Int) -> Unit)
         steps = MAX_ALERT_LEAD_SECONDS - MIN_ALERT_LEAD_SECONDS - 1,
     )
     RangeLabels("$MIN_ALERT_LEAD_SECONDS s", "$MAX_ALERT_LEAD_SECONDS s")
-    Help("First alert at " + listOf(30, 50, 70).joinToString(" · ") { mph -> "$mph mph: ${leadDistanceText(mph, v, units)}" })
+    // Everyday speeds in the user's own units.
+    Help("First alert at " + if (units == Units.IMPERIAL) listOf(30, 50, 70).joinToString(" · ") { "$it mph: ${leadDistanceText(it, v, units)}" }
+        else listOf(50, 80, 110).joinToString(" · ") { "$it km/h: ${leadDistanceText(it / 3.6, v, units)}" })
 }
 
 /** "7.5 s" for 15, "8 s" for 16: half the lead time, as the 2nd alert uses it. */
@@ -1535,8 +1537,10 @@ internal fun halfSecondsLabel(seconds: Int): String = if (seconds % 2 == 0) "${s
  * alert's distance + speed × seconds) (DESIGN.md §11.1, owner 2026-11-01), in the user's units, marked
  * "(minimum)" when the floor applies.
  */
-internal fun leadDistanceText(mph: Int, seconds: Int, units: Units): String {
-    val v = mph * Geo.MPS_PER_MPH
+internal fun leadDistanceText(mph: Int, seconds: Int, units: Units): String = leadDistanceText(mph * Geo.MPS_PER_MPH, seconds, units)
+
+/** The same at [v] m/s, for the km/h examples. */
+internal fun leadDistanceText(v: Double, seconds: Int, units: Units): String {
     val bySpeed = (io.autonav.alerts.core.alerts.AlertEngine.passingTriggerM(v) + v * seconds).roundToInt()
     val metres = bySpeed.coerceAtLeast(FIRST_ALERT_FLOOR_M)
     val yards = metres / Geo.METRES_PER_YARD

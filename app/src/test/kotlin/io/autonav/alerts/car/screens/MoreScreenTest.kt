@@ -224,6 +224,13 @@ class MoreScreenTest {
         )
     }
 
+    @Test fun gpsRowIsInKmhWithMetricUnits() {
+        rig.host.imperial = false
+        val (s, _) = open()
+        rig.deps.loc.privateFlow<LocationStats>("_stats").value = LocationStats(1, 1.0, 30.0, speedFromCar = true, speedSrc = "gps", dialSpeedMph = 31.0)
+        assertEquals("Engine 48 km/h (gps) · dial 50 km/h (car) · location phone", s.rows()[4].lines[1])
+    }
+
     @Test fun gpsRowWithoutTheCarsDialUsesTheEngineSpeedAndItsSource() {
         val (s, _) = open()
         rig.deps.loc.privateFlow<LocationStats>("_stats").value = LocationStats(1, 1.0, 30.2, speedFromCar = true, speedSrc = "gps")

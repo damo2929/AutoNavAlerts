@@ -158,12 +158,45 @@ class ListScreensTest {
         assertTrue("toggle only, no tap", rows.all { it.onClickDelegate == null })
     }
 
-    @Test fun poiLayersShowsNoMoreRowsThanTheHostAllows() {
-        runBlocking { repeat(12) { rig.db.poiSets().insert(set("Set %02d".format(it))) } }
+    @Test fun poiLayersPastTheHostsLimitSaysHowManyAreOnThePhone() {
+        val limit = CarUi.listLimit(rig.car)
+        runBlocking { repeat(limit + 6) { rig.db.poiSets().insert(set("Set %02d".format(it))) } }
         val s = PoiLayersScreen(rig.car, rig.host)
         rig.start(s)
         awaitLoaded(s)
-        assertEquals(minOf(12, CarUi.listLimit(rig.car)), s.onGetTemplate().list.rows.size)
+        val rows = s.onGetTemplate().list.rows
+        assertEquals(limit, rows.size)
+        assertEquals("7 more in the phone app", rows.last().titleText)
+        assertTrue("a note, not a switch", rows.last().toggle == null)
+    }
+
+    @Test fun poiLayersPutsTheCamerasBeforeTheBridges() {
+        runBlocking {
+            rig.db.poiSets().insert(set("Bridge - 13ft 6in").copy(source = io.autonav.alerts.data.PoiSourceType.PGW_BRIDGE))
+            rig.db.poiSets().insert(set("PGW fixed cameras").copy(source = io.autonav.alerts.data.PoiSourceType.PGW))
+        }
+        val s = PoiLayersScreen(rig.car, rig.host)
+        rig.start(s)
+        awaitLoaded(s)
+        assertEquals(listOf("PGW fixed cameras", "Bridge - 13ft 6in"), s.onGetTemplate().list.rows.map { it.titleText })
+    }
+
+    @Test fun poiLayersClosesOnceTheCarMoves() {
+        val s = PoiLayersScreen(rig.car, rig.host)
+        // The map is under it, as in the car: the host never removes the last screen.
+        rig.screens.push(MoreScreen(rig.car, rig.host))
+        rig.screens.push(s)
+        awaitLoaded(s)
+        val markers = rig.deps.coordinator.privateFlow<io.autonav.alerts.alerts.MarkerState>("_markers")
+        fun fix(mps: Double) = io.autonav.alerts.core.alerts.Fix(52.5, -1.5, mps, null, 0L)
+        fun told() = rig.appManager.toastsShown.any { it.toString() == "POI layers can only be changed while parked" }
+        markers.value = io.autonav.alerts.alerts.MarkerState(lastFix = fix(0.4))
+        rig.idle()
+        assertFalse("parked GPS jitter leaves it open", told())
+        markers.value = io.autonav.alerts.alerts.MarkerState(lastFix = fix(3.0))
+        rig.awaitUntil { told() }
+        rig.idle()
+        assertTrue("More is on top again", rig.screens.top is MoreScreen)
     }
 
     @Test fun poiLayersToggleWritesTheSetAndResendsOnceWithoutSnappingBack() {
