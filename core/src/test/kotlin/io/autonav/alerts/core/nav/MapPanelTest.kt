@@ -98,8 +98,8 @@ class MapPanelTest {
         m.report(clear, clear = true, width = w, nowMs = 0)
         m.report(card, clear = false, width = w, nowMs = 1_000)
         m.report(Span(424, 1180), clear = false, width = w, nowMs = 2_000)
-        // 424 − 428 is −4: clamped onto the surface, never dropped (hard check 3).
-        assertEquals(Span(0, 1180), m.panel)
+        // The card's width off 424, on the surface, never dropped (hard check 3): the middle of 12–1180.
+        assertTrue("${m.panel}", m.panel!!.left >= 0 && kotlin.math.abs(middle(m.panel)!! - 596) <= CarCentreCheck.CENTRE_TOLERANCE_PX)
     }
 
     @Test fun aCardReportPastThePanelRecoversOrDropsIt() {
@@ -178,5 +178,171 @@ class MapPanelTest {
         for ((left, top) in listOf(440 to 28, 440 to 92, 424 to 88, 440 to 84, 440 to 31)) assertTrue("$left,$top", MapPanel.cardShaped(left, top, 1f))
         for ((left, top) in listOf(12 to 88, 1216 to 96)) assertFalse("$left,$top", MapPanel.cardShaped(left, top, 1f))
         assertTrue("in dp, not pixels", MapPanel.cardShaped(660, 138, 1.5f))
+    }
+
+    // --- Right-hand drive, the default (DESIGN.md §1.3, §8 "The car centres itself" 6) ---------------
+    // The owner's car, 2026-12-24 and 26: 1920×720 at 240 dpi, the media panel on the left, our map 630–1776.
+
+    private val rhdW = 1920
+    private val d = 1.5f
+    private val rhdFull = Span(12, 1776)
+    private val rhdSplit = Span(630, 1776)
+    private val rhdSplitCard = Span(1128, 1776)
+    private val rhdFullCard = Span(636, 1776)
+
+    /** One report as `MapSurface.updatePanel` reads it: [probe] while the probe's card is up, [bare] with Home on top and no card. */
+    private fun MapPanel.feed(a: Span, now: Long, probe: Boolean = false, bare: Boolean = !probe, grace: Boolean = false) {
+        if (probe) probeCard(a, 126, now)
+        val proven = bare && uncovered(a, 126, now, d)
+        report(a, proven || (bare && !grace && !MapPanel.cardShaped(a.left, 126, d)), rhdW, now, d)
+    }
+
+    private fun assertCentred(want: Span, m: MapPanel, last: Span, cardUp: Boolean = false) {
+        val got = middle(m.panel ?: m.fallback(last, rhdW, 18, cardUp, d))!!
+        assertTrue("middle $got, want ${middle(want)}", kotlin.math.abs(got - middle(want)!!) <= CarCentreCheck.CENTRE_TOLERANCE_PX)
+    }
+
+    @Test fun rhdSplitScreenAtTheStartIsLearntFromTheProbe() {
+        // Replayed 630, the probe's 1128, then 630 again 330 ms later. The car sat at 960, not 1203.
+        val m = MapPanel()
+        m.feed(rhdSplit, 0)
+        assertNull("the shape alone proves nothing", m.panel)
+        m.feed(rhdSplitCard, 600, probe = true)
+        assertCentred(rhdSplit, m, rhdSplitCard, cardUp = true)
+        m.feed(rhdSplit, 930, grace = true)
+        assertEquals(rhdSplit, m.panel)
+        assertEquals(1203, middle(m.panel))
+    }
+
+    @Test fun rhdFullWidthAtTheStart() {
+        // 12, the probe's 636, then 12.
+        val m = MapPanel()
+        m.feed(rhdFull, 0)
+        m.feed(rhdFullCard, 500, probe = true)
+        m.feed(rhdFull, 800, grace = true)
+        assertEquals(rhdFull, m.panel)
+    }
+
+    @Test fun rhdSplitOpensAndClosesInFreeDrive() {
+        // Full, split, full: the split is asked about, then learnt once it holds.
+        val m = MapPanel()
+        m.feed(rhdFull, 0)
+        m.feed(rhdSplit, 4_000)
+        m.feed(rhdSplitCard, 5_100, probe = true)
+        assertCentred(rhdSplit, m, rhdSplitCard)
+        m.feed(rhdSplit, 5_400, grace = true)
+        m.settle(6_400)
+        assertCentred(rhdSplit, m, rhdSplit)
+        m.feed(rhdFull, 19_000)
+        assertEquals(rhdFull, m.panel)
+    }
+
+    @Test fun rhdSplitOpensUnderATurnCard() {
+        // Guidance: the turn card is up, so nothing can be asked; the right edge doesn't move in right-hand drive.
+        val m = MapPanel()
+        m.feed(rhdFull, 0)
+        m.feed(rhdFullCard, 1_000, bare = false)
+        assertEquals(rhdFull, m.panel)
+        m.feed(rhdSplitCard, 5_000, bare = false)
+        assertCentred(rhdSplit, m, rhdSplitCard)
+        // And closes again under it: 636 is 6 px from the panel's 630, less than any card, so the map is full width again.
+        m.feed(rhdFullCard, 9_000, bare = false)
+        assertEquals(rhdFull, m.panel)
+    }
+
+    @Test fun rhdGuidanceThroughEveryLayoutTheBenchShowed() {
+        // Bench, 2026-12-26, a route running throughout: split, our map small on the left, full width, split sliding in.
+        val m = MapPanel()
+        m.feed(rhdSplitCard, 0, probe = true)
+        m.feed(rhdSplit, 200, grace = true)
+        m.feed(rhdSplitCard, 30_000, bare = false)
+        assertCentred(rhdSplit, m, rhdSplitCard)
+        m.feed(Span(12, 618), 40_000, bare = false)
+        assertCentred(Span(12, 618), m, Span(12, 618))
+        m.feed(rhdFullCard, 90_000, bare = false)
+        assertCentred(rhdFull, m, rhdFullCard)
+        for ((i, left) in listOf(1248, 1233, 1204, 1179, 1161, 1148, 1140, 1135, 1132, 1130, 1129, 1128).withIndex())
+            m.feed(Span(left, 1776), 99_000L + i * 20, bare = false)
+        assertCentred(rhdSplit, m, rhdSplitCard)
+        // The next preview's wider card leaves it alone.
+        m.feed(Span(1224, 1776), 120_000, bare = false)
+        assertCentred(rhdSplit, m, Span(1224, 1776))
+    }
+
+    @Test fun rhdTheSplitSlidingInWithNothingKnownIsFollowed() {
+        val m = MapPanel()
+        m.feed(rhdFull, 0)
+        m.feed(rhdFullCard, 1_000, bare = false)
+        for ((i, left) in listOf(1248, 1179, 1140, 1128).withIndex()) m.feed(Span(left, 1776), 9_000L + i * 50, bare = false)
+        assertCentred(rhdSplit, m, rhdSplitCard)
+        assertFalse("an estimate is not a layout seen clear", rhdSplit in m.history)
+        // Closed, and opened again a minute later: that slide is followed too.
+        m.feed(rhdFullCard, 60_000, bare = false)
+        assertCentred(rhdFull, m, rhdFullCard)
+        for ((i, left) in listOf(1248, 1179, 1140, 1128).withIndex()) m.feed(Span(left, 1776), 120_000L + i * 50, bare = false)
+        assertCentred(rhdSplit, m, rhdSplitCard)
+    }
+
+    @Test fun rhdTurnCardOnTheSplitMapKeepsThePanel() {
+        val m = MapPanel()
+        m.feed(rhdSplitCard, 0, probe = true)
+        m.feed(rhdSplit, 300, grace = true)
+        repeat(3) { m.feed(rhdSplitCard, 5_000L + it, bare = false) }
+        assertEquals(rhdSplit, m.panel)
+        assertEquals(498, m.cardInset)
+    }
+
+    @Test fun rhdAReplayedCardIsStillRefused() {
+        // Full width, the last session's card replayed: the probe's card doesn't move it, so it is not the map.
+        val m = MapPanel()
+        m.feed(rhdFullCard, 0)
+        m.feed(rhdFullCard, 600, probe = true)
+        m.feed(rhdFullCard, 900, grace = true)
+        assertNull(m.panel)
+        assertEquals(rhdW / 2, middle(m.fallback(rhdFullCard, rhdW, 18, false, d)))
+    }
+
+    @Test fun aNarrowMapBesideTheMusicCardOnTheSmallestScreen() {
+        // 800×480, 2026-12-26: 324–792 from 20 down; the probe's card lies across the top (80 down). The car sat at 400.
+        val m = MapPanel()
+        val split = Span(324, 792)
+        m.probeCard(split, 80, 100)
+        assertTrue(m.uncovered(split, 20, 300, 1f))
+        m.report(split, true, 800, 300, 1f)
+        assertEquals(558, middle(m.panel))
+        // The turn card, across the top too: nothing moves.
+        m.report(split, false, 800, 9_000, 1f)
+        assertEquals(split, m.panel)
+        // A side card on a wide map whose action strip comes and goes is not taken for one.
+        val dhu = MapPanel()
+        dhu.probeCard(Span(440, 1804), 84, 100)
+        assertFalse(dhu.uncovered(Span(440, 1804), 31, 300, 1f))
+    }
+
+    @Test fun theMusicCardOpensAndClosesDuringARouteOnEverySize() {
+        // Full width and its turn card, then the split and its turn card, as the bench reports them at each size.
+        data class Size(val w: Int, val d: Float, val full: Span, val fullCard: Span, val split: Span, val splitCard: Span)
+        for (z in listOf(
+            Size(800, 1f, Span(8, 792), Span(340, 792), Span(324, 792), Span(324, 792)),
+            Size(1920, 1.5f, Span(12, 1776), Span(636, 1776), Span(630, 1776), Span(1128, 1776)),
+            Size(1920, 1f, Span(8, 1824), Span(428, 1824), Span(624, 1824), Span(1040, 1824)),
+        )) {
+            val m = MapPanel()
+            m.report(z.full, true, z.w, 0, z.d)
+            m.report(z.fullCard, false, z.w, 5_000, z.d)
+            assertEquals("$z", z.full, m.panel)
+            m.report(z.splitCard, false, z.w, 20_000, z.d)
+            assertTrue("open $z ${m.panel}", kotlin.math.abs(middle(m.panel)!! - middle(z.split)!!) <= CarCentreCheck.CENTRE_TOLERANCE_PX)
+            m.report(z.fullCard, false, z.w, 40_000, z.d)
+            assertTrue("close $z ${m.panel}", kotlin.math.abs(middle(m.panel)!! - middle(z.full)!!) <= CarCentreCheck.CENTRE_TOLERANCE_PX)
+        }
+    }
+
+    @Test fun rhdAnOldProbeProvesNothing() {
+        val m = MapPanel()
+        m.probeCard(rhdSplitCard, 126, 0)
+        assertTrue(m.uncovered(rhdSplit, 126, MapPanel.PROBE_PAIR_MS, d))
+        assertFalse(m.uncovered(rhdSplit, 126, MapPanel.PROBE_PAIR_MS + 1, d))
+        assertFalse("another right edge is another layout", m.uncovered(Span(12, 618), 126, 10, d))
     }
 }

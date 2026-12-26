@@ -25,7 +25,7 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /**
- * The alert banner on the car map (DESIGN.md §12.1): 96 dp high; icon, title and subtitle drawn once per
+ * The alert banner on the car map (DESIGN.md §12.1): 57 dp high; icon, title and subtitle drawn once per
  * alert into a hardware layer; shown for its time (8 s, 5 s when passing) and restarted by each new stage;
  * the same POI updated in place with no fade; a tap or the time running out hides it with the 150 ms fade
  * and frees the layer. Runs on the Robolectric main looper (paused), whose clock the tests advance. Hard
@@ -61,11 +61,14 @@ class AlertBannerViewTest {
         assertEquals(0f, banner.alpha, 0f)
     }
 
-    @Test fun isAlways96DpHigh() {
+    @Test fun isAsHighAsTheIconAndTheTimerBar() {
         frame(widthPx = 900)
-        assertEquals(192, banner.measuredHeight)
+// 6 + 41 + 2 + 4 + 4 dp at this density (2).
+        assertEquals(114, banner.measuredHeight)
+        assertEquals(85, AlertBannerView.heightPx(1.5f))
+        assertEquals(57, AlertBannerView.heightPx(1f))
         assertEquals(900, banner.measuredWidth)
-        assertEquals(640, AlertBannerView.MAX_WIDTH_DP)
+        assertEquals(544, AlertBannerView.MAX_WIDTH_DP)
     }
 
     @Test fun showFadesInIntoAHardwareLayer() {
@@ -138,17 +141,19 @@ class AlertBannerViewTest {
         val f = frame()
         val card = f.roundRects.first()
         assertEquals(Color.argb(235, 32, 33, 36), card.color)
-        assertEquals("16 dp corners", 32f, card.size, 0.01f)
+        assertEquals("12 dp corners", 24f, card.size, 0.01f)
         assertEquals(1, f.bitmaps.size)
         val (title, sub) = f.texts
         assertEquals("Speed camera", title.text)
         assertEquals(Color.WHITE, title.color)
-        // Pinned as built, reported: §12.1 says 26 dp and 20 dp, but inside `TextPaint().apply { … }` the name
-        // `density` is TextPaint's own field (1.0), not the view's, so the sizes are 26 px and 20 px at any density.
-        assertEquals(26f, title.size, 0.01f)
+        // In dp, scaled to the screen (2026-12-26; they were 26 and 20 px at any density, ISSUES B9). Density 2 here.
+        assertEquals(44f, title.size, 0.01f)
         assertEquals("300 yd · 30 mph", sub.text)
         assertEquals(Color.rgb(200, 202, 206), sub.color)
-        assertEquals(20f, sub.size, 0.01f)
+        assertEquals(34f, sub.size, 0.01f)
+        // Icon and text at the top (owner, 2026-12-26): the icon 6 dp down, the title's baseline within its first line.
+        assertEquals(12f + 44f * 0.82f, title.y, 0.01f)
+        assertTrue("both lines clear of the timer bar", sub.y + 34f * 0.25f <= 12f + 41f * 2 + 4f)
         assertTrue("the text sits to the right of the icon", title.x > f.bitmaps[0].x + f.bitmaps[0].size)
         assertEquals("title and subtitle are left-aligned to each other", title.x, sub.x, 0.01f)
     }

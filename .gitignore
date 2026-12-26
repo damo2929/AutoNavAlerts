@@ -21,3 +21,11 @@ __pycache__/
 # Settings backups hold the Maps key and PocketGPSWorld login in plain text: never in the repo
 autonavalerts-settings-*.json
 dist/
+
+# Drive logs and recordings: never in the repo (AGENTS rule 14)
+*.log
+*.log.txt
+drive-*.csv
+autonavalerts-*.log*
+debug-nav*
+alert-debug*

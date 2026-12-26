@@ -18,13 +18,13 @@ object BannerPlacement {
     /**
      * [centreX] is the car's x; the band [freeLeft]..[freeRight] is what the route counter and the
      * speed panel leave free; [maxWidth] the banner's widest. Centred on [centreX] as wide as fits
-     * symmetrically; when that is under half the band, centred in the band instead. Either way inside it.
+     * symmetrically; when that is under half the band, or under [minWidth] (too narrow to read), centred in the band instead. Either way inside it.
      */
-    fun place(centreX: Int, freeLeft: Int, freeRight: Int, maxWidth: Int): Place {
+    fun place(centreX: Int, freeLeft: Int, freeRight: Int, maxWidth: Int, minWidth: Int = 0): Place {
         val band = (freeRight - freeLeft).coerceAtLeast(0)
         val half = minOf(centreX - freeLeft, freeRight - centreX)
         val centred = minOf(maxWidth, 2 * half)
-        if (half > 0 && centred >= minOf(maxWidth, band / 2)) return Place(centreX - centred / 2, centred)
+        if (half > 0 && centred >= minOf(maxWidth, band / 2) && centred >= minOf(minWidth, band)) return Place(centreX - centred / 2, centred)
         val width = minOf(maxWidth, band)
         return Place(freeLeft + (band - width) / 2, width)
     }

@@ -7,7 +7,8 @@
 #   tools/bench.sh setup      # one-time: SDK packages + create the "auto-bench" emulator
 #   tools/bench.sh phone      # start the phone emulator and wait for it to boot
 #   tools/bench.sh install    # build (if needed) and install the debug APK on the emulator
-#   tools/bench.sh car [cfg]  # start the head unit (cfg: bench (default), default_1080p, default_sensors, …)
+#   tools/bench.sh car [cfg]  # start the head unit (cfg: bench (default), mg, WxH@dpi, default_sensors, …)
+#                             # right-hand drive unless BENCH_DRIVER=left (the app is for the UK, DESIGN.md §1.3)
 #   tools/bench.sh all        # phone + install + car
 #   tools/bench.sh dhu <cmd>  # send a command to the head unit's console (screenshot <file>, dpad down/click/back, day, night…)
 #   tools/bench.sh stop       # stop the head unit and the emulator
@@ -81,13 +82,28 @@ car() {
   if [ "$cfg" = bench ]; then
     sed 's/^controller = false/controller = true/' "$DHU_DIR/config/default_1080p.ini" >"$DHU_DIR/config/bench.ini"
   fi
+  # "mg": the owner's MG, 1920×720 at 240 dpi (debug-nav, 2026-12-26). "WxH@dpi": any size (TESTING.md U14),
+  # as margins inside the next video size up, which is how a car with an odd screen does it.
+  [ "$cfg" = mg ] && cfg=1920x720@240
+  if [[ $cfg =~ ^([0-9]+)x([0-9]+)@([0-9]+)$ ]]; then
+    w=${BASH_REMATCH[1]} h=${BASH_REMATCH[2]} dpi=${BASH_REMATCH[3]} video=
+    for v in 800x480 1280x720 1920x1080; do
+      [ "${v%x*}" -ge "$w" ] && [ "${v#*x}" -ge "$h" ] && { video=$v; break; }
+    done
+    [ -n "$video" ] || { echo "No head unit video size holds $cfg"; exit 1; }
+    sed "s/^controller = false/controller = true/; s/^dpi = .*/dpi = $dpi/; s/^resolution = .*/resolution = $video/; s/^\[general\]/&\nmarginwidth = $((${video%x*} - w))\nmarginheight = $((${video#*x} - h))/" \
+      "$DHU_DIR/config/default_1080p.ini" >"$DHU_DIR/config/size.ini"
+    cfg=size
+  fi
+  # Every profile runs in the driver's seat asked for, right by default (owner, 2026-12-26); written to a copy.
+  sed "/^driverposition/d; s/^\[general\]/&\ndriverposition = ${BENCH_DRIVER:-right}/" "$DHU_DIR/config/$cfg.ini" >"$DHU_DIR/config/run.ini"
   $ADB -s "$(serial)" forward tcp:5277 tcp:5277
-  echo "Starting head unit with config/$cfg.ini (log: $LOGDIR/dhu.log). In Android Auto on the phone: ⋮ → Start head unit server first."
+  echo "Starting head unit with config/$cfg.ini, ${BENCH_DRIVER:-right}-hand drive (log: $LOGDIR/dhu.log). In Android Auto on the phone: ⋮ → Start head unit server first."
   # The DHU's console exits on end of input, so feed it from a file that never ends (tail -f); lines
   # appended by "bench.sh dhu <command>" reach the console. Its own process group lets stop() end both.
   : >"$LOGDIR/dhu.in"
   ( cd "$DHU_DIR" && setsid sh -c 'echo $$ >"$1"; tail -f "$2" | ./desktop-head-unit -c "config/$0.ini"' \
-      "$cfg" "$LOGDIR/dhu.pid" "$LOGDIR/dhu.in" >"$LOGDIR/dhu.log" 2>&1 </dev/null & )
+      run "$LOGDIR/dhu.pid" "$LOGDIR/dhu.in" >"$LOGDIR/dhu.log" 2>&1 </dev/null & )
 }
 
 # Load a new build cleanly (owner, 2026-10-23: "when you load new versions start and stop properly"):
@@ -137,5 +153,5 @@ case "${1:-}" in
   all) phone; install; car "${2:-}" ;;
   stop) stop ;;
   dhu) shift; dhu "$@" ;;
-  *) sed -n '5,13p' "$0"; exit 1 ;;
+  *) sed -n '5,14p' "$0"; exit 1 ;;
 esac

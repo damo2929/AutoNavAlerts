@@ -365,7 +365,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 3. A release build on the owner's phone before the next Play upload (bump `versionCode`).
 4. Not tested: muted alerts in turn; a passing alert over a spoken direction; the map as the host's right-hand panel; a release build on the owner's phone.
 
-**Seen, not fixed:** at 800×480 recenter overlaps the speed panel. **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
+**Seen:** at 800×480 recenter overlaps the speed panel (fixed 2026-12-26, §4n). **Still to do from the plan of this session:** backup exclusions, low bridges on a reroute, camera data held until the route ends, failed downloads retried, engine errors to `alert-debug`, tests on GitHub for each push, the owner's email in this file's header.
 
 **Bench tools:** `tools/scenario.sh two-cameras` (A22, A27). The DHU can't be tapped from a script; closing the music panel needs the owner's click (bottom-left icon).
 
@@ -379,6 +379,30 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Offered, not decided:** a Play upload service account (key outside this repo), so a build can be sent from the PC without the browser.
 - **Release builds need their own check:** debug builds hid this for two months. TESTING X16a before every Play upload.
 - **Bench:** the emulator has the release build on it; put the debug build back with `tools/bench.sh reload`. Bundles need the pinned NDK installed, or they carry no native symbols and say nothing.
+
+## 4n. Session 14 (2026-12-26, DamiensLaptop): drive logs read, right-hand-drive centring, car height, alert card, zoom 16
+
+**Not committed; the owner's phone still has versionCode 5, without any of this.**
+
+- **The owner's drive logs** (release build, no route set; kept out of the repo): 18 of 18 alert stages on six camera approaches spoken, four ONE_WAY cameras facing away silent, no crash. The car was the MG (10 in): 1920×720 at 240 dpi. To work on: ISSUES B15 to B18.
+- **The car left of the map's middle in the owner's right-hand-drive car: fixed.** Cause and rules: DESIGN §8 "The car centres itself" 6. The old code reproduced it on the bench (aimed at 960 of 1203 on 7 of 8 openings).
+- **Bench, by screenshot, final build of the evening, right-hand drive, moving at 30 mph** (middle of the map / car drawn; free drive and a route, light and dark, each the same to 2 px across and 6 px down):
+
+  | Screen | Beside the music card | Full width |
+  |---|---|---|
+  | 800×480 at 160 dpi | 558 / 558 | 400 / 400 |
+  | MG, 1920×720 at 240 dpi | 1203 / 1202 | 894 / 894 |
+  | 1920×1080 at 160 dpi | 1224 / 1224 | 916 / 916 |
+
+  Our map as the small left part: 315 / 316 on the MG, 312 / 312 at 1080p; not tried at 800×480. **None of it tried in a car.** The XPENG's size is unknown.
+- **Car height:** on a route the car was 70 px higher than in free drive on the MG's screen; now one piece of code (`CarPlace`) for both, just above the alert (DESIGN §8).
+- **Alert card and speed panel** (owner, step by step): card 96 → 57 dp high, icon 41 dp, timer bar under it, on the bottom edge, both scaled to the screen (`OverlayScale`); the button column closes up on short screens (DESIGN §8, §12.1).
+- **Mandatory bench set for a car-screen change** (owner): 800×480, MG and 1080p × music card or not × free drive or route × light or dark (TESTING U13 to U16).
+- **Right-hand drive is the default** (owner): DESIGN §1.3, §15.3, `tools/bench.sh car` (`BENCH_DRIVER=left` for the other), `mg` for the owner's MG's screen, `WxH@dpi` for any other, TESTING U13.
+- **The map starts at zoom 16** (owner: "one step zoomed out"), was 17.
+- **Android Auto 18.3.665024 on the phone and, copied from it, on the emulator** (was 18.0.664204). Play refuses it on the emulator ("no longer compatible with your device"). The owner's account is an Android Auto beta tester. The emulator now has the debug build, not the release one.
+- **Bench notes:** with the phone attached set `ANDROID_SERIAL=emulator-5554` (`bench.sh phone` waits for ever otherwise). DHU taps are in screenshot pixels: on `mg` the layout button is `tap 1848 735`, our rail icon `tap 1848 416`.
+- **Next:** a release build (bump `versionCode`) to Play, then the owner's car: split screen at the start, and opened during a route.
 
 ## 5. Decisions and rules the user has set (don't undo these)
 
@@ -407,11 +431,12 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **HARD RULE: nothing on the car screen that doesn't work, and nothing shown twice** (user, 2026-10-13: "nothing should be showing on the UI that doesn't function"; "ensure you're not placing duplicate functionality on the display as the screen estate [is] to be maintained"). The SDK's own controls are dead on Android Auto (no touch reaches the SDK view) and must be off/hidden (DESIGN.md §8 step 6); one element per job (one stop, one turn card, one recenter, one speed/limit, one alert surface); every UI change is checked on a DHU screenshot during guidance by whoever makes it, without being asked.
 - **HARD RULE: the car centres itself in the middle of the map, regardless of what Android Auto reports** (owner, 2026-10-27, and 2026-12-24: "its a hard requirement that it self centres regardless"). DESIGN §8 "The car centres itself".
 - **HARD RULE: no shake on the car screen** (user, 2026-10-13: "make sure it's a hard requirement not to cause the shake"): never re-send a template or redraw a view on a timer with unchanged content; invalidate only when a visible line changed (the More screen's 1 Hz ticker did it and the rows juddered while parked).
+- **HARD RULE: nothing from the owner's drives goes into the repo** (owner, 2026-12-26: "ensure data about my drives doesn't get into the repo, only 1 minute around the cameras"). Not in code, tests, docs, commit messages or issues: no logs, recordings, positions, place or road names, clock times, trip lengths, stops, or where the car was parked. **The one exception: what happened within one minute either side of a camera**, and then only speeds, distances and seconds to the camera, never which camera, where or when. Screen sizes and area reports are about the car's screen, not the drive. Drive logs stay in a scratch folder outside the repo.
 - **HARD RULE: one cancel on the car screen** (owner, 2026-10-13). **Since 2026-10-27 it is our dark Stop X under the turn card**; the trip's time, distance and arrival are on the turn card and the host's bottom card, with Google's X, is not sent. The X is the one button allowed on the left. Map buttons are always dark. DESIGN §8.
 - **Passing alert 3 s ahead, ≥ 50 yd; 1st and 2nd measured out from it** (owner, 2026-11-01: "it needs to fire at 50 yards at 10mph and then work out my speed there after", "the rest of the alert stages should then work out from that"; chose 50 yd floor + time to speak, and passing + N s / N/2 s). Was 1 s, ≥ 20 yd. DESIGN §11.1.
 - **Two alerts at once: one after another, most important first** (owner, 2026-12-24): the cards follow the voice, and a passing alert cuts in at once on anything less important being spoken, which is then said again if it still matters. DESIGN §12.1, §12.3.
 - **arm64-v8a only**, release and debug (owner, 2026-12-24: "only build for arm64"); APK under 50 MB. DESIGN §14.
-- **Zoom cap 17.5, start 17** (owner, 2026-11-01: "so the limit should be 17.5"): the road map draws traffic at 17.5 (M25 and central London tested), none from 18; satellite has it to 21. DESIGN §8.
+- **Zoom start 16 since 2026-12-26** (owner: "one step zoomed out"); cap unchanged. **Zoom cap 17.5, start 17** (owner, 2026-11-01: "so the limit should be 17.5"): the road map draws traffic at 17.5 (M25 and central London tested), none from 18; satellite has it to 21. DESIGN §8.
 - **HARD RULE: every on-screen button on the car map is on the right-hand side only** (user, 2026-10-12): the Satellite/Map pill, zoom +/−, recenter, and anything added later go down the right edge, below the action strip; the speed panel is bottom-right. Nothing of ours on the left. Check every layout change on the bench with a screenshot.
 - **Alert templates:** only `{category} {speed} {units} {distance} {direction}`. There's no name, set or road.
 - **Navigation terms:** accept once and they're remembered.

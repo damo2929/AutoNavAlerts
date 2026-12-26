@@ -38,7 +38,7 @@ import android.widget.FrameLayout
  * drawn once per alert and otherwise only animated on the render thread, never redrawn on a
  * timer (rule 3).
  */
-class AlertBannerView(context: Context) : FrameLayout(context) {
+class AlertBannerView(context: Context, scale: Float = 1f) : FrameLayout(context) {
     private var icon: Bitmap? = null
     private var title = ""
     private var subtitle = ""
@@ -49,17 +49,21 @@ class AlertBannerView(context: Context) : FrameLayout(context) {
     private var contentX = 0f
     private var alertId: Long? = null
 
-    private val density = resources.displayMetrics.density
-    // The look of §12.1: #202124 at 92 % (235/255), title 26 dp white, subtitle 20 dp grey.
+    /** Pixels per dp of this card: the screen's, times its scale (`OverlayScale`, §12.1). */
+    private val density = resources.displayMetrics.density * scale
+    // The look of §12.1: #202124 at 92 % (235/255), title white, subtitle grey, the two lines as high as the icon.
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 32, 33, 36) }
-    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 26 * density }
-    private val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(200, 202, 206); textSize = 20 * density }
+    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = TITLE_DP * this@AlertBannerView.density }
+    private val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(200, 202, 206); textSize = SUBTITLE_DP * this@AlertBannerView.density }
     private val rect = RectF()
     private val hideRunnable = Runnable { hide() }
 
-    private val pad = 14 * density
-    // The progress bar: 4 dp, #8AB4F8 on a dark track, along the bottom (§12.1).
-    private val barH = (4 * density).toInt()
+    /** Left and right of the content, and between the icon and the text. */
+    private val pad = 12 * density
+    /** Above the icon and the text: they sit at the top, so no height is wasted on a small screen (§12.1). */
+    private val padTop = TOP_DP * density
+    // The progress bar: 4 dp, #8AB4F8 on a dark track, straight under the icon (§12.1).
+    private val barH = (BAR_DP * density).toInt()
     private fun pill(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = barH / 2f }
     private val track = View(context).apply { background = pill(Color.argb(255, 70, 72, 77)) }
     private val bar = View(context).apply { background = pill(Color.rgb(138, 180, 248)); pivotX = 0f; scaleX = 0f }
@@ -67,7 +71,7 @@ class AlertBannerView(context: Context) : FrameLayout(context) {
     init {
         setWillNotDraw(false)
         val lp = { LayoutParams(LayoutParams.MATCH_PARENT, barH, Gravity.BOTTOM).apply {
-            leftMargin = pad.toInt(); rightMargin = pad.toInt(); bottomMargin = (pad / 2).toInt()
+            leftMargin = pad.toInt(); rightMargin = pad.toInt(); bottomMargin = (BAR_BOTTOM_DP * density).toInt()
         } }
         addView(track, lp())
         addView(bar, lp())
@@ -131,9 +135,9 @@ class AlertBannerView(context: Context) : FrameLayout(context) {
         }.start()
     }
 
-    /** Always [HEIGHT_DP] high; the width is whatever `MapSurface` lays out (up to [MAX_WIDTH_DP]). */
+    /** Always [heightPx] high; the width is whatever `MapSurface` lays out (up to [MAX_WIDTH_DP]). */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((HEIGHT_DP * density).toInt(), MeasureSpec.EXACTLY))
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(heightPx(density), MeasureSpec.EXACTLY))
     }
 
     /** A new width (the host's visible area changed): the text is fitted and centred again, once. */
@@ -142,7 +146,7 @@ class AlertBannerView(context: Context) : FrameLayout(context) {
         fitText()
     }
 
-    private val iconSize get() = height - pad * 2 - 8 * density
+    private val iconSize = ICON_DP * density
     private val iconSpace get() = if (icon != null) iconSize + pad else 0f
 
     /**
@@ -160,26 +164,39 @@ class AlertBannerView(context: Context) : FrameLayout(context) {
 
     // Runs once per show (into the hardware layer), not per frame: the bar animates on its own.
     override fun onDraw(canvas: Canvas) {
-        // 16 dp corners (§12.1).
-        val r = 16 * density
+        // 12 dp corners (§12.1).
+        val r = 12 * density
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         canvas.drawRoundRect(rect, r, r, bg)
         icon?.let { b ->
-            rect.set(contentX, pad, contentX + iconSize, pad + iconSize)
+            rect.set(contentX, padTop, contentX + iconSize, padTop + iconSize)
             canvas.drawBitmap(b, null, rect, null)
         }
         val x = contentX + iconSpace
-        canvas.drawText(titleShown, 0, titleShown.length, x, pad + titlePaint.textSize, titlePaint)
+        // Baselines from the text's own size: the title's capitals start at the icon's top, the subtitle right under it.
+        val titleY = padTop + titlePaint.textSize * 0.82f
+        canvas.drawText(titleShown, 0, titleShown.length, x, titleY, titlePaint)
         if (subtitleShown.isNotEmpty()) {
-            canvas.drawText(subtitleShown, 0, subtitleShown.length, x, pad + titlePaint.textSize + 8 * density + subPaint.textSize, subPaint)
+            canvas.drawText(subtitleShown, 0, subtitleShown.length, x, titleY + subPaint.textSize * 1.12f, subPaint)
         }
     }
 
     companion object {
         /** The banner's height (§12.1); `MapSurface.applyPadding` keeps the car above it. */
-        const val HEIGHT_DP = 96
+        fun heightPx(density: Float): Int = ((TOP_DP + ICON_DP + BAR_GAP_DP + BAR_DP + BAR_BOTTOM_DP) * density).toInt()
+        /** The icon's side (owner, 2026-12-26: 15 % smaller than 48). */
+        const val ICON_DP = 41
+        private const val TOP_DP = 6
+        private const val BAR_DP = 4
+        private const val TITLE_DP = 22f
+        private const val SUBTITLE_DP = 17f
+        /** Under the timer bar, and between it and the icon. */
+        private const val BAR_BOTTOM_DP = 4
+        private const val BAR_GAP_DP = 2
+        /** Narrower than this its text is cut short: on a small map it then takes all the free width instead of centring on the car. */
+        const val MIN_WIDTH_DP = 300
         /** Widest the banner gets, so it stays a banner on wide screens. */
-        const val MAX_WIDTH_DP = 640
+        const val MAX_WIDTH_DP = 544
         /** Fade in and out, never a slide (§12.1). */
         private const val FADE_MS = 150L
     }

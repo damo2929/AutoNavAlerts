@@ -12,11 +12,13 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-10-25. E
 | B4 | The fork test in the limit-change walk keys on OSM drawing direction, so a two-way branch drawn towards the junction isn't seen as a fork and its limit can be announced | Needs a oneway flag in the limit file (data rebuild) and a purely geometric test; owner's call | DESIGN §16 row 28 |
 | B6 | Restoring a settings backup saves a new PGW login but doesn't call `PgwClient.forgetSession()`, so in a running process the old login's in-memory session cookies survive until restart (the Cameras tab's own Save does call it) | Found by the comment pass, 2026-10-24; `SettingsBackup.restore` | DESIGN §13.4, §6.1 |
 | B7 | `SettingsStore.updatePgw` reads then writes instead of one DataStore transaction, so two concurrent writers could lose a change; harmless today (unique work) | Found by the comment pass, 2026-10-24 | DESIGN §6.2 |
-| B9 | The alert banner's text is 26 px and 20 px, not 26 dp and 20 dp: `textSize = 26 * density` inside `TextPaint().apply {}` reads TextPaint's own `density` (1.0), so the text is half size or less on a dense car screen | Found by `AlertBannerViewTest`, 2026-10-25; pinned as built | DESIGN §12.1; AlertBannerView |
 | B10 | `KmlImporter` takes a folder's name from anywhere inside the folder, so a `<Folder>` without its own `<name>` (or with it after its placemarks) gets the first placemark's name as the category | Found by `KmlGpxImporterTest`, 2026-10-25; not pinned | DESIGN §5.4 |
 | B11 | `PgwOv2.categoryName("tpMOBILE")` (a temporary pending mobile name such as `N-tpMOBILE:1`) gives "Tpmobile" instead of "Temporary Pending mobile site (roadworks)"; PGW probably never sends it | Found by `PgwOv2MoreTest`, 2026-10-25; not pinned | DESIGN §5.2a |
 | B12 | A contact address of only spaces and line breaks is shown as "," (line breaks become commas before the blank check), where §8.3 says blank addresses are skipped | Found by `ContactsSourceTest`, 2026-10-25; pinned as built | DESIGN §8.3 |
 | B5 | After Google's X the SDK moves its camera a moment later; the settle re-follows and the watchdog put it back, with one `watchdog miss` logged each time | Pre-existing, self-healing; no visible jump since the settle re-follows | DESIGN §8 "Ending (or starting) a route keeps the view" |
+| B15 | **Limit drops not announced** in free drive: 60→30 and 50→30 with no `limitAhead` line at all; also a lower limit announced that didn't come, and said again later | Not traced; the fork rule or a gap in the OSM pieces are the first places to look | DESIGN §8.4a |
+| B16 | **A limit change announced while parked** (speed 0, held heading) | `LimitAnnouncer` has no moving check; not fixed | DESIGN §8.4a |
+| B17 | **The panel showed 60 on a road OpenStreetMap has at 50**, from a pending mobile site's own limit, which ranks above OSM | Owner's call: should an unverified site's limit beat OSM's? | DESIGN §8.4 |
 
 ## 2. Waiting on the owner's decision
 
@@ -51,7 +53,8 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-10-25. E
 | # | What | Detail |
 |---|---|---|
 | C1 | Everything in TESTING §6.12 (the real-car protocol): the first drive's bugs (DESIGN §16 rows 22, 24, 25) were designed and built but not yet driven again | TESTING §6.12 |
-| C2 | The MG4's car-screen size for a DHU profile: the `Map surface W×H dpi=` line from a real MG4 drive | CHECKPOINT §4f |
+| C2 | **The XPENG's car-screen size** (17 in): the `Map surface W×H dpi=` line from its next log. The MG's is known: 1920×720 at 240 dpi | DESIGN §1.3; CHECKPOINT §4n |
+| C5 | **The right-hand-drive centring fix in the owner's car** (bench only so far): split at the start, and opened and closed during a route | DESIGN §8; TESTING U13 |
 | C3 | Phone GPS at the phone's own rate (1 Hz asked, faster accepted) on the owner's phone: the More → GPS row's actual rate | DESIGN §10.2; TESTING X7 |
 | C4 | Phone Reports tab: Review and **Send** submits a real report to PocketGPSWorld, so only deliberately | CHECKPOINT §4 item 5 |
 

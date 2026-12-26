@@ -181,6 +181,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         // Only Home with no card on it teaches the map panel (DESIGN.md §8 "The car centres itself" 2).
         surface.homeOnTop = { screenManager.top === home }
         surface.onAreaMissing = { askForMapArea(home) }
+        surface.onAreaDoubtful = { askCardOrMap(home) }
         handleNavigateIntent(intent)?.let { pending ->
             push(home)
             return pending
@@ -216,6 +217,13 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
                 push(LayoutProbeScreen(carContext, surface, eventLog))
             }
         }
+    }
+
+    /** A card-shaped area with [home] clear: the probe, once, tells a right-hand map from a card (DESIGN.md §8 "The car centres itself" 6). */
+    private fun askCardOrMap(home: Screen) {
+        if (screenManager.top !== home) return
+        eventLog.record(EventLog.Channel.NAV, "Map", "layout probe opened (card or right-hand map)")
+        push(LayoutProbeScreen(carContext, surface, eventLog))
     }
 
     /** A `Session …` line in debug-nav (§15.5): create, destroy, the host's stop, the SDK listener. */

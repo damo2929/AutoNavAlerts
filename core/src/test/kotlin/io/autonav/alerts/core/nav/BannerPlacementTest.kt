@@ -38,6 +38,15 @@ class BannerPlacementTest {
         assertEquals(276, p.width)
     }
 
+    @Test fun aSmallMapGivesTheTextAllTheFreeWidth() {
+        // 800×480 beside the music card, 2026-12-26: centred on the car at 558 it was 188 wide and read "Fi…".
+        val p = BannerPlacement.place(centreX = 558, freeLeft = 340, freeRight = 652, maxWidth = 544, minWidth = 300)
+        assertEquals(340, p.left)
+        assertEquals(312, p.width)
+        // With room for its text it stays on the car.
+        assertEquals(1203, BannerPlacement.place(1203, 646, 1566, 816, 450).let { it.left + it.width / 2 })
+    }
+
     /** The rule the owner asked to always hold: never over the route counter or the speed panel, any layout. */
     @Test fun neverOverlapsTheRouteCounterOrTheSpeedPanel() {
         for (freeLeft in 0..1000 step 37) for (freeRight in freeLeft + 1..1816 step 41) for (centre in 0..1816 step 53) {

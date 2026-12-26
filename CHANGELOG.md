@@ -2,6 +2,14 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## 2026-12-26
+
+- **The car is in the middle of the map in right-hand-drive cars**: with the music panel on the left and the map on the right, the car was drawn well to the left of the map's middle. The app took the map's true area for one of Android Auto's cards (DESIGN §8 "The car centres itself").
+- **More of the road ahead during a route**: the car now sits as low on the screen with a route as without one, on every size of car screen; it sat higher on short, wide screens (DESIGN §8).
+- **A smaller camera alert**: the alert card on the map is a third less high, with the timer bar straight under the icon and larger text on sharp screens. It and the speed display grow with the size of the car's screen. It and the speed panel sit lower, level with the bottom of Android Auto's own bar (DESIGN §12.1).
+- **The recenter button no longer covers the speed on small screens**: the buttons start higher and close up when the screen is short (DESIGN §8).
+- **The map starts one step further out**: zoom 16 instead of 17. + and − work as before, and your chosen zoom still lasts the whole drive (DESIGN §8).
+
 ## 2026-12-24
 
 - **The OpenStreetMap speed limit download works again**: in every installed (release) build since 25 October it stopped before it started and showed "Waiting for Wi-Fi" for ever, and Geofabrik has since moved the files. Both are fixed, and a download that can't start now says it failed (DESIGN §8.4a).

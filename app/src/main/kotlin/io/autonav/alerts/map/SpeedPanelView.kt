@@ -29,7 +29,7 @@ import android.view.View
  * and limit icon are off); bottom right, nothing of ours on the left (rule 4); redrawn only when
  * a shown value changes, never on a clock (rule 3; §8.4 "Power").
  */
-class SpeedPanelView(context: Context) : View(context) {
+class SpeedPanelView(context: Context, scale: Float = 1f) : View(context) {
     /** The SDK's `SpeedAlertSeverity` as the panel colours it: amber for MINOR, red for MAJOR (§8.4). */
     enum class Severity { NONE, MINOR, MAJOR }
     /** Where the shown limit came from, in the order of §8.4: Google (no dot), a camera or zone (blue dot), OpenStreetMap (grey dot). */
@@ -41,7 +41,8 @@ class SpeedPanelView(context: Context) : View(context) {
     private var severity = Severity.NONE
     private var unit = "mph"
 
-    private val density = resources.displayMetrics.density
+    /** Pixels per dp of this panel: the screen's, times its scale (`OverlayScale`, §8.4). */
+    private val density = resources.displayMetrics.density * scale
     // One white pill with a light-grey edge, as Google Maps' (owner, 2026-10-23, §8.4 "Look").
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(218, 220, 224) }

@@ -72,7 +72,8 @@ DESIGN.md is not documentation of the code. It is the specification the code mus
 10. **Kotlin only**; Android Auto and the Navigation SDK through the Car App Library; all car UI from navigation-family templates (§1.3, §8).
 11. **Design first.** Any design change is written into DESIGN.md before the code changes, with the date and "owner" where it was the owner's decision.
 12. **Apache 2.0 with an SPDX header in every source file**; commits by `Damien Dye <damien@damiendye.uk>`, never the croit address.
-13. **The car centres itself in the middle of the map, free drive and with a route, whatever Android Auto reports** (§1.3, §8 "The car centres itself"; owner, 2026-10-27 and 2026-12-24). Never make it depend on the host having sent the map's area, and never let a card or a new screen teach the map panel. After any change to the map, its padding or the car screens, take DHU screenshots in free drive and guidance, with and without the media panel, and check the arrow sits at the map's middle (TESTING.md U5, U10, U10a).
+13. **The car centres itself in the middle of the map, free drive and with a route, whatever Android Auto reports** (§1.3, §8 "The car centres itself"; owner, 2026-10-27 and 2026-12-24). Never make it depend on the host having sent the map's area, and never let a card or a new screen teach the map panel. **Right-hand drive is the default** (§1.3; owner, 2026-12-26): design, test and bench every layout in RHD first, LHD second. **Every car-screen check is done in light and dark, with and without the music card, in free drive and with a route, at 800×480, the MG's size and 1080p** (§15.3; owner, 2026-12-26). After any change to the map, its padding or the car screens, take DHU screenshots in free drive and guidance, with and without the media panel, and check the arrow sits at the map's middle (TESTING.md U5, U10, U10a, U13, U14, U15, U16).
+14. **Nothing from the owner's drives goes into the repo** (CHECKPOINT §5; owner, 2026-12-26): no logs, positions, places, clock times, trip lengths or stops, in any file, test or commit message. Only what happened within one minute of a camera, as speeds, distances and seconds, never which camera, where or when.
 
 ### 3.2 Other fixed behaviours to preserve
 
@@ -82,7 +83,7 @@ DESIGN.md is not documentation of the code. It is the specification the code mus
 - Over-limit slider −5% to +20%, default −0.1% (§11 step 9).
 - Alert templates use only `{category} {speed} {units} {distance} {direction}` (§7.2).
 - Media is ducked, never paused (§12.3). Mute silences speech only; cards still show.
-- Traffic layer always on; map zoom capped at 17.5, starting at 17 (§8; owner, 2026-11-01).
+- Traffic layer always on; map zoom capped at 17.5, starting at 16 (§8; owner, 2026-11-01 and 2026-12-26).
 - Speed limit always shown next to the speed: Google, then camera/zone, then OpenStreetMap (one bulk Geofabrik download, never live lookups), else "–" (§8.4, §8.4a).
 - Navigation terms accepted once and remembered. PGW swap never happens while navigating (§6.2).
 - Big data streamed from disk, never held whole in RAM (§1.3 Memory).
