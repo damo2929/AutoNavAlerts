@@ -213,6 +213,22 @@ class PoiRepositoryPgwImportTest {
         assertEquals(before, db.poiSets().active().map { it.id }.toSet())
     }
 
+    @Test fun aSwitchOfFormatWhoseFilesAllFailKeepsTheCamerasAndSaysSoInOneLine() = runBlocking<Unit> {
+        repo.importPgwZip(igoZip(), "99.1")
+        val before = db.poiSets().active().map { it.id }.toSet()
+        // The other package, with nothing readable in either file.
+        val bad = DataFixtures.zip(File(dir, "bad.zip"), listOf(
+            "pocketgps_uk_gatso_30.ov2" to ByteArray(0), "pocketgps_uk_mobile_40.ov2" to ByteArray(0),
+        ))
+
+        val out = repo.importPgwZip(bad, "99.2")
+
+        assertTrue(out.failed)
+        assertEquals(before, db.poiSets().active().map { it.id }.toSet())
+        assertTrue(out.message, out.message.startsWith("None of the 2 camera files could be read; your cameras are unchanged. "))
+        assertEquals("one problem named, not one per file", 1, Regex("Import failed").findAll(out.message).count())
+    }
+
     @Test fun aBadFileInADownloadFailsAloneAndTheOthersAreStillImported() = runBlocking<Unit> {
         val zip = DataFixtures.zip(File(dir, "partial.zip"), listOf(
             "pocketgps_uk_gatso.txt" to DataFixtures.igo("-1.5,52.3,1,30,1,90").toByteArray(),

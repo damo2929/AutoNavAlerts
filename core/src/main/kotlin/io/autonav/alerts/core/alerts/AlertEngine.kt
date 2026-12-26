@@ -66,7 +66,7 @@ data class AlertPoi(
     /** The resolved 1st and 2nd stages (category over set, the global lead-time slider applied, §4.2, §11.1). */
     val first: AlertStage,
     val second: AlertStage,
-    /** Sound on for this POI: makes the passing alert (3 s ahead, ≥ 50 yd) compulsory. */
+    /** Sound on for this POI: makes the passing alert (5 s ahead, ≥ 50 yd) compulsory. */
     val soundOn: Boolean,
     /**
      * How far to the side of the road it may be (route and lateral checks), when more than the
@@ -196,7 +196,7 @@ fun interface RouteMatcher {
  * `oppositeCameraStillRejectedOnABend` (plus the wrong-way bench scenario) must keep passing after
  * any change here, in the importers, in the heading maths or in the markers.
  *
- * Other fixed behaviour (§11): the passing alert is compulsory whenever sound is on, 3 s ahead at
+ * Other fixed behaviour (§11): the passing alert is compulsory whenever sound is on, 5 s ahead at
  * the current speed and never under 50 yd, and the 1st and 2nd are measured out from it; triggers ratchet and never shrink on an approach;
  * average-speed zones start only with a same-limit camera ahead and end at the last camera.
  */
@@ -544,7 +544,7 @@ class AlertEngine(
     /**
      * A stage crossed: it and every earlier stage count as fired (a skipped stage is never spoken
      * late, §11 step 7), and the event is emitted. The zone chain is told separately, when the car
-     * reaches the camera ([passZone]), since the passing alert now comes 3 s before it.
+     * reaches the camera ([passZone]), since the passing alert comes 5 s before it.
      */
     private fun fire(poi: AlertPoi, state: PoiState, kind: AlertKind, d: Double, fix: Fix, triggerM: Double, staleBelowM: Double?, out: MutableList<AlertEvent>) {
         state.firstFired = true

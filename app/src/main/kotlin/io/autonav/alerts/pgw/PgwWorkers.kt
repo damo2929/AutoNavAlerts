@@ -202,7 +202,7 @@ class PgwSyncWorker internal constructor(
         // and was built for the chosen package and this import layout (§6.2 "Sync now checks the feed").
         if (inputData.getBoolean(KEY_CHECK_FEED, false)) {
             runCatching { client.checkFeed(null, null) }.getOrNull()?.let { r ->
-                if (r is FeedResult.Releases) settings.updatePgw { it.withLatest(r).copy(pendingVersion = r.newest?.version) }
+                if (r is FeedResult.Releases) settings.updatePgw { it.withLatest(r).copy(pendingVersion = r.newest?.version, lastFeedCheckMs = now) }
             }
             val st = settings.currentPgw()
             val samePackage = st.installedPackage == settings.current().pgwDownload.idPackage && st.installedLayout == IMPORT_LAYOUT
@@ -213,7 +213,10 @@ class PgwSyncWorker internal constructor(
         }
         // Don't swap cameras mid-journey (DESIGN.md §6.2): retry shortly after guidance ends.
         // (The whole job waits, not only the swap; §6.2 would let the download and staging go ahead.)
-        if (guiding()) return Result.retry()
+        if (guiding()) {
+            settings.updatePgw { it.copy(lastResult = "Waiting: the cameras update once the route has ended") }
+            return Result.retry()
+        }
 
         val zip = File(client.cacheDir(), "pgw-${now}.zip")
         return try {
@@ -229,7 +232,7 @@ class PgwSyncWorker internal constructor(
             val outcome = repo.importPgwZip(zip, version)
             // §6.3 "Import fails validation": the staging set was discarded by the repository; the old data stays.
             if (outcome.failed) {
-                settings.updatePgw { it.copy(lastResult = outcome.message, lastSyncMs = now) }
+                settings.updatePgw { it.copy(lastResult = outcome.message) }
                 return Result.failure()
             }
             val summary = settings.currentPgw().latestSummary

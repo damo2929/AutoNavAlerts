@@ -253,7 +253,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     /** One row per set up to the host's list limit, with its icon, counts and the on/off toggle. */
     override fun ItemList.Builder.addRows(items: List<PoiSetEntity>) {
         items.take(CarUi.listLimit(carContext)).forEach { set ->
-            addItem(CarUi.row(set.name, "${set.poiCount} POIs · alerts ${if (set.alertsEnabled) "on" else "off"}", image = icons[set.defaultIconId],
+            addItem(CarUi.row(set.name, "${set.poiCount} POIs · alerts ${if (set.enabled && set.alertsEnabled) "on" else "off"}", image = icons[set.defaultIconId],
                 toggle = Toggle.Builder { on -> update(set.copy(enabled = on)) }.setChecked(set.enabled).build()))
         }
     }

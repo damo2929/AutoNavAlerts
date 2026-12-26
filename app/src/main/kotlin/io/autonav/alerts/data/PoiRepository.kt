@@ -337,10 +337,12 @@ class PoiRepository @Inject constructor(
         }
         // Remove PGW sets from an older package layout (e.g. the single combined set), or the other package
         // when the user switched between OV2 and iGO (§5.2 "PGW sets from an older layout are removed").
-        db.poiSets().pgwSets().filter { it.format !in keptFormats }.forEach { db.poiSets().delete(it.id) }
+        // Only once something came in: a download that failed whole must never cost the cameras already here.
+        if (outs.any { (_, out) -> !out.failed }) db.poiSets().pgwSets().filter { it.format !in keptFormats }.forEach { db.poiSets().delete(it.id) }
         notifyChanged()
         return combine(outs) { imported, sets, _, problems ->
-            if (sets == 0) problems.joinToString("; ")
+            // One line, not one per file: 33 files failing the same way filled the Cameras tab (2026-12-26).
+            if (sets == 0) "None of the ${files.size} camera files could be read; your cameras are unchanged. ${problems.firstOrNull().orEmpty()}".trim()
             else "Imported $imported cameras in $sets sets" + if (problems.isNotEmpty()) " (${problems.size} failed)" else ""
         }
     }

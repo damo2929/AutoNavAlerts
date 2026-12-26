@@ -4,6 +4,8 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-26
 
+- **A camera download that can't be read never removes the cameras you have**: switching between OV2 and iGO did, if every new file failed. The error is now one line (DESIGN §5.2).
+- **The Cameras page and Settings say what really happens**: a refused PocketGPSWorld login is no longer shown as saved, old login messages clear, a sync held back by navigation says so, and the texts on deleting sets, Wi-Fi, the alert lead time, the over-limit warning and the Google APIs a key uses are corrected (DESIGN §13).
 - **The final camera alert comes 5 seconds before the camera** at your speed, never less (it was meant to be 3 seconds, and came 2 to 2.6 seconds before on the last drives). The 1st and 2nd alerts come 2 seconds earlier with it, and the "now" card stays up until you reach the camera (DESIGN §11.1).
 - **The car is in the middle of the map in right-hand-drive cars**: with the music panel on the left and the map on the right, the car was drawn well to the left of the map's middle. The app took the map's true area for one of Android Auto's cards (DESIGN §8 "The car centres itself").
 - **More of the road ahead during a route**: the car now sits as low on the screen with a route as without one, on every size of car screen; it sat higher on short, wide screens (DESIGN §8).

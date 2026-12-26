@@ -212,7 +212,7 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         else Err("No key yet: the map, search and navigation won't work until you add one.")
         CreateKeyWithGoogle(activity, deps, onCreated = { refresh++ })
         HorizontalDivider()
-        Help("Or paste a key you already have. It needs the Navigation SDK and Places API (New) enabled.")
+        Help("Or paste a key you already have. It needs the Navigation SDK, Maps SDK for Android and Places API (New); the Routes API adds other routes and energy-efficient ones.")
         OutlinedTextField(keyText, { keyText = it }, label = { Text("API key") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -425,7 +425,7 @@ private fun CreateKeyWithGoogle(activity: Activity, deps: PhoneDeps, onCreated: 
         Text("After you choose a Google account, the app will, in that account's Google Cloud:\n\n" +
             "• create a project called \"AutoNavAlerts\" (or reuse it)\n" +
             "• link it to your billing account\n" +
-            "• turn on the Navigation SDK, Maps SDK for Android and Places API (New)\n" +
+            "• turn on the Navigation SDK, Maps SDK for Android, Places API (New) and Routes API\n" +
             "• create a key that only this app can use\n\n" +
             "Google Maps needs a billing account, and Google may charge for use beyond its free allowance. " +
             "Only the key is kept on this phone, never your Google sign-in.")
@@ -513,7 +513,7 @@ private fun GuidedKeySetup(activity: Activity, deps: PhoneDeps, onSaved: () -> U
             "Google Cloud applies each page to the project you created in step 1.")
         Step(1, "Create a project, for example \"AutoNavAlerts\".", MapsKeyCreator.CONSOLE_PROJECT_CREATE)
         Step(2, "Link a billing account to it (add one first if you have none). Google Maps needs billing.", MapsKeyCreator.CONSOLE_BILLING)
-        Step(3, "Turn on these APIs: press Enable on each page. The Routes API is only needed for energy-efficient routes.") {
+        Step(3, "Turn on these APIs: press Enable on each page. The Routes API is optional: it adds other routes to the preview, and energy-efficient ones.") {
             OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_NAVIGATION) }) { Text("Navigation SDK") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -771,7 +771,7 @@ private fun DeleteSetDialog(deps: PhoneDeps, set: PoiSetEntity, pgwNote: Boolean
         scope.launch { deps.pois.deleteSet(set.id); onClose("Deleted ${set.name}") }
     }) {
         Text("Its ${set.poiCount} POIs will be removed from this phone." +
-            if (pgw) " The next PocketGPSWorld sync will download them again. To stop that, turn off automatic updates on the Cameras tab." else "")
+            if (pgw) " They come back with the next new PocketGPSWorld release, or with Force re-download. To keep them away, switch the set off instead." else "")
     }
 }
 
@@ -918,7 +918,7 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
         StageEditor("1st alert", set.firstAlert, canDisable = false, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(firstAlert = it) }
         StageEditor("2nd alert", set.secondAlert, canDisable = true, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(secondAlert = it) }
         // Compulsory and fixed (DESIGN.md §11.1; AGENTS.md §3.2): shown so the user knows it exists, with nothing to change.
-        Section("Passing alert (3 s ahead, at least 50 yd)") {
+        Section("Passing alert (5 s ahead, at least 50 yd)") {
             Help("Always on while sound is enabled for this set.")
         }
         // Only these five placeholders exist (DESIGN.md §7.2; AGENTS.md §3.2).
@@ -1015,7 +1015,8 @@ fun CameraDbScreen(deps: PhoneDeps) {
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var hasLogin by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
+    // What the last login press did, and whether it worked: a refused login is an error, never a "✓" line.
+    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var refresh by remember { mutableStateOf(0) }
     LaunchedEffect(refresh) { hasLogin = deps.settings.pgwCredentials() != null }
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
@@ -1027,7 +1028,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("PocketGPSWorld", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
             Section("Your subscription") {
-                Help("Uses your own PocketGPSWorld login. Your copy stays on this phone and is never shared or backed up.")
+                Help("Uses your own PocketGPSWorld login. The camera data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
                 if (hasLogin) Text("Login saved.") else {
                     OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
@@ -1038,14 +1039,24 @@ fun CameraDbScreen(deps: PhoneDeps) {
                         deps.settings.setPgwCredentials(user.trim(), pass)
                         // A new login must not reuse the old session cookies (DESIGN.md §6.1).
                         deps.pgw.forgetSession()
-                        status = runCatching { deps.pgw.ensureLoggedIn(); "Logged in." }.getOrElse { "Login failed: ${it.message}" }
+                        status = runCatching { deps.pgw.ensureLoggedIn() }.fold({
+                            // An old "Login problem" on the Database card no longer holds.
+                            deps.settings.updatePgw { p -> if (p.lastResult?.startsWith("Login problem") == true) p.copy(lastResult = null) else p }
+                            "Logged in." to true
+                        }, {
+                            // Refused by the site: not kept, so the page never says "Login saved" for one that doesn't work.
+                            if (it is io.autonav.alerts.pgw.PgwAuthException) {
+                                deps.settings.setPgwCredentials(null, null)
+                                (it.message ?: "Login failed") to false
+                            } else "Login saved, but it couldn't be tested: ${it.message}" to false
+                        })
                         pass = ""; refresh++
                         deps.scheduler.schedule()
                     } else Btn("Forget login", scope, outlined = true) {
-                        deps.settings.setPgwCredentials(null, null); deps.pgw.forgetSession(); deps.scheduler.schedule(); refresh++
+                        deps.settings.setPgwCredentials(null, null); deps.pgw.forgetSession(); deps.scheduler.schedule(); status = null; refresh++
                     }
                 }
-                status?.let { Ok(it) }
+                status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
             }
             // DESIGN.md §5.2a: switching formats replaces the sets on the next sync, so the per-set icon and alert choices are lost.
             Section("Download format") {
@@ -1059,6 +1070,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
                 }
             }
             Section("Database") {
+                Help("Sync now downloads only a newer release. Cameras never change while you are navigating.")
                 Text("Installed: ${state.installedVersion ?: "none"}")
                 Text("Latest in feed: ${state.latestVersion ?: "not checked yet"}")
                 state.latestSummary?.let { Help(it) }
@@ -1073,7 +1085,13 @@ fun CameraDbScreen(deps: PhoneDeps) {
                 SwitchRow("Update automatically when a new release is announced", settings.pgwAutoSync) { on ->
                     scope.launch { deps.settings.update { it.copy(pgwAutoSync = on) }; deps.scheduler.schedule() }
                 }
-                SwitchRow("Wi-Fi only", settings.pgwWifiOnly) { on -> scope.launch { deps.settings.update { it.copy(pgwWifiOnly = on) } } }
+                // Without a login nothing is scheduled, whatever the switch says (PgwScheduler.schedule, DESIGN.md §6.4).
+                Help(when {
+                    !hasLogin -> "Off until you save a login."
+                    settings.pgwAutoSync -> "Checked once a day."
+                    else -> "Off: only the buttons above update the cameras."
+                })
+                SwitchRow("Automatic updates on Wi-Fi only", settings.pgwWifiOnly) { on -> scope.launch { deps.settings.update { it.copy(pgwWifiOnly = on) } } }
             }
             CameraSets(deps, cameraGroups(sets), list.message, onEdit = { list.editing = it }, onDelete = { list.confirmDelete = it })
             // The same import as the POIs tab, any format and any source; the sets come here as cameras (DESIGN.md §13 item 8).
@@ -1129,7 +1147,7 @@ private fun CameraSets(
     val setCount = groups.sumOf { it.sets.size }
     Text("Camera sets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
     Help(
-        if (groups.isEmpty()) "None yet. Log in and press Sync now to download your cameras."
+        if (groups.isEmpty()) "None yet. Log in and press Sync now, or use Import file below."
         else "%,d cameras in %d %s. Tap a type to see its sets.".format(total, setCount, if (setCount == 1) "set" else "sets"),
         Modifier.padding(horizontal = 16.dp),
     )
@@ -1339,7 +1357,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             OverLimitSlider(s.overspeedPct) { p -> set { it.copy(overspeedPct = p) } }
             AlertLeadSlider(s.alertLeadSeconds, s.units) { n -> set { it.copy(alertLeadSeconds = n) } }
             SwitchRow("Announce speed limit changes ahead", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
-            Help("Spoken once per change, from the OpenStreetMap limits on the phone.")
+            Help("Spoken once per change. Needs the OpenStreetMap limits downloaded and shown (below).")
         }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
         Section("Vehicle and low bridges") { VehicleSection(deps, s) { b -> set(b) } }
@@ -1366,7 +1384,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.7; DESIGN.md §13.4. The file holds the key and PGW password in plain text, so the card warns before the button.
         Section("Backup") {
             val saver = rememberSaveTo("application/json", "Settings backup saved", "Couldn't save the backup") { uri -> deps.backup.writeTo(activity, uri) }
-            Help("Settings, your Maps key, your PocketGPSWorld login and each camera set's alert settings, as a JSON file. Not camera data, reports or places.")
+            Help("Settings, your Maps key, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
             Help("The file holds your key and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
             Button(onClick = { saver.launch(SettingsBackup.fileName()) }) { Text("Save settings backup…") }
 
@@ -1392,7 +1410,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                         restoreMessage = runCatching { deps.backup.restore(text) }.fold({ r ->
                             // A restored key is applied the same way as a pasted one (DESIGN.md §1.4, §13.4 step 4).
                             if (r.mapsKey) deps.navigator.keyChanged()
-                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Maps key".takeIf { r.mapsKey }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} camera sets")
+                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Maps key".takeIf { r.mapsKey }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
                             "Restored " + parts.joinToString(", ").replace(Regex(", ([^,]+)$"), " and $1") + "." +
                                 (if (r.setsNotFound > 0) " ${r.setsNotFound} sets weren't found: download the cameras first, then restore again." else "")
                         }, { "Couldn't restore: ${it.message}" })
@@ -1402,7 +1420,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                         Text("Backup made ${p.createdAt?.take(16)?.replace('T', ' ') ?: "(no date)"}" + (p.appVersion?.let { " by version $it" } ?: ""))
                         Text("Maps API key: " + if (p.hasMapsKey) "included" else "not included")
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
-                        Text("Camera set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
+                        Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
                         // Terms are never restored: Google's terms are accepted per install (DESIGN.md §13.4 step 4).
                         Help("This replaces your current settings. Navigation terms still need accepting on this phone.")
                     }
@@ -1470,6 +1488,8 @@ private fun OverLimitSlider(current: Double, onChange: (Double) -> Unit) {
     var v by remember(current) { mutableStateOf((current * 1000).roundToInt().toFloat()) } // tenths of a percent
     val pct = v / 10.0
     Text("Over-limit warning: ${pctLabel(pct / 100)}", style = MaterialTheme.typography.bodyLarge)
+    // Only there: nothing is said away from cameras (DESIGN.md §11 step 9).
+    Help("Spoken with camera alerts and in average speed zones only.")
     Help(when {
         pct < 0 -> "Warns ${pctLabel(-pct / 100)} before you reach the limit"
         pct == 0.0 -> "Warns as soon as you go over the limit"
@@ -1496,7 +1516,7 @@ private fun OverLimitSlider(current: Double, onChange: (Double) -> Unit) {
 private fun AlertLeadSlider(current: Int, units: Units, onChange: (Int) -> Unit) {
     var v by remember(current) { mutableIntStateOf(current) }
     Text("Alert lead time", style = MaterialTheme.typography.bodyLarge)
-    Help("First alert: $v s ahead · second alert at ${halfSecondsLabel(v)}")
+    Help("First alert $v s before the passing alert, second ${halfSecondsLabel(v)} before it. The passing alert is 5 s before the camera.")
     androidx.compose.material3.Slider(
         value = v.toFloat(), onValueChange = { v = Math.round(it) },
         onValueChangeFinished = { onChange(v) },
@@ -1550,7 +1570,7 @@ private fun DiagnosticsSection(
 ) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
-    Help("debug-nav: routes, the map and the location feed. alert-debug: every camera and alert. 15-second blocks, 1 MB each.")
+    Help("debug-nav: routes, the map and the location feed. alert-debug: every camera and alert. 15-second blocks, up to 2 MB each.")
     for (ch in EventLog.Channel.entries) key(ch) { DiagLogCard(activity, deps, ch, refresh) }
 
     var snapshot by remember { mutableStateOf<String?>(null) }

@@ -59,7 +59,7 @@ Technical detail: DESIGN.md §11.1, §12.3, §8.4a.
 | **Chime before the passing alert** | On / Off | On | Plays a short beep just before the passing alert. There is no chime before the 1st and 2nd alerts |
 | **Over-limit warning** | Slider, −5% to +20% in 0.1% steps, plus **Reset to −0.1%** | −0.1% | When an alert fires and your speed is above the camera's limit (or the average speed zone's limit) by more than this, the spoken alert adds "you are over the limit". A negative value warns before the limit: −0.1% warns just below it, −5% warns at 95% of it (28.5 mph in a 30). 0% warns as soon as you are over. A positive value allows a margin: +10% warns above 33 mph in a 30. In an average speed zone the warning repeats at most every 15 seconds |
 | **Announce speed limit changes ahead** | On / Off | On | As you approach a change in the road's limit, the new limit is spoken once ("Speed limit changes to thirty ahead"), about 300 m or 12 seconds before it. The map shows the new number on a light grey square where the change starts, until you are under the new limit. The limits come from the OpenStreetMap data on the phone (section 1.4a), so nothing is sent anywhere. While navigating, the change is looked for along the route. In free drive, along the road you are on. It follows the Voice setting and Mute, and never talks over a camera passing alert. Off: no announcement. The panel's limit still changes |
-| **Alert lead time** | Slider, 15 to 60 seconds | 15 seconds | How far ahead the **1st alert** fires, in seconds at your current speed. The **2nd alert** fires at half that. The label reads "First alert: N s ahead · second alert at N/2 s", with the distances this gives at 30, 50 and 70 mph underneath. At the default: 242 m / 335 m / 469 m for the 1st, and 142 m / 168 m / 235 m for the 2nd. Minimum distances still apply: the 1st never fires closer than 242 m (265 yd), the 2nd never closer than 142 m (155 yd), and the 2nd is always at least 100 m inside the 1st. The slider sets the seconds for every set in "seconds ahead" mode. Sets in "distance" mode are not affected |
+| **Alert lead time** | Slider, 15 to 60 seconds | 15 seconds | How long before the **passing alert** the **1st alert** fires, in seconds at your current speed; the **2nd alert** fires at half that. The passing alert is itself 5 seconds before the camera, so at the default the 1st comes about 20 seconds before it. The label says so, with the distances this gives at 30, 50 and 70 mph underneath. At the default: 242 m / 335 m / 469 m for the 1st, and 142 m / 168 m / 235 m for the 2nd. Minimum distances still apply: the 1st never fires closer than 242 m (265 yd), the 2nd never closer than 142 m (155 yd), and the 2nd is always at least 100 m inside the 1st. The slider sets the seconds for every set in "seconds ahead" mode. Sets in "distance" mode are not affected |
 
 The voice used is the phone's default text-to-speech voice (Android Settings → text-to-speech output).
 Changing it there changes both the alerts and the directions.
@@ -342,7 +342,7 @@ Importing a file creates a new set. Each new set starts with the defaults in sec
 | **Passing alert** | none | 5 seconds ahead at the current speed, at least 50 yd | Fixed and compulsory while Sound is on. It comes 5 to 6 seconds before the camera (about 67 m at 30 mph, 112 m at 50 mph, 156 m at 70 mph, or a little more), so the words end well before it. It also fires if a GPS jump skips past the mark. It is never dropped, and it plays at most 1 second after Google's voice |
 | **Spoken text** | **1st alert**, **2nd alert**, **Passing** templates | `{category} ahead, {speed} limit` · `{category}, {distance}` · `{category} now` | What is said and shown. Each field has a live preview and a **Test speak** button. **Test speak** (and the preview line) says what that alert would really say for one of this set's own cameras: its type and limit, at the distance that stage is spoken at |
 | | **Save** | | Saves the set. It is disabled while a distance check fails (below) |
-| | **Delete set** | | Removes the set and its POIs from the phone, after asking you to confirm |
+| | **Delete set** | | Removes the set and its POIs from the phone, after asking you to confirm. A downloaded camera set comes back with the next new release or **Force re-download**; to keep it away, switch it off instead |
 
 **Distance rules**, checked as you edit:
 
@@ -377,19 +377,19 @@ Technical detail: DESIGN.md §5.2, §5.2a, §6.
 
 | Control | Default | What it does |
 |---|---|---|
-| **Username / Password → Save and test** | | Saves your own PocketGPSWorld login (encrypted) and tests it straight away. You need an active subscription. Only `www.pocketgpsworld.com` is ever contacted |
+| **Username / Password → Save and test** | | Saves your own PocketGPSWorld login (encrypted) and tests it straight away. A login PocketGPSWorld refuses is not kept, and the reason is shown. You need an active subscription. Only `www.pocketgpsworld.com` is ever contacted |
 | **Forget login** | | Deletes the saved login and session, and stops automatic updates |
 | **Download format** | **TomTom OV2** | Which PocketGPSWorld download to use. **TomTom OV2** ("UK speed zoned complete") gives the direction as a compass point, the camera make (Gatso, Truvelo, Monitron, RedSpeed), temporary roadworks cameras, and PocketGPSWorld camera IDs, which are used when you report a known camera. **iGO** ("UK consolidated by type") gives the exact direction in degrees but less detail. Both give the same cameras. Every file in the download becomes its own set, and files are never merged. TomTom OV2 gives one set per type and speed, for example "PGW fixed cameras · 30 mph". iGO gives one set per type. After switching, press **Sync now**: the camera sets are replaced, and icon and alert choices made for the old format's sets are reset |
 | Installed / Latest in feed / summary | | The camera database version on the phone, the newest version announced on PocketGPSWorld's update feed with its release notes, when the feed was last checked, and when the last sync ran with its result |
 | **Sync now** | | Checks the feed, then downloads and imports only if there is a newer version than the one installed |
 | **Force re-download** | | Downloads and imports the current database whatever the version |
 | **Update automatically when a new release is announced** | On | Checks PocketGPSWorld's update feed once a day. On a new release, the app logs in, downloads the chosen package (a small zip) and imports it by itself. If no sync has succeeded for 14 days, it syncs anyway. Updates are never swapped in while you are navigating. They wait until guidance ends |
-| **Wi-Fi only** | Off | Holds automatic downloads until you are on Wi-Fi. The daily feed check, a tiny request, still runs on mobile data |
+| **Automatic updates on Wi-Fi only** | Off | Holds automatic downloads until you are on Wi-Fi. The daily feed check, a tiny request, still runs on mobile data |
 | **Import file** (Manual import) | | Imports camera files you have from anywhere, not only PocketGPSWorld: OV2, iGO, KML, GPX, CSV, or a zip of them. It works exactly like **Import file** on the POIs tab (the same preview, the same CSV column boxes, one set per file named after it, with its icon if the zip has one), but the sets are camera sets: they are listed here, alert like cameras, and each camera type gets its camera icon |
 | **Open download page** | | Opens PocketGPSWorld's download page in the browser, if you would rather download a file yourself and import it with **Import file** |
 
 You get a notification when the database updates, when your login fails, or when your subscription has lapsed.
-Your PocketGPSWorld data stays in private app storage, is not backed up, and is never shared.
+The camera data you download stays in private app storage, is not backed up, and is never shared. Your login is included in the settings backup file when you save one (section 1.7).
 
 ### 4.1 Camera sets
 
