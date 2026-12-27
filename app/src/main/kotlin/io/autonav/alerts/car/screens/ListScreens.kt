@@ -244,7 +244,9 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     init {
         reload()
-        lifecycleScope.launch {
+        // Posted, not run at once (lifecycleScope is Main.immediate): with the car already moving it would run
+        // before the push, and there would be no page to remove yet.
+        lifecycleScope.launch(Dispatchers.Main) {
             session.deps.alerts().lastFix.first { it != null && it.speedMps > MOVING_MPS }
             CarToast.makeText(carContext, "POI layers can only be changed while parked", CarToast.LENGTH_SHORT).show()
             screenManager.remove(this@PoiLayersScreen)

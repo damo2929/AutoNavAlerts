@@ -199,6 +199,16 @@ class ListScreensTest {
         assertTrue("More is on top again", rig.screens.top is MoreScreen)
     }
 
+    /** Already moving when it opens (a host that doesn't know the car is driving): it closes just the same. */
+    @Test fun poiLayersOpenedOnTheMoveClosesAtOnce() {
+        rig.deps.coordinator.privateFlow<io.autonav.alerts.alerts.MarkerState>("_markers").value =
+            io.autonav.alerts.alerts.MarkerState(lastFix = io.autonav.alerts.core.alerts.Fix(52.5, -1.5, 20.0, null, 0L))
+        rig.screens.push(MoreScreen(rig.car, rig.host))
+        rig.screens.push(PoiLayersScreen(rig.car, rig.host))
+        rig.idle()
+        assertTrue("More is on top again", rig.screens.top is MoreScreen)
+    }
+
     @Test fun poiLayersToggleWritesTheSetAndResendsOnceWithoutSnappingBack() {
         val id = runBlocking { rig.db.poiSets().insert(set("Gatso")) }
         val s = PoiLayersScreen(rig.car, rig.host)
