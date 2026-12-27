@@ -1,138 +1,142 @@
-# Changelog
+# Change log
 
-All notable changes to AutoNavAlerts will be documented in this file.
+What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
-## [Unreleased]
+## 2026-12-27
 
-### 2026-12-27
+- **Version 0.1.0-2026-12-27 (versionCode 6)** on Google Play internal testing and GitHub Releases, with everything under 2026-12-26.
+- **POI layers closes if it is opened while the car is already moving**, when Android Auto doesn't know you're driving (DESIGN §8).
 
-- **Version:** 0.1.0-2026-12-27, versionCode 6
-- **AI Integration:** Qwen3.5 4B (local NPU) added alongside Claude for code review and testing
-- **Navigation SDK:** Upgraded to 8.2.0 (Car App Library 1.8.0)
-- **Deprecation Fix:** Replaced `FollowMyLocationOptions` with new `setOnFollowMyLocationCallback` API
-- **PGW Data Handling:** Qwen3.5 4B verified all PocketGPSWorld data paths comply with DESIGN.md rules
-- **Alert Timing:** Final alert now 5s before camera (≥50 yd minimum)
-- **Car Self-Centre:** Hard rule implemented - car centres itself regardless of Android Auto reports
-- **Screen Sizes:** Tested on 800×480 (MG), 1080p (MG), and 1280×720
-- **Units:** km/h support added (camera reports save real mph)
-- **POI Layers:** Parked-only by default (opens when parked)
-- **Light/Dark Mode:** UI elements follow host theme from first load
+## 2026-12-26
 
-### 2026-12-26
+- **Our map buttons follow light and dark like Android Auto's own**: Satellite, zoom, recenter and the Stop X are white with dark icons by day and dark with white icons at night. They were dark all the time (DESIGN §8).
+- **The icons in the car's menus show by day**: on More, Search and Contacts they were white on white in light mode (DESIGN §8).
+- **POI layers in the car can only be changed while parked**; the page closes when you drive off, and lists the cameras first (DESIGN §8).
+- **With km/h units, camera reports save the right limit**: it was the km/h figure labelled mph. More → GPS and the alert slider's examples are in km/h too, and the passing alert's minimum in metres (DESIGN §8.5).
+- **A camera download that can't be read never removes the cameras you have**: switching between OV2 and iGO did, if every new file failed. The error is now one line (DESIGN §5.2).
+- **The Cameras page and Settings say what really happens**: a refused PocketGPSWorld login is no longer shown as saved, old login messages clear, a sync held back by navigation says so, and the texts on deleting sets, Wi-Fi, the alert lead time, the over-limit warning and the Google APIs a key uses are corrected (DESIGN §13).
+- **The final camera alert comes 5 seconds before the camera** at your speed, never less (it was meant to be 3 seconds, and came 2 to 2.6 seconds before on the last drives). The 1st and 2nd alerts come 2 seconds earlier with it, and the "now" card stays up until you reach the camera (DESIGN §11.1).
+- **The car is in the middle of the map in right-hand-drive cars**: with the music panel on the left and the map on the right, the car was drawn well to the left of the map's middle. The app took the map's true area for one of Android Auto's cards (DESIGN §8 "The car centres itself").
+- **More of the road ahead during a route**: the car now sits as low on the screen with a route as without one, on every size of car screen; it sat higher on short, wide screens (DESIGN §8).
+- **A smaller camera alert**: the alert card on the map is a third less high, with the timer bar straight under the icon and larger text on sharp screens. It and the speed display grow with the size of the car's screen. It and the speed panel sit lower, level with the bottom of Android Auto's own bar (DESIGN §12.1).
+- **The recenter button no longer covers the speed on small screens**: the buttons start higher and close up when the screen is short (DESIGN §8).
+- **The map starts one step further out**: zoom 16 instead of 17. + and − work as before, and your chosen zoom still lasts the whole drive (DESIGN §8).
 
-- **Version:** versionCode 6 (pre-release)
-- **Alert Timing:** 5s passing alert implemented (was 3s/20yd)
-- **Alerts in Turn:** Cards follow voice; passing alert cuts in when less important being spoken
-- **Right-Hand Drive:** Default orientation; bench tested on MG (10", 1920×720) and 1080p
-- **Map Zoom:** Start at 16 (was 17), cap at 17.5 (traffic visible at 17.5)
-- **Speed Panel:** Always shows limit next to speed; grey dot for unknown limits
-- **Car Position:** Centred on map middle, free drive and guidance
-- **Speed Limit Download:** Full UK download (29 MB, 1.3M roads) via Geofabrik
+## 2026-12-24
 
-### 2026-12-24
+- **The OpenStreetMap speed limit download works again**: in every installed (release) build since 25 October it stopped before it started and showed "Waiting for Wi-Fi" for ever, and Geofabrik has since moved the files. Both are fixed, and a download that can't start now says it failed (DESIGN §8.4a).
+- **Less work for the phone while driving**: the car map draws 20 times a second instead of 60, which halved the app's processor use on the bench (DESIGN §8, §14).
+- **Time, distance and arrival are on the turn card at the top**, on their own line ("40 min · 25 mi · 22:52"), and the card at the bottom left is gone. **Stop** is a dark X just under the turn card (DESIGN §8; decided in October, brought over now).
+- **Each route names its main road** in the preview: "Fastest via M1 and A38", "Via A61" (DESIGN §8.3a).
+- **The map buttons are always dark**, like Android Auto's own (DESIGN §8).
+- **Alerts have more room** during a route, so their text is no longer cut short beside the music panel (DESIGN §12.1).
+- **The More menu no longer jumps while driving**: Recents and Satellite map are off it again, as decided in October (both are on the map screen), and the shorter list holds its rows still while the GPS figures update (DESIGN §8).
+- **More → Alerts and Recents open again**: Refresh and Clear all are now the last row of their lists; as buttons they crashed the car app. The Recents icon is drawn properly.
+- **Saving the Maps key no longer closes the app**: saving it again changes nothing, and a different key asks you to close and reopen the app (DESIGN §1.4).
+- **A smaller app**: the installable file drops from 59 MB to 25 MB. It now needs a 64-bit phone, which nearly every phone since 2017 is (DESIGN §14).
+- **Google's latest navigation software**: Navigation SDK 8.2.0, Android Auto library 1.8.0 (with a security fix) and Places 6.1.0. The new SDK's Bluetooth positioning is left out, so the app asks for no Bluetooth permission (DESIGN §1).
+- **The car always centres itself on the map**: beside the media panel the car could sit well to the right, with our buttons and the speed panel hidden behind the panel, because Android Auto hadn't said how much of the screen the map gets. The app now asks for it when a drive starts (a loading card may flash for a moment), and puts the car back in the middle by itself if it is ever drawn off it (DESIGN §8).
+- **Two alerts at once now come one after another, the most important first**, on the screen as well as in the voice. Before, the card of a less important alert could cover the passing alert's. Each card shows as its words start (DESIGN §12.1).
+- **The passing alert no longer waits its turn to speak**: it cuts in on whatever is being said, a direction included, and the interrupted alert is said again afterwards if it still matters (DESIGN §12.3).
 
-- **Version:** versionCode 5
-- **Alerts One-After-Another:** Cards follow voice; PASSING cuts in when less important spoken
-- **Car Self-Centre:** Implemented (DESIGN §8); car in middle of map in all scenarios
-- **SDK 8.2 Port:** Navigation SDK 8.0.0 → 8.2.0; Places 6.0.2 → 6.1.0
-- **arm64-v8a Only:** Release and debug builds arm64-only (25.1 MB vs 58.7 MB)
-- **Five-Row Menu:** More menu reduced from 10+ to 5 rows
-- **B8 Fixed:** More → Alerts crash fixed
-- **B14 Fixed:** ListScreensTest flake fixed
-- **Map FPS:** Optimised to 20fps (was 60fps, 57% CPU)
+## 2026-11-01 — version 0.1.0-2026-11-01
 
-### 2026-11-01
+- **Alternative routes on every preview**: the route preview now lists Google's alternative routes too, up to three rows (Fastest, Energy-efficient when that option is on, Alternative 1, 2), whether or not Energy-efficient routes is on; Go names the one picked (DESIGN §8.3a).
+- **Low bridges on your route**: Google's routing can't avoid low bridges, so the route preview now says when the route passes one of yours, how many and how far to the first ("3 low bridges, first in 3.2 mi, lowest 6ft 3in"), and a reroute that brings a new one says so on the car screen and out loud (DESIGN §6.5).
+- **Low bridges**: a new **Bridges** tab downloads PocketGPSWorld's low bridges with your camera login, one set per signed height. Set your **Vehicle height** and a **Safety height** (0 to 1 m) in Settings → Vehicle and low bridges: a bridge no higher than your vehicle plus the safety height alerts like a camera, in three stages; the others show on the map only. Download only when you press the button; **Force re-download low bridges** is in Settings (DESIGN §6.5).
+- **The camera alert comes in time to hear it**: the final "camera now" alert comes 3 seconds before the camera at your speed, never less than 50 yards (it was 1 second, never less than 20 yards). At motorway speed the old alert was still talking as you passed the camera. The 1st and 2nd alerts are now counted out from it, so at 70 mph with the default 15 seconds they come at about 563 m and 329 m (they were 469 m and 235 m). Average-speed zones still start and end at their cameras (DESIGN §11.1).
+- **Easier buttons on the car map**: Satellite, + / − and recenter now react to a tap anywhere on the button, on its edge or just beside it, not only near the middle. A tap between two buttons goes to the nearer one (DESIGN §8).
+- **Zoom in half a step further**: + now goes to zoom 17.5 (it stopped at 17). Google's road map still draws traffic there; from 18 it doesn't, so the map stops at 17.5. It still starts at 17, and − from 17.5 goes back to 17 (DESIGN §8).
+- **Go waits for the route**: pressing Go before the route has finished loading, or after it failed, no longer starts navigation with no route (no turn card, the car in the middle of the map). The car screen says "The route isn't ready yet" and stays on the route preview (DESIGN §9.3).
+- **The map keeps the car in its place**: when Google's navigation camera stops following during a drive, the app now notices as soon as the car moves away from its usual spot near the bottom of the map, and puts it back within a few seconds. Before, it waited until the car had driven off the screen. A new route or a reroute during guidance also puts the camera back on the car (DESIGN §8 "Follow watchdog").
+- **The version shows the date**: Settings → About now says 0.1.0-2026-11-01 (version code 3, ready for the next Play upload). Everything below dated 2026-10-25 ships in this version (DESIGN §13.3).
 
-- **Version:** 0.1.0-2026-11-01, versionCode 3
-- **Route Ready:** Guidance starts only on `RouteStatus.OK`
-- **Follow Watchdog:** SDK location events logged; padding sent only on change
-- **3 vCPUs:** Emulator raised to 3 cores (was 2, caused saturation)
-- **Google Issue #578578614:** Repro for follow zoom/traffic at zoom 18
-- **Drive Route:** `drive.py --route app` uses app's route, not OSRM
-- **Limit Announcements:** Kept on map (chevron), removed marker
-- **Low Bridges:** Built and tested (not yet downloaded)
-- **Vehicle Height Save:** Now always pressable with feedback
+## 2026-10-25 — OV2 skippers; the car screen follows the phone's set-up (uncommitted at the time of writing)
 
-### 2026-10-27
+- **New camera icons for fixed, average speed and red light**: a fixed camera's corner badge is the UK speed-camera road sign; an average speed (SPECS) camera has the same sign on yellow; a red light camera shows a traffic light with red, amber and green lamps (red light and speed too). Every camera icon now always shows a speed: when the limit isn't known, "*" takes the number's place (DESIGN §7.1).
+- **More camera icon changes**: a mobile camera is the speed-camera sign's camera on a tripod (black on white), a pending mobile site the same in grey; a red light camera is just the traffic light, with no speed circle. The icons in the phone's POI and camera lists are bigger, 64 dp square (DESIGN §7.1).
+- **Test speak says the real alert**: in a set's editor, each Test speak button (and the preview under it) now says what that stage's alert would really say for one of the set's own cameras, at the distance it would be spoken, instead of a made-up 30 mph example (DESIGN §13 item 7).
+- **Import cameras from anywhere on the Cameras tab**: **Import file** under Manual import takes any supported file or zip, from any source, through the same import as the POIs tab, and lists the result as camera sets (DESIGN §13 item 8).
+- **No icon credit or licence screen any more**: the camera icons are our own, and a download's own pictures are your own copy, so the set editor and Settings → About no longer show a credit or "Show icon licence" (DESIGN §5.2a).
+- **Free POI zips import again**: PocketGPSWorld's free OV2 files (tram and metro stops, clean air zones, level crossings) imported as 0 POIs, because the reader jumped over the "skipper" blocks those files start with, and so over every POI inside them. Now all 22 files of the current zip come in, 2,953 POIs, one set per file with its icon. The speed-camera download reads OV2 through the same code (DESIGN §5.6).
+- **No reconnect after setting up the phone**: with the car screen up, "Finish setup on your phone" now clears as soon as the Maps key is saved and the navigation terms are accepted, and comes back if the key is removed. Before, the card stayed until Android Auto reconnected (DESIGN §1.4, owner 2026-10-25).
 
-- **Version:** versionCode 2
-- **Alert Timing:** 3s passing alert, ≥50 yd (was 1s/20yd)
-- **Two Alerts:** One after another, most important first
-- **Contact Addresses:** Drive to contact postal addresses (optional READ_CONTACTS)
-- **Route Preview:** Green tick, traffic info, projected queue
-- **Home/Work:** Removed (Google API not working)
-- **Route Options:** Avoid tolls (default on), Energy-efficient (EV)
-- **GPS Rate:** Phone rate (never forced)
-- **OSM Speed Limits:** Downloaded via Geofabrik (29 MB)
+## 2026-10-25 — new camera icons (uncommitted at the time of writing)
 
-### 2026-10-25
+- **Cameras have sharp new icons of our own**: a speed limit sign with the limit, and a small coloured tab showing the type (fixed, mobile, average speed, red light, red light and speed, pending site; orange for roadworks). "VAR" for a variable limit and "?" for one still to be confirmed. They are drawn from vectors, so they stay crisp on any car screen, and they replace the download's small pictures by default. **Settings → Car screen → Camera icons → From the download** brings those back (DESIGN §7.1; owner chose an original set rather than copying the PocketGPSWorld pictures, hard rule 6).
 
-- **Version:** versionCode 1 (debug), Play route planned
-- **Reuse Pass:** 7.2% code reduction (11,816 → 10,971 lines)
-- **Test Tier:** Achieved test parity (11,823 test lines vs 10,971 prod lines)
-- **Robolectric:** Added test tier (SDK 36, 36 vCPUs)
-- **Icons:** Camera icons fixed (icon only, no limit badge)
-- **Free Drive:** Road-ahead check for mobile sites
-- **Limit Changes:** Joins at forks (20-40m gaps)
-- **Pending Mobile Sites:** Now alert by default
+## 2026-10-25 — the reduction pass and the test tier (uncommitted at the time of writing)
 
-### 2026-10-24
+- **No change to what you see or hear.** A second pass of reuse and plainer Kotlin took the code from 10,971 to about 10,330 code lines (11,816 before the reuse pass: −13% over both). The settings file, logs, notifications and screens are the same. The owner was told again that 50% is not reachable with every function kept, and chose this ceiling plus the removal of code no user could reach (owner, 2026-10-25).
+- **Removed because nobody could reach it** (owner, 2026-10-25): the stand-by code for Google's incident reporting on the car, which the Navigation SDK does not offer on Android Auto (a quarterly check still watches for it; DESIGN §16 row 21); the unused favourite and undo calls in the places search (favourites from older data still show; §8.2); an unused guidance stop reason (§9.3); an unused speech shutdown (§12.3).
+- **Many more automatic tests**, including tests that run Android code on the computer (Robolectric): the car screens' templates, the database, the camera-download jobs, notifications, the map views and speech. They pin today's behaviour so later changes can't drift from the design (DESIGN §15.1).
 
-- **Version:** versionCode 1 (Play route setup)
-- **Play Route:** Developer account created, shared key uploaded
-- **Maps Key:** Users must create their own via Google Cloud
-- **Signing Key:** Shared key in private repo (SHA-1: 6C:48:A1:E5...)
-- **Application ID:** Changed to `uk.damiendye.autonav`
-- **Easy Read:** Reader-facing docs rewritten
-- **DESIGN Update:** Section 3 regenerated from source tree
-- **Source Comments:** Added KDoc/inline comments (90 files, +3,100 lines)
-- **Voice:** Changed to "We speak directions" (SDK silent)
+## 2026-10-25 — the reuse pass (`d573c27`)
 
-### 2026-10-25 (Evening)
+- **No change to what you see or hear.** The code was made smaller by reusing what was already there: 11,816 → 10,971 code lines (comments not counted, −7%), across 70 files; the behaviour, settings file, logs and screens are the same. The 50% cut the owner first asked for is not reachable without removing features; the owner chose the reuse pass only (DESIGN §3, the regenerated class map).
+- **Mute could no longer wedge speech** (found in passing while NavTts was simplified): muting while a *direction* was being spoken used to leave the speech queue waiting for ever, so every later alert and direction was silent until the app restarted. Now mute stops alerts, leaves the direction to finish, and the queue moves on (DESIGN §12.3).
 
-- **Reuse Pass:** 50% code reduction achieved
-- **Test Equivalence:** Fixed test arithmetic, added seams tests
-- **Unreachable Code:** Removed incident reporting, PlacesSearch.setKind, etc.
-- **More Screen:** Fixed template crash on build
-- **Banner Text:** Fixed px-to-dp conversion
-- **Contacts:** Allow contacts button, address geocaching
+## 2026-10-24 — `af4e26d`, `d305f02`
 
-### 2026-10-24 (Afternoon)
+- **README, docs/INSTALLATION.md and docs/SETTINGS.md rewritten in Easy Read** (owner: "update all documentation using the croit-easy-read skill"): short lines, one idea per sentence, plain words with every abbreviation expanded, a contents list, labelled "Technical detail" pointers to DESIGN.md, image placeholders on the harder ideas, and a first-published / last-updated footer. Facts were kept, and the stale ones fixed on the way: the GPS rate (1 Hz asked, not 10 Hz), the 3 s car-to-phone fallback with the two-fix return, pending mobile site alerts on by default, one set per file for the default OV2 download, a single "Announce speed limit changes ahead" row, and the test status (on Play's internal testing track, 214 + 30 unit tests). DESIGN.md, TESTING.md, AGENTS.md, CHECKPOINT.md and ISSUES.md keep their precise wording (owner's choice).
+- **Design document made to match the code** (owner: "the design doc must match the code"): §3's class map is regenerated from the real source tree (the old one listed planned names such as PoiAlertEngine, AutoMapRenderer and NavForegroundService); §2, §9.3 and §10.5 now say how the car session keeps location and alerts alive (there is no foreground service of our own); §12.4's POI alert on the cluster is marked designed-not-built. **Twelve Mermaid diagrams** added, drawn from the code's class names and call paths: components and the fix-to-speech sequence (§2), Room entities (§4.1), the staging swap (§4.4), the import pipeline (§5), the PGW sync (§6.1), the car screen graph and the map surface (§8), the location feeds (§10), the alert engine per candidate (§11), dispatch (§12) and the speech scheduler (§12.3). GitHub renders them in place.
+- **Source comments for contributors**: every Kotlin file carries a KDoc naming its DESIGN.md section, thread and the hard rule it upholds, with the why behind the numbers; comments only, no code change (AGENTS.md §4).
+- **AutoNavAlerts is on Google Play's internal testing track**: testers whose Google account is on the list install it from the Play Store through the link in [docs/INSTALLATION.md](docs/INSTALLATION.md), with no adb, no developer mode and no Unknown sources. Play App Signing uses the shared key, so the SHA-1 and your Maps key are unchanged (§1.3 Distribution, §13.3 "Google Play"). Release 1 is `0.0.2-2026-10-24`; release 2 adds native debug symbols to the bundle and bumps the version code (§13.3).
+- **Installing on a phone for the car:** `adb install -r -i com.android.vending …` (the Play Store recorded as installer). The phone's Customise Launcher does not keep a sideloaded Car App Library app, and Google says Unknown sources doesn't cover such apps, so a Google Play internal testing release was chosen as the route, and went live the same evening (above; §1.3 Distribution, §16 row 10). README, docs/SETTINGS.md and TESTING.md updated; `tools/bench.sh install` uses the same flag.
+- **Application ID is now `uk.damiendye.autonav`** (was `io.autonav.alerts`), for the Google Play listing (§13.3). Android sees it as a new app: install it, restore your settings backup, then uninstall the old one. Keys made by **Create a key with my Google account** are made again for the new package; a pasted key needs the new package in its Android restriction.
+- **New [docs/INSTALLATION.md](docs/INSTALLATION.md)**: the test user's guide from the Releases APK to a working car screen, with the install flag, phone setup, Android Auto's Customise Launcher check, cameras and limits, and how to send the diagnostics logs.
+- **The car view is the same with and without a route**, and it is held: tilted, heading up, at the zoom you chose, the car at one spot. The zoom is locked while the map follows the car, so the Navigation SDK's guidance auto-zoom can't change it; it unlocks while you have panned or while the route preview shows its overview (§8 "One view with and without a route").
+- **The zoom you pick with + / − lasts the whole car session**, route or no route; recenter only puts the car back (§8).
+- **The follow watchdog works during guidance too** and judges "in place" by where the car is drawn (inside the map at the locked zoom), after the SDK dropped its own guidance camera once on a bench drive (§8 "Follow watchdog").
+- **Passing alert 1 s before the camera at the current speed**, never less than 20 yd, measured along the track (§11.1). It was a fixed 20 yd, which fell between fixes at 55 mph.
+- **Phone GPS at the rate the phone offers**, never forced faster; car GPS and speed stay at the fastest rate the car provides (§10.2). It was a forced 10 Hz.
+- **The car is centred across the map panel** the host shows our map in (full width, or either side of the media panel), and the host's cards (route preview, turn card, trip card) float over the map without pushing it (§8 "Where the car sits").
+- **Our buttons and the car are back in place after the app restarts under a connected head unit**: the host's last visible areas are kept per surface size and restored (§8 "Visible and stable areas").
+- Camera markers use the supplied icon only, no speed badge, so the direction arrow's head stays clear (§7). Markers appear as soon as they are anywhere on the screen, within 3 km of the car (§8.1).
+- Limit-change announcements stop at a fork in the road instead of guessing the branch (§8.4a). Free drive re-walks the road ahead after a 10° turn (§11 step 4).
+- Pending mobile camera sites alert by default (§5.2).
+- Google sign-in for creating a Maps key no longer trips "incremental auth is not allowed" (§13.1).
+- Bench: `tools/bench.sh reload` loads a new build cleanly under a connected head unit.
 
-- **Voice Decision:** "We speak directions" (SDK silent)
-- **Car Screen:** Host cards hidden (Google's X only)
-- **One Cancel:** Our Stop X under turn card (not Google's X)
-- **GPS Rate:** Phone rate, never forced (1 Hz request)
-- **Emulator:** 3 vCPUs, selinuxuser_execheap on
-- **Maps Key:** User must create own via Google Cloud
+## 2026-10-23 — `d64f267` … `12f7702`
 
-### 2026-10-23
+- **We speak the directions ourselves**, in the phone's default TTS voice, with the SDK's voice off; one voice for directions and alerts (§12.3).
+- **Car screen like Google Maps**: the car arrow fixed in place, templates re-sent only on change, our buttons on the right whatever the driver's side (§8).
+- **Free drive measures cameras against the road ahead** (OpenStreetMap connectivity walk), not a straight line, so cameras on a nearby parallel road don't alert (§11 step 4).
+- The next speed-limit change is marked on the map (the number on a light-grey square) and announced from its own position (§8.4a).
+- Google's derived limit snaps to a real limit, from a fresh update only (§8.4).
+- Route matching locates the car once per fix (§11 step 4).
+- Settings → Connecting to a car: car set-up and head-unit debugging steps.
+- Code-review fixes across speech, alerts, location, the car session and guidance.
 
-- **Voice Implementation:** `DirectionsSpeaker` via `NavTts`
-- **Limit Marker:** Light-grey squares on map (removed chevron)
-- **Route Matcher:** Fixed U-turn bug (car pinned to wrong leg)
-- **Bench:** Verified with DHU screenshots
-- **Google Look:** Turn card teal, speed pill white, buttons right-side
+## 2026-10-13 — `61a60a0` … `7172fda`
 
-### 2026-10-13
+- **Diagnostics**: two always-on 15-second logs on the phone (`debug-nav.log`, `alert-debug.log`), a drive recorder and replay, Settings → Diagnostics (§15.5).
+- **Alert engine rebuilt** from the first real-car drive: verdicts per camera, the trace, the corridor, the trigger ratchet, the tracked latch, state hygiene (§11).
+- **Hard rules**: nothing on the car screen that doesn't work, nothing shown twice, one cancel (Google's X), no shake (§1.3, §8).
+- Lead-time slider for the 1st and 2nd alerts (seconds at the current speed); limit-changes-ahead switch (§11.1, §13).
+- The SDK's own on-map controls are turned off (dead on Android Auto); our speed panel, banner and buttons instead (§8).
+- Markers: emphasis from the engine's verdict; cameras facing away drawn dimmed with their arrow, never hidden (§8.1).
+- Speech: the scheduler, interruption handling, staleness by distance; limit changes spoken as their own kind (§12.3).
+- More screen: live GPS and Alerts rows; Recents reload; Settings tab tidied; About shows the build.
+- Bench realism for `drive.py` (noise, dropouts, car lag), recording/replay, scripted scenarios, `--es import`.
+- Code shrink: dead code deleted, duplicated helpers merged.
 
-- **Phase II:** Guidance/Map/Session/Screens (Agent D)
-- **Phase II:** Location/Alerts/Speech/Markers (Agent E)
-- **Contracts:** Public APIs unchanged (AlertCoordinator, PoiMarkerLayer, etc.)
-- **Guidance Start:** Only on `RouteStatus.OK`
-- **Location Source:** `AdaptiveLocationSource` (phone rate)
-- **Alert Dispatch:** Verdict-driven, direction hard rule
-- **Speech Scheduler:** Watchdog, language fallback
-- **Markers:** Verdict-driven emphasis, WRONG_DIRECTION dimmed
-- **List Screens:** Live GPS row, Alerts row, Recents reload
+## 2026-10-12 — `f32d05f` … `9f8ad49`
 
-### Earlier Sessions
+- **UK speed limits from OpenStreetMap** (one Geofabrik download, no live lookups) shown next to the speed when Google and the cameras have none (§8.4a).
+- EV-efficient and toll-avoiding routing; time-based alerts; traffic layer always on; the alert banner placed from the start (§8, §11).
+- Home and Work from Google tried and removed (sign-in and API cost); the Google Cloud pieces cleaned up.
+- About shows the git commit the app was built from.
+- Design written for the first real-car drive's findings (§16 rows 22–27).
 
-- **Session 1-4:** Foundation, importers, basic alerts
-- **Session 5-8:** Car UI, speed panel, map buttons
-- **Session 9-12:** Code reduction, test parity
-- **Session 13-15:** Deprecation review, PGW audit
+## 2026-10-11 — `dea99f6` … `71a4105` (first build)
 
----
-
-*This changelog is maintained by Qwen3.5 4B (NPU) and Claude. All technical decisions have been reviewed and approved.*
+- Android Auto navigation with direction-aware POI alerts, three stages, the direction hard rule (§11).
+- Car speed and car GPS from the head unit when the car provides them (§10).
+- PocketGPSWorld sync: TomTom OV2 download with direction, make and camera ids; one set per file, never merged; the download's own icons per set (§5.2, §6).
+- Manual import of iGO, OV2, KML, GPX, CSV and zips; names from the files; swipe-left to delete a set (§5).
+- One-tap camera reports in the car with a spoken comment; review and send on the phone only (§8.5).
+- Setup: accept the navigation terms once; per-permission status.
+- Quarterly GitHub Actions watch for Navigation SDK incident reporting on Android Auto (free runner, 10-minute cap).
+- Test bench: emulator + Desktop Head Unit scripts, `drive.py`, settings docs, CHECKPOINT.md.

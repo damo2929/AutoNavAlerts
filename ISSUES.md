@@ -31,7 +31,7 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. E
 |---|---|---|
 | D1 | Oneway data in the limit file for the fork test (B4): rebuild the OSM limit download with a oneway flag? | DESIGN §16 row 28 |
 | D2 | Our POI alerts in the host's turn card: no custom field exists; car `Alert` + heads-up is the fallback | DESIGN §16 row 3 |
-| D3 | Camera report submission form fields: the `SubmitCamera` POST (`/modules.php?name=Cameras&op=SubmitCamera`) expects `idCam`, `POISubmitted`, `userid` and possibly extras; `FakePgwSite.submitForm` mocks it for tests (hard rule 6). Confirm field names and whether the site auto-submits on capture or requires review first | DESIGN §16 row 19; TESTING A13 |
+| D3 | Submitting camera reports to PocketGPSWorld automatically: the camera-ID lookup endpoint, the success text and whether automated sending is allowed are unknown; review-first with "Open in browser" meanwhile | DESIGN §16 row 19 |
 | D4 | Camera alerts in the cluster's media card: unknown whether the cluster takes a `MediaSession` from a non-media app | DESIGN §16 row 27 |
 | ~~D5~~ | Resolved 2026-10-25 (owner): `StopReason.SESSION_DESTROY` removed; a destroyed session leaves guidance to the SDK as before | DESIGN §9.3 |
 | ~~D6~~ | Resolved 2026-10-25 (owner): `PlacesSearch.setKind`/`restore` removed; the `FAVOURITE` kind, icon and list order stay for rows from older data. A Favourite action means building the place detail first | DESIGN §8.2 |
