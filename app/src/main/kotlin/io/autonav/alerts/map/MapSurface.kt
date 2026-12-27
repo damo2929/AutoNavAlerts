@@ -175,7 +175,10 @@ class MapSurface(
      * satellite toggle, the zoom/recenter column under it and the Stop X under the turn card (§8 "Map
      * buttons"; none of the last two below car API 5).
      */
-    private class Overlays(val panel: SpeedPanelView, val banner: AlertBannerView, val toggle: MapTypeButtonView, val buttons: List<MapButton>, val stop: MapButtonView?)
+    private class Overlays(val panel: SpeedPanelView, val banner: AlertBannerView, val toggle: MapTypeButtonView, val buttons: List<MapButton>, val stop: MapButtonView?) {
+        /** Every button of ours in the car's day or night colours (§8 "Map buttons"). */
+        fun setDark(dark: Boolean) = (buttons + listOfNotNull(toggle, stop)).forEach { it.dark = dark }
+    }
     private var overlays: Overlays? = null
     /** The speed panel at the bottom right (DESIGN.md §8.4), or null before the map exists; `NavSession` posts updates to it. */
     val speedPanel: SpeedPanelView? get() = overlays?.panel
@@ -332,7 +335,7 @@ class MapSurface(
         // The Stop X: top left under the host's turn card, the owner's one exception to hard rule 4 (§8).
         val stop = if (!takesTaps) null else MapButtonView(pres.context, R.drawable.ic_action_close) { onStopTap?.invoke() }.apply { isVisible = stopVisible }
             .also { root.addView(it, lp(Gravity.TOP or Gravity.START)) }
-        overlays = Overlays(panel, banner, toggle, buttons, stop)
+        overlays = Overlays(panel, banner, toggle, buttons, stop).also { it.setDark(dark) }
         layoutOverlays()
         pres.show()
         presentation = pres
@@ -510,11 +513,12 @@ class MapSurface(
         log("tap ${x.toInt()},${y.toInt()} hit=$name")
     }
 
-    /** Day or night from the car: the map follows it (DESIGN.md §8); our buttons are always dark. */
+    /** Day or night from the car: the map and all our buttons follow it (DESIGN.md §8). */
     fun setDark(dark: Boolean) {
         if (dark == this.dark) return
         this.dark = dark
         log("dark=$dark")
+        main.post { overlays?.setDark(this.dark) }
         navView?.let { v -> main.post { findNavigationView(v)?.let(::applyNightMode) } }
     }
 

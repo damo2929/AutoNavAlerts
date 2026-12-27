@@ -6,7 +6,6 @@ package io.autonav.alerts.map
 import android.app.Application
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Paint
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,11 +63,34 @@ class MapButtonsTest {
         assertEquals(112, b.measuredHeight)
     }
 
-    /** Always dark, like the host's own buttons (owner, 2026-10-27). */
-    @Test fun theDiscIsDarkWithNoEdge() {
-        val disc = RecordingCanvas.frameOf(MapButtonView(context, R.drawable.ic_action_zoom_in) {}).circles.single()
-        assertEquals(night, disc.color)
-        assertEquals(Paint.Style.FILL, disc.style)
+    private fun all() = listOf(MapButtonView(context, R.drawable.ic_action_zoom_in) {}, ZoomPillView(context) {}, MapTypeButtonView(context))
+
+    /** All our buttons change together with the host's (owner, 2026-12-26). */
+    @Test fun everyButtonIsDarkByNightAndLightWithAnEdgeByDay() {
+        for (b in all()) {
+            assertEquals(listOf(night), RecordingCanvas.frameOf(b).roundRects.map { it.color })
+            b.dark = false
+            assertEquals(listOf(MapButton.DAY_BG, MapButton.DAY_EDGE), RecordingCanvas.frameOf(b).roundRects.map { it.color })
+            b.dark = true
+            assertEquals(listOf(night), RecordingCanvas.frameOf(b).roundRects.map { it.color })
+        }
+    }
+
+    @Test fun aButtonRedrawsOnlyWhenTheColoursChange() {
+        for (b in all()) {
+            shadowOf(b).clearWasInvalidated()
+            b.dark = true
+            assertFalse("unchanged (hard rule 3)", shadowOf(b).wasInvalidated())
+            b.dark = false
+            assertTrue(shadowOf(b).wasInvalidated())
+        }
+    }
+
+    @Test fun byDayTheLabelAndHairlineAreDark() {
+        val t = MapTypeButtonView(context).apply { dark = false }
+        assertEquals(MapButton.DAY_INK, RecordingCanvas.frameOf(t).texts.single().color)
+        val z = ZoomPillView(context) {}.apply { dark = false }
+        assertEquals(Color.argb(90, 24, 26, 28), RecordingCanvas.frameOf(z).ops.single { it.kind == "rect" }.color)
     }
 
     @Test fun recenterRunsItsTapAction() {
