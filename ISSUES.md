@@ -1,6 +1,6 @@
 # Outstanding issues
 
-What is known to be wrong, undecided, unverified or unbuilt, as of 2026-10-25. Each line says where the detail lives (DESIGN.md §16 rows, CHECKPOINT.md sections, TESTING.md rows). Fixed items move to CHANGELOG.md; this file only lists what is still open.
+What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. Each line says where the detail lives (DESIGN.md §16 rows, CHECKPOINT.md sections, TESTING.md rows). Fixed items move to CHANGELOG.md; this file only lists what is still open.
 
 ## 1. Bugs seen, not yet explained or fixed
 
@@ -20,6 +20,9 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-10-25. E
 | B16 | **A limit change announced while parked** (speed 0, held heading) | `LimitAnnouncer` has no moving check; not fixed | DESIGN §8.4a |
 | B17 | **The panel showed 60 on a road OpenStreetMap has at 50**, from a pending mobile site's own limit, which ranks above OSM | Owner's call: should an unverified site's limit beat OSM's? | DESIGN §8.4 |
 | B21 | **Average-speed cameras imported by hand never open a zone**: only downloaded sets get the zone role (`PoiRepository.storeImport`), though the Cameras tab offers the import as cameras | Same check; owner's call | DESIGN §11 step 8, §13 item 8 |
+| B22 | **More can open scrolled down** on the MG's screen size, so POI layers is out of sight above | Seen on the bench, 2026-12-27; Android Auto seems to keep the list's place; not traced | DESIGN §8 |
+| B23 | **A low bridge is drawn as a speed sign** when its set has no picture of its own: a 13 ft bridge shows "13" in a red ring | Seen with made-up bridges, 2026-12-27; not checked with a real download, which brings its own icons | DESIGN §6.5, §5.2a |
+| B24 | `SearchAndContactsScreenTest.submitShowsSearchingThenNoResultsForTheText` can fail on a busy machine: the search ends before "Searching…" is read | The test's timing, not the app; passed on every later run | DESIGN §15.1 |
 
 ## 2. Waiting on the owner's decision
 
@@ -56,6 +59,7 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-10-25. E
 | C1 | Everything in TESTING §6.12 (the real-car protocol): the first drive's bugs (DESIGN §16 rows 22, 24, 25) were designed and built but not yet driven again | TESTING §6.12 |
 | C2 | **The XPENG's car-screen size** (17 in): the `Map surface W×H dpi=` line from its next log. The MG's is known: 1920×720 at 240 dpi | DESIGN §1.3; CHECKPOINT §4n |
 | C5 | **The right-hand-drive centring fix in the owner's car** (bench only so far): split at the start, and opened and closed during a route | DESIGN §8; TESTING U13 |
+| C6 | **versionCode 6 in the MG**: the last alert finished before the camera, and POI layers opening when parked (a car that never reports being parked would keep it shut) | DESIGN §8, §11.1; TESTING A14 |
 | C3 | Phone GPS at the phone's own rate (1 Hz asked, faster accepted) on the owner's phone: the More → GPS row's actual rate | DESIGN §10.2; TESTING X7 |
 | C4 | Phone Reports tab: Review and **Send** submits a real report to PocketGPSWorld, so only deliberately | CHECKPOINT §4 item 5 |
 

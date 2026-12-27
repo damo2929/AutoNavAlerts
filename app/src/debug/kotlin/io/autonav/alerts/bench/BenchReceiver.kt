@@ -68,6 +68,7 @@ import java.util.Random
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez route true   # the SDK's current route to files/bench/route.csv (drive.py --route app)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez engine true  # the alert engine's snapshot to alert-debug and logcat
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es import f.gpx  # import files/bench/f.gpx as a set (see the import branch)
+ *   adb shell am broadcast -a io.autonav.alerts.BENCH --es bridges b.zip --ei vehicle 320  # made-up low bridges from files/bench/b.zip, vehicle 3.2 m
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez follow false  # stop the map following (true: like recenter)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es viewport 12,88,12,120  # experiment: the SDK's layout-delegate viewport (off: remove)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ef zoomcap 21     # lift the zoom cap for a look above 17.5 (17.5 restores it)
@@ -131,6 +132,18 @@ class BenchReceiver : BroadcastReceiver() {
                 App.appScope.launch(Dispatchers.IO) { Log.i(TAG, "OSM $osm: ${repo.stats()}") }
             }
             import != null -> import(context, deps, intent, import)
+            // Made-up low bridges from files/bench/<zip> (one OV2 per height, §6.5), and the vehicle height in cm, for
+            // screenshots without anyone's PocketGPSWorld data.
+            intent.hasExtra("bridges") -> {
+                val zip = File(context.filesDir, "bench/${intent.getStringExtra("bridges")}")
+                val cm = intent.getIntExtra("vehicle", 0)
+                App.appScope.launch {
+                    if (cm > 0) deps.settings().update { it.copy(vehicleHeightCm = cm) }
+                    val out = deps.pois().importBridgeZip(zip, "Demo bridges")
+                    Log.i(TAG, "Bridges ${zip.name}: ${out.message}")
+                    deps.eventLog().record(EventLog.Channel.NAV, "Bench", "Bridges ${zip.name}: ${out.message}")
+                }
+            }
             intent.getBooleanExtra("route", false) -> {
                 // The SDK's current route for tools/drive.py --route (DESIGN.md §15, 2026-11-01), so the bench drive
                 // follows the route the app guides on. files/bench/route.csv, "lat,lon" per point; empty with no route.

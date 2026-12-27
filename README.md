@@ -35,10 +35,11 @@ It is built on Google's Navigation SDK (software development kit) and the Androi
 The app is on Google Play's **internal testing track**.
 Testers install it from the Play Store by invitation.
 
-It has been driven in a real car once (an XPENG G6, 2026-10-12) and tested many times on the bench.
+It has been driven in two real cars (an XPENG G6 and an MG) and tested many times on the bench.
+The newest version, 0.1.0-2026-12-27, has only been on the bench so far.
 The bench is a Desktop Head Unit on a computer, with a phone or an emulator.
 
-The core logic has 214 unit tests. The Android side has 30 more.
+The core logic has 556 unit tests. The Android side has 596 more.
 
 It is a test build, so please expect some problems.
 

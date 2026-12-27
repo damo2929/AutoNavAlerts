@@ -2,6 +2,11 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## 2026-12-27
+
+- **Version 0.1.0-2026-12-27 (versionCode 6)** on Google Play internal testing and GitHub Releases, with everything under 2026-12-26.
+- **POI layers closes if it is opened while the car is already moving**, when Android Auto doesn't know you're driving (DESIGN §8).
+
 ## 2026-12-26
 
 - **Our map buttons follow light and dark like Android Auto's own**: Satellite, zoom, recenter and the Stop X are white with dark icons by day and dark with white icons at night. They were dark all the time (DESIGN §8).

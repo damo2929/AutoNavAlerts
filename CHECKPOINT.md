@@ -1,13 +1,13 @@
-# Checkpoint: session 13 (2026-12-24, PC `fedora`: alerts one after another, the car centres itself, Navigation SDK 8.2.0, arm64 only; **all merged to `main` and pushed; read §4l first**); earlier sessions below
+# Checkpoint: session 15 (2026-12-27, DamiensLaptop: **versionCode 6 live on Play internal testing and on GitHub Releases; everything on `main` and pushed; read §4o first**); earlier sessions below
 
 > Read this first when resuming. Then read [DESIGN.md](DESIGN.md) (the source of truth), [TESTING.md](TESTING.md) (the bench guide) and [docs/SETTINGS.md](docs/SETTINGS.md).
 > The code is AI-assisted (Claude). Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.**
 
 ## 1. Where things stand
 
-- **Repo:** `git@github.com:damo2929/AutoNavAlerts.git`. Everything is on `main` (2026-12-24, §4l). `more_playing` stays as an old local branch; what was still wanted from it is listed in §4l "Next".
+- **Repo:** `git@github.com:damo2929/AutoNavAlerts.git`. Everything is on `main` (2026-12-27, §4o). Its history was rewritten on 2026-12-26: never merge or push from an older clone. `more_playing` stays as an old local branch; what was still wanted from it is listed in §4l "Next".
 - **Build:** `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` is green (§4l).
-- **Version:** 0.1.0-2026-12-24.2, versionCode 5, built and signed (§4m). Live on Play internal testing since 2026-12-24, and on GitHub as a pre-release.
+- **Version:** 0.1.0-2026-12-27, versionCode 6, commit `db9e65c`, built and signed (§4o). Live on Play internal testing and on GitHub Releases since 2026-12-27.
 
 **Test bench on this PC:**
 - Android SDK in `~/Android/Sdk`.
@@ -382,7 +382,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 
 ## 4n. Session 14 (2026-12-26, DamiensLaptop): drive logs read, right-hand-drive centring, car height, alert card, zoom 16
 
-**Not committed; the owner's phone still has versionCode 5, without any of this.**
+**Committed (`8e13e80`) and in versionCode 6 (§4o).**
 
 - **The owner's drive logs** (release build, no route set; kept out of the repo): 18 of 18 alert stages on six camera approaches spoken, four ONE_WAY cameras facing away silent, no crash. The car was the MG (10 in): 1920×720 at 240 dpi. To work on: ISSUES B15 to B18.
 - **The car left of the map's middle in the owner's right-hand-drive car: fixed.** Cause and rules: DESIGN §8 "The car centres itself" 6. The old code reproduced it on the bench (aimed at 960 of 1203 on 7 of 8 openings).
@@ -403,6 +403,22 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Android Auto 18.3.665024 on the phone and, copied from it, on the emulator** (was 18.0.664204). Play refuses it on the emulator ("no longer compatible with your device"). The owner's account is an Android Auto beta tester. The emulator now has the debug build, not the release one.
 - **Bench notes:** with the phone attached set `ANDROID_SERIAL=emulator-5554` (`bench.sh phone` waits for ever otherwise). DHU taps are in screenshot pixels: on `mg` the layout button is `tap 1848 735`, our rail icon `tap 1848 416`.
 - **Next:** a release build (bump `versionCode`) to Play, then the owner's car: split screen at the start, and opened during a route.
+
+## 4o. Session 15 (2026-12-26 to 27, DamiensLaptop): the 5 s alert, the UI checked against the code, versionCode 6
+
+**All on `main` and released. Not yet driven in a car.**
+
+- **Final alert 5 s before the camera** (`60f5263`): 5.2 to 5.9 s on the bench at 45 mph, the voice done 2.2 to 2.9 s before (DESIGN §11.1).
+- **Every phone and car text read against the code** (`d3be35d`): the Cameras page and Settings corrected; the settings backup does hold the PocketGPSWorld login (now tested); a download whose files all fail no longer removes the cameras already there (DESIGN §13, §5.2).
+- **km/h units** (`8826754`): camera reports save the limit in real mph; More → GPS, the slider's examples and the minimum follow the units (DESIGN §8.5).
+- **POI layers only while parked** (`8826754`, `db9e65c`): the host's parked-only tap, and the page closes itself once the car moves or when opened on the move (DESIGN §8). Android Auto 18.3's list limit is 1000 rows, parked and restricted; the "6 while driving" in the design was never measured.
+- **Light and dark** (`31e414d`, `e65ba68`): list icons tinted by the host; Satellite, zoom, recenter and the Stop X follow the car's mode, right from the first picture on a cold open (DESIGN §8).
+- **Screen sizes:** 1280×720 (802 / 802) and 720×1080 portrait (960 / 958 to 960) pass, free drive and route, light and dark, with the music card open only.
+- **versionCode 6, checked as a release build on the emulator:** free drive, a route, alerts, light and dark, parked-only, and the full speed limit download (X16a: 1,346,980 roads, 29 MB). No crash. 1152 tests (core 556, app 596).
+- **Screenshots for the public** are in `docs/images`, taken with made-up cameras and bridges. The forum post links to them on `main`: don't move or rename them.
+- **Bench state:** emulator running with the **release** build of versionCode 6 and made-up cameras and bridges (vehicle height 10 ft 2 in). The camera database it had before is moved aside in the app's own `files/real-poi`, to be deleted. A debug build goes back with `tools/bench.sh reload`. The emulator died once and was restarted; nothing was lost.
+- **Bench notes:** `tools/drive.py` started through `setsid` must be stopped by its own process, not the pid file. On `mg` the More list can open scrolled down, so tap its rows at 1080p. A test needing Android Auto to think it is driving: `dhu "restrict all"`.
+- **Next:** versionCode 6 in the owner's MG: the car in the middle of the map, the last alert finished before the camera, POI layers opening when parked. Then ISSUES B15 to B17 and B21.
 
 ## 5. Decisions and rules the user has set (don't undo these)
 
@@ -432,7 +448,9 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **HARD RULE: the car centres itself in the middle of the map, regardless of what Android Auto reports** (owner, 2026-10-27, and 2026-12-24: "its a hard requirement that it self centres regardless"). DESIGN §8 "The car centres itself".
 - **HARD RULE: no shake on the car screen** (user, 2026-10-13: "make sure it's a hard requirement not to cause the shake"): never re-send a template or redraw a view on a timer with unchanged content; invalidate only when a visible line changed (the More screen's 1 Hz ticker did it and the rows juddered while parked).
 - **HARD RULE: nothing from the owner's drives goes into the repo** (owner, 2026-12-26: "ensure data about my drives doesn't get into the repo, only 1 minute around the cameras"). Not in code, tests, docs, commit messages or issues: no logs, recordings, positions, place or road names, clock times, trip lengths, stops, or where the car was parked. **The one exception: what happened within one minute either side of a camera**, and then only speeds, distances and seconds to the camera, never which camera, where or when. Screen sizes and area reports are about the car's screen, not the drive. Drive logs stay in a scratch folder outside the repo.
-- **HARD RULE: one cancel on the car screen** (owner, 2026-10-13). **Since 2026-10-27 it is our dark Stop X under the turn card**; the trip's time, distance and arrival are on the turn card and the host's bottom card, with Google's X, is not sent. The X is the one button allowed on the left. Map buttons are always dark. DESIGN §8.
+- **HARD RULE: one cancel on the car screen** (owner, 2026-10-13). **Since 2026-10-27 it is our Stop X under the turn card**; the trip's time, distance and arrival are on the turn card and the host's bottom card, with Google's X, is not sent. The X is the one button allowed on the left. DESIGN §8.
+- **Our map buttons follow light and dark with Android Auto's own** (owner, 2026-12-26: "all our icons should behave the same"); they were always dark from 2026-10-27. DESIGN §8.
+- **POI settings can't be changed in the car while moving** (owner, 2026-12-26). DESIGN §8.
 - **Passing alert at least 5 s before the camera, ≥ 50 yd** (owner, 2026-12-26), fired on the last fix before the mark; 1st and 2nd measured out from it. Was 3 s (owner, 2026-11-01: "it needs to fire at 50 yards at 10mph and then work out my speed there after", "the rest of the alert stages should then work out from that"; chose 50 yd floor + time to speak, and passing + N s / N/2 s). Was 1 s, ≥ 20 yd. DESIGN §11.1.
 - **Two alerts at once: one after another, most important first** (owner, 2026-12-24): the cards follow the voice, and a passing alert cuts in at once on anything less important being spoken, which is then said again if it still matters. DESIGN §12.1, §12.3.
 - **arm64-v8a only**, release and debug (owner, 2026-12-24: "only build for arm64"); APK under 50 MB. DESIGN §14.
