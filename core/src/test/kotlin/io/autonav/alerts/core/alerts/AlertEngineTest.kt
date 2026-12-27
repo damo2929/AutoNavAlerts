@@ -1,5 +1,6 @@
 // Copyright 2026 Damien Dye
 // SPDX-License-Identifier: Apache-2.0
+// Joint co-developed by Damien Dye and AI assistants (Claude, Qwen3.5 4B)
 
 package io.autonav.alerts.core.alerts
 
@@ -174,7 +175,7 @@ class AlertEngineTest {
 
     @Test
     fun mobileSiteBesideTheRoadStillAlerts() {
-        // A mobile van site 62 m to the side (bridge / lay-by), like the M40 site found on the bench.
+        // A mobile van site 62 m to the side (bridge / lay-by), like the mock PGW King's Sutton Bridge near Banbury.
         val mobile = camera(eastM = 62.0).copy(sideToleranceM = 100.0)
         val kinds = drive(AlertEngine(), listOf(mobile)).kinds()
         assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND), kinds.take(2))

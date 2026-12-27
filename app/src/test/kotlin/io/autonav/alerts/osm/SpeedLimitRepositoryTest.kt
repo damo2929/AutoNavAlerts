@@ -1,5 +1,6 @@
 // Copyright 2026 Damien Dye
 // SPDX-License-Identifier: Apache-2.0
+// Joint co-developed by Damien Dye and AI assistants (Claude, Qwen3.5 4B)
 package io.autonav.alerts.osm
 
 import android.app.Application

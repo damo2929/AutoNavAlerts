@@ -11,9 +11,11 @@ The app is written in Kotlin.
 It is built on Google's Navigation SDK (software development kit) and the Android for Cars App Library.
 
 > **AI-assisted code.**
-> This project is written with the help of Claude, Anthropic's AI assistant, through Claude Code.
+> This project is written with the help of:
+> - **Claude** (Anthropic's AI assistant, through Claude Code)
+> - **Qwen3.5 4B** (local AI running on NPU)
 > A person reviews, tests and is responsible for the code.
-> Commits with AI-generated changes carry a `Co-Authored-By: Claude` line.
+> Commits with AI-generated changes carry a `Co-Authored-By` line.
 
 ## What is in this document
 
