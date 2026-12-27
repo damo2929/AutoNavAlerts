@@ -13,6 +13,7 @@ import kotlin.math.sin
  * (its own position when the lookahead gives one, else the car's position moved [distanceM] along
  * its heading, matched within [sameChangeM]), and
  * only once the change is within max([minM], speed × [leadS]). Null speed or heading → never.
+ * A parked car (speed 0) → never (B16, 2026-12-27).
  *
  * Owned by `NavSession`, which evaluates the lookahead once a second (never per fix, §8.4a) and,
  * when this says yes, speaks [text] through `NavTts` as `AlertKind.LIMIT_CHANGE` at a camera
@@ -46,6 +47,8 @@ class LimitAnnouncer(
         changeLat: Double = Double.NaN, changeLon: Double = Double.NaN,
     ): Boolean {
         if (headingDeg == null) return false
+        // B16: don't announce while parked (speed 0 with a held heading).
+        if (speedMps <= 0.0) return false
         // Not yet: the change is further than 300 m and more than 12 s away at this speed (§8.4a).
         if (distanceM > maxOf(minM, speedMps * leadS)) return false
         // The change's own position: a projection along the heading moves when the road turns

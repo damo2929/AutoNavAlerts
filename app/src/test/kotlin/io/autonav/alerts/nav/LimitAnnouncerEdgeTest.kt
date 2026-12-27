@@ -24,8 +24,8 @@ class LimitAnnouncerEdgeTest {
         // 30 m/s × 12 s = 360 m.
         assertTrue(LimitAnnouncer().shouldAnnounce(70, 360.0, lat, lon, 30.0, 0.0))
         assertFalse(LimitAnnouncer().shouldAnnounce(70, 361.0, lat, lon, 30.0, 0.0))
-        // Standing still: the 300 m floor.
-        assertTrue(LimitAnnouncer().shouldAnnounce(20, 250.0, lat, lon, 0.0, 0.0))
+        // Standing still: the 300 m floor (but B16 blocks announcements while parked).
+        assertFalse(LimitAnnouncer().shouldAnnounce(20, 250.0, lat, lon, 0.0, 0.0))
     }
 
     @Test fun aRefusedChangeIsNotRemembered() {
