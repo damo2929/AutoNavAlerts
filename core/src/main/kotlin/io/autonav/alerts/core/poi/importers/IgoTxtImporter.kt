@@ -51,7 +51,7 @@ class IgoTxtImporter(private val speedUnit: SpeedUnit = SpeedUnit.MPH) {
             }
             val type = f[2].trim()
             if (type.toIntOrNull() == null) {
-                // PGW watermark row, e.g. "0.72185,51.51508,Copyright PocketGPSWorld.com,,"
+                // PGW watermark row, like "0.70001,51.50001,Copyright Example,," (made-up values)
                 silentlySkipped++
                 return@forEach
             }

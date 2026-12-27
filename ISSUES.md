@@ -23,6 +23,7 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. E
 | B22 | **More can open scrolled down** on the MG's screen size, so POI layers is out of sight above | Seen on the bench, 2026-12-27; Android Auto seems to keep the list's place; not traced | DESIGN §8 |
 | B23 | **A low bridge is drawn as a speed sign** when its set has no picture of its own: a 13 ft bridge shows "13" in a red ring | Seen with made-up bridges, 2026-12-27; not checked with a real download, which brings its own icons | DESIGN §6.5, §5.2a |
 | B24 | `SearchAndContactsScreenTest.submitShowsSearchingThenNoResultsForTheText` can fail on a busy machine: the search ends before "Searching…" is read | The test's timing, not the app; passed on every later run | DESIGN §15.1 |
+| B25 | **The copyright row's position is in the installed OV2 camera list twice**, though the importer is meant to skip that row | Seen on 24.101, 2026-12-27; not traced. Possibly real entries PGW puts there; no alert is known from it | DESIGN §5.2, §5.2a |
 
 ## 2. Waiting on the owner's decision
 
