@@ -62,6 +62,7 @@ The core logic has 516 unit tests. The Android side has 574 more.
 | You want to | Read |
 |---|---|
 | See every screen and learn to use the app | [docs/MANUAL.md](docs/MANUAL.md) |
+| Know what the app does with your data | [docs/PRIVACY.md](docs/PRIVACY.md) |
 | Install this version | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
 | Understand every setting | [docs/SETTINGS.md](docs/SETTINGS.md) |
 | Know what changed, by day | [CHANGELOG.md](CHANGELOG.md) |

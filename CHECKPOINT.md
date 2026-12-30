@@ -11,6 +11,7 @@
 - **Tests:** 516 in `:core` (5 skipped, they need real files) and 574 in `:app`, all passing.
 - **Released:** the Mapbox version 0.1.0-2026-12-30.2, versionCode 8, on GitHub Releases; its Play bundle is built, and uploading it is the owner's. Google Play still has the Google version, versionCode 6, unless the owner has uploaded since. The release APK is 49.99 MB, right at the 50 MB rule.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night, on satellite, or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
+- **Google Play, in hand:** a draft internal testing release for versionCode 8 has its name and notes and waits for the bundle, which the owner uploads by hand (over the browser tool's 10 MB). The declarations for a public test are partly filled in; DESIGN §13.3 has the list.
 - **Never tried:** a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
 

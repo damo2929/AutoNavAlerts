@@ -481,6 +481,8 @@ You see "Searching…" and then results or "No results for …", never a silent 
 
 ## 7. Storage and privacy
 
+The full policy is in [PRIVACY.md](PRIVACY.md).
+
 - Settings are stored in app-private storage.
 - The Mapbox token, the PocketGPSWorld login and its session are encrypted with a key held in the Android Keystore.
 - The POI database, settings and secrets are excluded from Android cloud backup and device-to-device transfer, as the PocketGPSWorld licence requires. After a reinstall or on a new phone, restore your own settings backup (section 1.7), or enter the token and login again, then sync.

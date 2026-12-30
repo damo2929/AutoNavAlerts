@@ -1,0 +1,68 @@
+# AutoNavAlerts privacy policy
+
+This policy covers the AutoNavAlerts app for Android, package `uk.damiendye.autonav`, from version 0.1.0-2026-12-30.2.
+The app is made by Damien Dye, a private developer in the United Kingdom.
+
+Last changed: 30th December 2026.
+
+## In short
+
+- **The developer collects nothing.** There is no server of ours, no account with us, no advertising and no analytics of ours.
+- **Mapbox gets your position and speed** while the map or navigation runs, because it supplies the maps and routes. You use your own Mapbox account.
+- **Your cameras, your imported places and your drive logs stay on your phone** unless you send or share them yourself.
+
+## What the app uses, and why
+
+| What | Why | Where it goes |
+|---|---|---|
+| **Your precise position, direction and speed**, also while the app is in the background or the screen is off | To show you on the map, guide you, and warn you about cameras and low bridges during a drive | Mapbox, while the map or navigation runs. Also kept in the logs on your phone |
+| **Your car's speed, GPS position and fuel type**, when the car shares them | A more accurate speed and position | The speed and position are used in place of the phone's, and go to Mapbox the same way. The fuel type stays on your phone |
+| **What you search for, and where you ask to go** | To find the place and work out a route | Mapbox. Recent places are kept on your phone |
+| **Your contacts' names and postal addresses**, only if you allow it | To drive to a contact | Read on your phone. Only the address you pick is sent to Mapbox, to find it on the map. Names and other contacts are never sent |
+| **Your vehicle's height**, if you set it | To warn about low bridges and avoid them | Your phone, and Mapbox with a route request |
+| **Your Mapbox token** | To use Mapbox on your account | Encrypted on your phone. Sent to Mapbox only |
+| **Your PocketGPSWorld login**, if you use it | To download the cameras and bridges you subscribe to | Encrypted on your phone. Sent to PocketGPSWorld only |
+| **Camera reports you save** | So you can report a camera you have seen | Your phone. Sent to PocketGPSWorld only when you press **Send** |
+| **Traffic reports you make** | To tell Mapbox about a jam or a closed road | Mapbox, with the place, when you pick one |
+
+The app has no advertising and does not use an advertising ID.
+It does not sell your data.
+
+## Position in the background
+
+The app reads your position in the background so that guidance and alerts carry on during a drive when another app is on the screen, or the phone's screen is off.
+It does this while your phone is connected to the car or a route is running.
+You can refuse this in Android's settings. Alerts may then stop when the app is not on the screen.
+
+## Other companies
+
+- **Mapbox** supplies maps, search, routes and traffic. Its SDK also sends usage statistics, which can include positions. You can turn those off in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
+- **PocketGPSWorld** supplies cameras and bridges, if you subscribe. See its own site, [pocketgpsworld.com](https://www.pocketgpsworld.com/).
+- **Geofabrik** supplies the OpenStreetMap speed limits, if you download them. It sees the download, not your position.
+- **Android Auto**, made by Google, shows the app in your car. See [Google's privacy policy](https://policies.google.com/privacy).
+
+Each of these also sees your internet address, as any site you connect to does.
+All connections are encrypted.
+
+## Logs and recordings
+
+The app keeps two logs on your phone, to help find faults. They record where you drove, which cameras you passed and your speed.
+They are limited in size, and the oldest part is overwritten.
+A drive recording is made only if you turn it on.
+None of this leaves your phone unless you press **Save** or **Share**.
+
+## Keeping and deleting
+
+- Everything the app stores stays until you delete it in the app, clear the app's data, or uninstall it. Uninstalling removes all of it.
+- It is left out of Android's cloud backup.
+- A settings backup is made only when you ask for one. **That file holds your Mapbox token and PocketGPSWorld password in plain text, so keep it private.**
+- To delete what Mapbox or PocketGPSWorld holds, ask them, or close your account with them. We hold nothing, so we have nothing to delete.
+
+## Children
+
+The app is for drivers. It is not meant for children.
+
+## Questions and changes
+
+Ask at [github.com/damo2929/AutoNavAlerts/issues](https://github.com/damo2929/AutoNavAlerts/issues). Please don't put personal details there, because anyone can read it.
+If this policy changes, the new text and its date will be on this page. Every earlier version can be seen in the page's history.
