@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 
 /**
  * The More screen as the host receives it (DESIGN.md §8 screen table and "Hard rule: no shake", §12.1, §12.3):
- * its four rows, mute only where the map has no button for it, the live Alerts
+ * its five rows, mute only where the map has no button for it, the live Alerts
  * and GPS lines, and above all the ticker that re-sends the template only when a live line changed and only while
  * the screen is showing (hard rule 3), and the settings collector that re-sends only for mute or satellite.
  * Robolectric main looper; the ticker's `delay` runs on the looper's clock.
@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
 class MoreScreenTest {
     private var rig = CarScreenRig()
 
-    /** A car whose map takes no taps, so mute and satellite are rows here. */
+    /** A car whose map takes no taps, so mute is a row here. */
     private fun oldCar() { rig = CarScreenRig(apiLevel = 4) }
 
     private fun open(): Pair<MoreScreen, androidx.car.app.testing.ScreenController> {
@@ -66,16 +66,16 @@ class MoreScreenTest {
         assertTrue("no template actions", t.actions.isEmpty())
     }
 
-    /** Four, and never six: from six the host slides the whole list on every live change (hard rule 3, DESIGN.md §8). */
-    @Test fun fourRowsWithoutTheOnesTheMapScreenHas() {
+    /** Five, and never six: from six the host slides the whole list on every live change (hard rule 3, DESIGN.md §8). */
+    @Test fun fiveRowsWithTheViewFirst() {
         val (s, _) = open()
-        assertEquals(listOf("POI layers", "Route options", "Alerts", "GPS"), s.rows().map { it.titleText })
+        assertEquals(listOf("Change to satellite view", "POI layers", "Route options", "Alerts", "GPS"), s.rows().map { it.titleText })
     }
 
     @Test fun eachRowHasItsIconAndOnlyGpsIsTextOnly() {
         val (s, _) = open()
         assertEquals(
-            listOf(R.drawable.ic_action_layers, R.drawable.ic_action_navigate, R.drawable.ic_action_volume_on, 0),
+            listOf(R.drawable.ic_action_satellite, R.drawable.ic_action_layers, R.drawable.ic_action_navigate, R.drawable.ic_action_volume_on, 0),
             s.rows().map { it.iconRes },
         )
         assertNull(s.rows().last().image)
@@ -83,12 +83,12 @@ class MoreScreenTest {
 
     @Test fun routeOptionsRowSaysWhatIsInside() {
         val (s, _) = open()
-        assertEquals(listOf("What to avoid"), s.rows()[1].lines)
+        assertEquals(listOf("What to avoid"), s.rows()[2].lines)
     }
 
     @Test fun gpsRowOnlyShowsData() {
         val (s, _) = open()
-        assertNull(s.rows()[3].onClickDelegate)
+        assertNull(s.rows()[4].onClickDelegate)
         s.rows().forEach { assertNull("${it.titleText} has no toggle", it.toggle) }
     }
 
@@ -96,8 +96,8 @@ class MoreScreenTest {
         oldCar()
         rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() + 600_000) }
         val (s, _) = open()
-        rig.awaitUntil { s.rows()[1].titleText == "Unmute alerts" }
-        val mute = s.rows()[1]
+        rig.awaitUntil { s.rows()[2].titleText == "Unmute alerts" }
+        val mute = s.rows()[2]
         assertEquals("Unmute alerts", mute.titleText)
         assertEquals(R.drawable.ic_action_volume_on, mute.iconRes)
     }
@@ -106,7 +106,7 @@ class MoreScreenTest {
         oldCar()
         rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() - 1_000) }
         val (s, _) = open()
-        assertEquals("Mute alerts for 30 min", s.rows()[1].titleText)
+        assertEquals("Mute alerts for 30 min", s.rows()[2].titleText)
     }
 
     @Test fun tappingMuteSilencesSpeechForThirtyMinutesAndResendsOnce() {
@@ -114,11 +114,11 @@ class MoreScreenTest {
         val (s, _) = open()
         val before = rig.invalidations(s)
         val t0 = System.currentTimeMillis()
-        s.rows()[1].tap()
+        s.rows()[2].tap()
         rig.awaitUntil { runBlocking { rig.deps.store.current() }.mutedUntilMs > 0 && rig.invalidations(s) > before }
         val until = runBlocking { rig.deps.store.current() }.mutedUntilMs
         assertTrue("about 30 min from the tap", until - t0 in 30 * 60_000L..30 * 60_000L + 5_000)
-        assertEquals("Unmute alerts", s.rows()[1].titleText)
+        assertEquals("Unmute alerts", s.rows()[2].titleText)
         rig.idle()
         // Found here: the settings collector sees the new mute before the tap's own coroutine does, so both
         // re-send, and the second template is identical to the first (a redundant re-send against hard rule 3).
@@ -132,32 +132,30 @@ class MoreScreenTest {
         oldCar()
         rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() + 600_000) }
         val (s, _) = open()
-        rig.awaitUntil { s.rows()[1].titleText == "Unmute alerts" }
-        s.rows()[1].tap()
+        rig.awaitUntil { s.rows()[2].titleText == "Unmute alerts" }
+        s.rows()[2].tap()
         rig.awaitUntil { runBlocking { rig.deps.store.current() }.mutedUntilMs == 0L }
-        rig.awaitUntil { s.rows()[1].titleText == "Mute alerts for 30 min" }
+        rig.awaitUntil { s.rows()[2].titleText == "Mute alerts for 30 min" }
         rig.idle()
-        assertEquals("Mute alerts for 30 min", s.rows()[1].titleText)
+        assertEquals("Mute alerts for 30 min", s.rows()[2].titleText)
     }
 
-    /** Below car API 5 the map's pill takes no taps, so the switch is here instead (hard rule 2). */
-    @Test fun satelliteIsARowOnlyWhereTheMapTakesNoTaps() {
-        val old = CarScreenRig(apiLevel = 4)
-        old.settings { it.copy(satelliteMap = true) }
-        val s = MoreScreen(old.car, old.host)
-        old.start(s)
-        old.awaitUntil { s.rows().last().toggle!!.isChecked }
-        assertEquals("Satellite map", s.rows().last().titleText)
-        s.rows().last().switch(false)
-        old.awaitUntil { !runBlocking { old.deps.store.current() }.satelliteMap }
-        old.idle()
-        assertFalse("kept at once, so the next template doesn't snap back", s.rows().last().toggle!!.isChecked)
+    /** The first row names the view we are not on, switches to it and goes back to the map (owner, 2026-12-30). */
+    @Test fun theFirstRowSwitchesTheViewAndGoesBack() {
+        rig.settings { it.copy(satelliteMap = true) }
+        val (s, _) = open()
+        rig.awaitUntil { s.rows().first().titleText == "Change to map view" }
+        s.rows().first().tap()
+        rig.awaitUntil { !runBlocking { rig.deps.store.current() }.satelliteMap }
+        rig.awaitUntil { s.rows().first().titleText == "Change to satellite view" }
+        rig.idle()
+        assertEquals("Change to satellite view", s.rows().first().titleText)
     }
 
-    @Test fun aSatelliteOrMuteChangeResendsNothingWhereItIsNotShown() {
+    @Test fun aMuteResendsNothingWhereItIsNotShown() {
         val (s, _) = open()
         val before = rig.invalidations(s)
-        rig.settings { it.copy(satelliteMap = true, mutedUntilMs = System.currentTimeMillis() + 600_000) }
+        rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() + 600_000) }
         rig.advance(1_100)
         repeat(20) { rig.idle(); Thread.sleep(5) }
         assertEquals(before, rig.invalidations(s))
@@ -186,7 +184,7 @@ class MoreScreenTest {
         assertEquals(before + 1, rig.invalidations(s))
         repeat(3) { rig.advance(1_000) }
         assertEquals("the changed line was sent; nothing more until the next change", before + 1, rig.invalidations(s))
-        assertEquals("Last: FIRST poi=7 · no suppress yet", s.rows()[2].lines[1])
+        assertEquals("Last: FIRST poi=7 · no suppress yet", s.rows()[3].lines[1])
     }
 
     @Test fun tickerStopsWhileTheScreenIsHiddenAndComesBackWithIt() {
@@ -209,14 +207,14 @@ class MoreScreenTest {
             verdicts = mapOf(1L to Verdict.AHEAD_OK, 2L to Verdict.AHEAD_OK, 3L to Verdict.WRONG_DIRECTION, 4L to Verdict.BEHIND),
         )
         rig.deps.coordinator.trace.setPrivate("lastSuppress", "STALE poi=4 d=80")
-        assertEquals(listOf("Ahead 2 · facing away 1", "Last: no stage yet · STALE poi=4 d=80"), s.rows()[2].lines)
+        assertEquals(listOf("Ahead 2 · facing away 1", "Last: no stage yet · STALE poi=4 d=80"), s.rows()[3].lines)
     }
 
     @Test fun gpsRowStartsWithNothingKnown() {
         val (s, _) = open()
         assertEquals(
             listOf("Requested 1 Hz · actual 0.0 Hz · heading – (none)", "Engine 0 mph (none) · dial 0 mph (phone) · location phone"),
-            s.rows()[3].lines,
+            s.rows()[4].lines,
         )
     }
 
@@ -228,7 +226,7 @@ class MoreScreenTest {
         )
         assertEquals(
             listOf("Requested 1 Hz · actual 2.5 Hz · heading 274° (track ±6°)", "Engine 42 mph (car_raw) · dial 41 mph (car) · location car ±5 m"),
-            s.rows()[3].lines,
+            s.rows()[4].lines,
         )
     }
 
@@ -236,13 +234,13 @@ class MoreScreenTest {
         rig.host.imperial = false
         val (s, _) = open()
         rig.deps.loc.privateFlow<LocationStats>("_stats").value = LocationStats(1, 1.0, 30.0, speedFromCar = true, speedSrc = "gps", dialSpeedMph = 31.0)
-        assertEquals("Engine 48 km/h (gps) · dial 50 km/h (car) · location phone", s.rows()[3].lines[1])
+        assertEquals("Engine 48 km/h (gps) · dial 50 km/h (car) · location phone", s.rows()[4].lines[1])
     }
 
     @Test fun gpsRowWithoutTheCarsDialUsesTheEngineSpeedAndItsSource() {
         val (s, _) = open()
         rig.deps.loc.privateFlow<LocationStats>("_stats").value = LocationStats(1, 1.0, 30.2, speedFromCar = true, speedSrc = "gps")
-        assertEquals("Engine 30 mph (gps) · dial 30 mph (car) · location phone", s.rows()[3].lines[1])
+        assertEquals("Engine 30 mph (gps) · dial 30 mph (car) · location phone", s.rows()[4].lines[1])
     }
 
     @Test fun aGpsChangeIsPickedUpByTheNextTick() {

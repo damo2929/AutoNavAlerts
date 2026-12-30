@@ -78,7 +78,7 @@ Please keep your token private. Anyone who has it can use Mapbox at your cost.
 
 ### 3.2 Permissions
 
-Press **Allow**. Accept location (precise), notifications, the microphone and car speed.
+Press **Allow**. Accept location (precise), notifications and car speed.
 Then press **Allow all the time** for background location.
 This keeps alerts working while music is on the car screen.
 

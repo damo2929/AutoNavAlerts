@@ -185,7 +185,7 @@ interface CameraReportDao {
     @Query("SELECT * FROM camera_report WHERE status = :status")
     suspend fun withStatus(status: ReportStatus): List<CameraReportEntity>
 
-    /** One report, re-read before each update so a transcription finishing late doesn't overwrite review edits. */
+    /** One report, re-read before each update so a send finishing late doesn't overwrite review edits. */
     @Query("SELECT * FROM camera_report WHERE id = :id")
     suspend fun get(id: Long): CameraReportEntity?
 
@@ -193,7 +193,7 @@ interface CameraReportDao {
     @Insert
     suspend fun insert(r: CameraReportEntity): Long
 
-    /** Every later change: audio attached, transcript, review edits, status moves. */
+    /** Every later change: review edits, status moves. */
     @Update
     suspend fun update(r: CameraReportEntity)
 

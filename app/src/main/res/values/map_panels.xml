@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Damien Dye
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Mapbox's turn banner is dark blue by day too; these make it light by day (DESIGN.md §19.5a). The dark ones are in
+         values-night. Not plain white: the day map nearly is. -->
+    <color name="colorSecondary">#DCE6F0</color>
+    <color name="colorOnSecondary">#1B2632</color>
+    <color name="mapbox_sub_maneuver_background_color">#C9D7E5</color>
+    <color name="mapbox_upcoming_maneuver_background_color">#C9D7E5</color>
+    <color name="colorOnSecondaryVariant">#1B2632</color>
+    <!-- The lanes not to take. -->
+    <color name="mapbox_turn_icon_shadow_color">#8A98A8</color>
+</resources>

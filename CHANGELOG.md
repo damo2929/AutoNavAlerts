@@ -4,6 +4,10 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-30 (not released yet)
 
+- **Reporting a camera takes two taps**: the button is now a camera with a plus, and it takes your position, speed and direction at that moment. Pick Fixed, Mobile or Specs to save it for checking on the phone; without a pick nothing is kept. The spoken comment is gone, and the app no longer asks for the microphone. Your speed is never sent (DESIGN §8.5).
+- **Satellite or map from the More menu**: its first row switches the view and goes back to the map (DESIGN §8).
+- **All the buttons on the car map match**, light by day and dark at night, in one shape. Search, camera report and More stayed dark by day (DESIGN §8).
+- **The turn card is light by day and dark at night**, like the rest of the screen; it was dark all the time (DESIGN §19.5a).
 - **Only cameras on your own road alert**: one down a side road stays silent until you turn onto it (DESIGN §19.6a).
 - **Turn onto a road with a different speed limit and it is spoken**; changes ahead now come from Mapbox (DESIGN §19.6c).
 - **Cameras stay on the map until you pass them**, whichever way you drive; they vanished on most headings (DESIGN §19.5).

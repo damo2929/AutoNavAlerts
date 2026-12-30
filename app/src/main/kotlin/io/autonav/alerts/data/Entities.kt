@@ -190,7 +190,7 @@ data class PlaceEntity(
 )
 
 /**
- * What a camera report says (DESIGN.md §8.5). UNSPECIFIED until the spoken comment or the phone review
+ * What a camera report says (DESIGN.md §8.5). UNSPECIFIED until the phone review
  * picks one. Each carries what `CameraReportRepository` needs of it: [label], the "My reports" marker's name
  * (shown on the map and said as `{category}` when the set has no category, §7.2), and PGW's form codes
  * (§8.5 "Mapping our report types"): [type] (0 not sure, 2 mobile, 4 SPECS, 5 red light, 10 RedSpeed) and
@@ -232,7 +232,7 @@ data class CameraReportEntity(
     val lon: Double,
     /** Heading at the tap, degrees true: PGW's "Heading / direction of travel" (§8.5). */
     val heading: Float?,
-    /** Speed at the tap, metres per second. */
+    /** Your speed at the tap, metres per second: shown at review, never sent (§8.5). */
     val speedMps: Float?,
     /** Fix accuracy in metres (§4.1). Not filled yet: the capture and the review both leave it null. */
     val accuracyM: Float?,
@@ -244,19 +244,19 @@ data class CameraReportEntity(
     val directionType: DirectionType,
     /** The known camera this is about (CAMERA_GONE, WRONG_*, a mobile seen again), the source of `idCam` (§8.5). */
     val relatedPoiId: Long?,
-    /** The transcript, merged with anything typed; edited on the phone only (§8.5). */
+    /** Typed on the phone at review (§8.5). */
     val comment: String?,
     /** Epoch millis of the tap. */
     val createdAt: Long,
     val status: ReportStatus,
     /** Why the last send failed, shown on the Reports tab. */
     val lastError: String? = null,
-    /** Private 16 kHz mono PCM recording of the spoken comment, if any. Deleted once sent or discarded (§8.5). */
+    /** A spoken comment's recording, from before they were dropped (owner, 2026-12-30). Never written now; deleted once sent or discarded (§8.5). */
     val audioPath: String? = null,
     val limitSource: LimitSource = LimitSource.NONE,
     /** "My reports" POI added for this report, so review can update or remove it. */
     val localPoiId: Long? = null,
-    /** PENDING while speech-to-text runs; FAILED if it couldn't transcribe. */
+    /** Unused since the spoken comments went (§8.5); kept so the table needs no rebuild. */
     val transcription: String? = null,
 )
 

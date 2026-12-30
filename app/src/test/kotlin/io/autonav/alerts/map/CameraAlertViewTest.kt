@@ -56,6 +56,18 @@ class CameraAlertViewTest {
             assertEquals("dark=$dark", dark, light(plate) < 0.1)
             for (text in listOf(Ui.color.colorOnSurface, Ui.color.colorSecondaryVariant, R.color.speed_ok, R.color.speed_over))
                 assertTrue("dark=$dark ${c.resources.getResourceEntryName(text)}", androidx.core.graphics.ColorUtils.calculateContrast(c.getColor(text), plate) >= 4.5)
+            // The turn card and its next-turn row (owner, 2026-12-30): Mapbox's own are dark by day too.
+            for ((back, text) in listOf(
+                Ui.color.mapbox_main_maneuver_background_color to Ui.color.mapbox_primary_maneuver_text_color,
+                Ui.color.mapbox_main_maneuver_background_color to Ui.color.mapbox_step_distance_text_color,
+                Ui.color.mapbox_main_maneuver_background_color to Ui.color.mapbox_turn_icon_color,
+                Ui.color.mapbox_sub_maneuver_background_color to Ui.color.mapbox_sub_maneuver_text_color,
+                Ui.color.mapbox_upcoming_maneuver_background_color to Ui.color.mapbox_primary_maneuver_text_color,
+            )) {
+                val name = "dark=$dark ${c.resources.getResourceEntryName(back)}"
+                assertEquals(name, dark, light(c.getColor(back)) < 0.1)
+                assertTrue(name, androidx.core.graphics.ColorUtils.calculateContrast(androidx.core.graphics.ColorUtils.compositeColors(c.getColor(text), c.getColor(back)), c.getColor(back)) >= 4.5)
+            }
         }
     }
 

@@ -90,7 +90,6 @@ import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.ReportKind
 import io.autonav.alerts.data.ReportStatus
-import io.autonav.alerts.reports.Transcriber
 import io.autonav.alerts.data.StageCols
 import io.autonav.alerts.diag.DiagFiles
 import io.autonav.alerts.diag.EventLog
@@ -276,7 +275,6 @@ internal val PERMS = listOf(
     Perm("Location (needed)", Manifest.permission.ACCESS_FINE_LOCATION, asks = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
     BACKGROUND,
     Perm("Notifications (needed for alerts behind other apps)", Manifest.permission.POST_NOTIFICATIONS, minSdk = 33),
-    Perm("Microphone (spoken report comments)", Manifest.permission.RECORD_AUDIO),
     Perm("Car speed (speed panel uses the car's own speed)", PermState.CAR_SPEED),
     Perm("Car fuel type (turns on EV mode in an electric car)", PermState.CAR_FUEL),
     CONTACTS,
@@ -1044,10 +1042,10 @@ fun ReportsScreen(activity: Activity, deps: PhoneDeps) {
 
 /**
  * One report (DESIGN.md §8.5 "Review on the phone"; docs/SETTINGS.md §5): the header with its
- * status, then, while it is a draft or failed, the editable review: type chips (pre-filled from
- * the spoken comment), position with 10 m nudges and Show on map, speed limit with its source,
- * direction of travel (±5°, ±45°, Reverse; One way / Both ways), the comment with Play recording
- * and retry transcription, then Send / Save / Discard / Browser. Chip and nudge edits are saved
+ * status, then, while it is a draft or failed, the editable review: type chips, your speed at
+ * the tap (§8.5: shown, never sent), position with 10 m nudges and Show on map, speed limit with its source,
+ * direction of travel (±5°, ±45°, Reverse; One way / Both ways), a typed comment,
+ * then Send / Save / Discard / Browser. Chip and nudge edits are saved
  * at once through [CameraReportRepository.saveReview]; the comment text waits for Save or Send.
  * Send is disabled while [blocked] is set (AGENTS.md §3.1 rule 8).
  */
@@ -1067,7 +1065,12 @@ private fun ReportCard(activity: Activity, deps: PhoneDeps, initial: CameraRepor
                 " · " + r.status.name.lowercase() + (r.lastError?.let { " · $it" } ?: ""))
             if (!editable) return@Column
 
-            // Type (guessed from the spoken comment; confirm here)
+            // Shown to help place the camera; it is not in what is sent.
+            r.speedMps?.let {
+                val mph = it / io.autonav.alerts.core.geo.Geo.MPS_PER_MPH
+                Text("Your speed: " + (if (units == Units.IMPERIAL) "%.0f mph".format(mph) else "%.0f km/h".format(mph * io.autonav.alerts.core.geo.Geo.KMH_PER_MPH)) + " (not sent)", style = MaterialTheme.typography.labelLarge)
+            }
+
             Text("Type", style = MaterialTheme.typography.labelLarge)
             listOf(
                 ReportKind.MOBILE_SEEN to "Mobile", ReportKind.NEW_FIXED to "Fixed", ReportKind.NEW_AVERAGE to "Average",
@@ -1112,16 +1115,8 @@ private fun ReportCard(activity: Activity, deps: PhoneDeps, initial: CameraRepor
                 save(r.copy(directionType = it))
             }
 
-            // Comment (speech-to-text from the car, editable)
             OutlinedTextField(r.comment.orEmpty(), { r = r.copy(comment = it) }, label = { Text("Comment") },
-                modifier = Modifier.fillMaxWidth(), supportingText = { Text(TRANSCRIPTION_TEXT[r.transcription] ?: "Optional") })
-            r.audioPath?.let { path ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { Transcriber.play(java.io.File(path)) }) { Text("Play recording") }
-                    if (r.transcription == "FAILED") Btn("Try transcribing again", scope, outlined = true) { deps.reports.transcribe(r.id) }
-                }
-            }
-
+                modifier = Modifier.fillMaxWidth(), supportingText = { Text("Optional") })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Send", scope, enabled = blocked == null) { deps.reports.queueForSending(r); ReportSubmitWorker.enqueue(activity) }
                 Btn("Save", scope, outlined = true) { deps.reports.saveReview(r) }
@@ -1143,12 +1138,6 @@ internal fun compass(deg: Int): String = listOf("N", "NE", "E", "SE", "S", "SW",
 
 /** Where a report's speed limit came from, as the review card says it (DESIGN.md §8.5 "with its source shown"). */
 private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.GOOGLE to "from Google", LimitSource.CAMERA to "from camera data", LimitSource.USER to "set by you", LimitSource.NONE to "unknown")
-
-/** The comment field's help by the transcription state (§8.5 "Speech to text"); any other state (no recording) reads "Optional". */
-private val TRANSCRIPTION_TEXT = mapOf(
-    "PENDING" to "Turning your recording into text…", "FAILED" to "Couldn't transcribe the recording. Play it and type the comment.",
-    "DONE" to "From your spoken comment; edit if needed.",
-)
 
 // --- Settings ----------------------------------------------------------------------------------
 

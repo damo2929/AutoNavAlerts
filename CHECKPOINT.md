@@ -461,6 +461,13 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Test phones** (all English (United Kingdom) only, setup done): `auto-bench` (Google, Android 16, Android Auto 18.3 copied in) and /e/OS on Android 16, 15 and 14. See TESTING §3, §3.1. `tools/bench.sh stop` stops every emulator, not only ours.
 - **Next:** the rest of the scripted drives and TESTING §6 on `auto-bench`; low bridges; then /e/OS 16 (the silent voice, ISSUES B26), 15 and 14.
 
+**Later on 2026-12-30, on the bench only (not in a car):**
+- **Scripted drives on Google Android 16:** `wrong-way`, `bend-camera`, `two-cameras`, `crawl` and `parked-then-go` pass. Run each on an empty camera database: cameras left by an earlier one alert too.
+- **Buttons** (DESIGN §8 "Action strip"): one size and shape, day and night, at 800×480, the MG's size and 1080p. Android Auto's own menus and music card stay dark by day whatever the phone or car says.
+- **Capturing a camera** (§8.5): the button, then Fixed, Mobile or Specs; nothing saved without a type. No voice comment, no microphone. Still to press: Undo, and the whole thing at 800×480.
+- **The car's place** (rule 13): kept into a turn (Mapbox's junction framing is off) and while a message of Android Auto's shows.
+- **Next:** the rest of TESTING §6 on Google Android 16, then /e/OS 16, 15 and 14; the no-shake burst after these changes.
+
 ## 5. Decisions and rules the user has set (don't undo these)
 
 - **British English is a hard requirement for all wording; never an Americanism** (owner, 2026-12-30; DESIGN §1.3). Test phones: English (United Kingdom) only.

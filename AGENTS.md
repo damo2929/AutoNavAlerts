@@ -68,7 +68,7 @@ DESIGN.md is not documentation of the code. It is the specification the code mus
 5. **Never a built-in or fallback map key or token** (§1.4, §19.7a). Each user's map use is billed to their own account: on this branch, their own Mapbox login. No token in the manifest, `local.properties`, a test or a commit (local git hooks refuse one), and nothing of Mapbox's touched before `MapboxNav.applyToken()`.
 6. **PocketGPSWorld data never enters the repo, the app build, tests or fixtures** (§5.2, §6.4). Each user downloads their own watermarked copy with their own login. Fixtures are made up.
 7. **Signing key stays in the private repo** `damo2929/autonavalerts-signing`, never here (§13.3). **The Google Play developer account's details** (owner account, account ID, Console links, tester emails) stay out of this repo too (CHECKPOINT §5; owner, 2026-10-24).
-8. **Review and Send of camera reports happen on the phone only, never in the car or while driving.** One tap captures in the car; no auto-send (§8.5).
+8. **Review and Send of camera reports happen on the phone only, never in the car or while driving.** The car only captures: the button, then Fixed, Mobile or Specs, and without a type nothing is saved (owner, 2026-12-30); no auto-send (§8.5).
 9. **Every file in a PGW or zip download becomes its own set; never merge.** No set-name prompt on import; names from file names, icons from matching `.bmp`/`.png` (§5, §5.2a).
 10. **Kotlin only**; Android Auto and the Navigation SDK through the Car App Library; all car UI from navigation-family templates (§1.3, §8).
 11. **Design first.** Any design change is written into DESIGN.md before the code changes, with the date and "owner" where it was the owner's decision.

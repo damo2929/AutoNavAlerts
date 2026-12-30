@@ -41,9 +41,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * More: POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
+ * More: satellite or map view, POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
  * with six the host slides the whole list on every live change, with five it only fades the change
- * (owner, bench, 2026-10-27 and 2026-12-24); Recents are in Search and Satellite on the map. The GPS
+ * (owner, bench, 2026-10-27 and 2026-12-24); Recents are in Search. The GPS
  * and Alerts rows are live: a once-a-second ticker checks their text while the screen is visible and
  * re-sends the template **only when a line has changed** (the row titles don't change, so each
  * refresh is a host "refresh", not a new template). Re-sending an identical template made the host
@@ -66,8 +66,8 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         // Follows the settings, so a change made elsewhere (the map's pill, the phone) shows here,
         // and only a change re-sends the template (no shake, DESIGN.md §8).
         session.deps.settings().settings.onEach { s ->
-            // Neither row is here where the map has its own button for it.
-            val changed = !CarUi.surfaceTakesTaps(carContext) && (s.mutedUntilMs != mutedUntil || s.satelliteMap != satellite)
+            // Mute is not here where the map has its own button for it.
+            val changed = s.satelliteMap != satellite || (!CarUi.surfaceTakesTaps(carContext) && s.mutedUntilMs != mutedUntil)
             mutedUntil = s.mutedUntilMs
             satellite = s.satelliteMap
             if (!changed) return@onEach
@@ -120,6 +120,14 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         val muted = mutedUntil > System.currentTimeMillis()
         val live = liveTexts().also { liveKey = it }
         val list = ItemList.Builder()
+            // Here as well as on the map, whose button shows only after a tap (owner, 2026-12-30, §8).
+            .addItem(CarUi.row(carContext, if (satellite) "Change to map view" else "Change to satellite view", R.drawable.ic_action_satellite) {
+                val on = !satellite
+                lifecycleScope.launch {
+                    session.deps.settings().update { it.copy(satelliteMap = on) }
+                    screenManager.pop()
+                }
+            })
             .addItem(CarUi.parkedRow(carContext, "POI layers", R.drawable.ic_action_layers, "Only while parked") { screenManager.push(PoiLayersScreen(carContext, session)) })
             .apply {
                 // The map's own sound button does this job where it takes taps (hard rule 2, §19.5a).
@@ -140,14 +148,6 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
                 screenManager.push(AlertsRecordsScreen(carContext, session.deps.tts()))
             })
             .addItem(CarUi.row("GPS", live[3], live[4]))
-        // The map's own pill does this job where it takes taps (hard rule 2).
-        if (!CarUi.surfaceTakesTaps(carContext)) {
-            list.addItem(CarUi.row("Satellite map", image = CarUi.icon(carContext, R.drawable.ic_action_layers), toggle = Toggle.Builder { on ->
-                // Kept here at once: the next template must not show the old state (it snapped back).
-                satellite = on
-                lifecycleScope.launch { session.deps.settings().update { it.copy(satelliteMap = on) } }
-            }.setChecked(satellite).build()))
-        }
         return CarUi.list(CarUi.header("More"), list.build())
     }
 }

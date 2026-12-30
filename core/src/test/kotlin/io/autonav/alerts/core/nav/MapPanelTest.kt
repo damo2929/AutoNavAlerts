@@ -345,4 +345,21 @@ class MapPanelTest {
         assertFalse(m.uncovered(rhdSplit, 126, MapPanel.PROBE_PAIR_MS + 1, d))
         assertFalse("another right edge is another layout", m.uncovered(Span(12, 618), 126, 10, d))
     }
+
+    /** A camera saved (2026-12-30): the host's message cut 88 px off the right for its button, and the car slid 44 px left. */
+    @Test fun aMessageOfTheHostsMovesNothing() {
+        val m = MapPanel()
+        val full = Span(20, 1796)
+        m.report(full, clear = true, width = w, nowMs = 0)
+        for ((i, a) in listOf(Span(440, 1708), Span(440, 1796), Span(440, 1708)).withIndex()) {
+            m.report(a, clear = false, width = w, nowMs = 1_000L + i * 500)
+            m.settle(10_000)
+            assertEquals(full, m.panel)
+        }
+        // On a smaller screen it is 76 dp, and on a denser one that many times the density.
+        val mg = MapPanel()
+        mg.report(Span(24, 1761), clear = true, width = 1785, nowMs = 0, density = 1.5f)
+        mg.report(Span(660, 1647), clear = false, width = 1785, nowMs = 1_000, density = 1.5f)
+        assertEquals(Span(24, 1761), mg.panel)
+    }
 }

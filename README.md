@@ -125,9 +125,9 @@ Please read it before changing anything, and write design changes there first.
 - The speech-bubble button reports a traffic jam, slow traffic, no traffic, a closed road, a wrong speed limit or an accident, in two taps.
 - It sends the place and what you chose. It never sends a picture of the map, or any camera.
 
-### Report a camera with one tap
+### Report a camera with two taps
 
-- Tap **Report** (⚠) in the car. The app saves your position, direction and the best known speed limit, then records a short spoken comment.
+- Tap the camera with a plus in the car. The app takes your position, speed, direction and the best known speed limit at that moment. Pick Fixed, Mobile or Specs to save it; without a pick nothing is kept.
 - **You review and send reports to PocketGPSWorld only in the phone app, never while driving.**
 
 ### Speed and position from the car

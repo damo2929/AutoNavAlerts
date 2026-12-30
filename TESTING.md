@@ -304,6 +304,8 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | U14 | **Any screen size** (owner, 2026-12-26): `tools/bench.sh car` at `800x480@160`, `1280x720@160`, `mg` and `1920x1080@120` (1080p is the largest size taken; owner, 2026-12-26); free drive and then guidance on each, moving, a screenshot a second for half a minute | On each the car is at the same pixel (±10) in free drive and in guidance, in the middle of the map shown, just above where the alert banner shows, and stays there while the map moves; no two of our buttons and panels overlap, recenter and the speed panel above all (DESIGN.md §1.3, §8 "The car's height is the same") |
 | U15 | **Mandatory with every car-screen change: light and dark** (owner, 2026-12-26; the car goes dark when its headlights come on). Moving, on a route: `tools/bench.sh dhu day`, screenshot, `dhu night`, screenshot; the same in free drive, switching both ways | The map and the host's buttons change colour, and all of ours with them (Satellite, zoom, recenter, Stop X: white with dark icons by day, dark with white icons by night), on the first picture after opening too; the alert and the turn card stay readable; the car is at the same pixel (±10) before and after each switch, with no rebuild in `debug-nav` (DESIGN.md §8, §15.3) |
 | U16 | **Mandatory with every car-screen change: with and without the music card** (owner, 2026-12-26), at `800x480@160`, `mg` and `1920x1080@160`. Android Auto's layout button (the four dots or tiles on its bar) opens and closes the card. In each: free drive and a route, light and dark (U15), with a camera alert up | The car is in the middle of the map's own part (±16 px; the middle of the last `visible Rect` with no card of ours up) and just above the alert; the alert, speed panel, buttons and Stop X all lie inside that part and none overlaps another (DESIGN.md §8, §12.1, §15.3) |
+| U17 | **Every button, at `800x480@160`, `mg` and `1920x1080@160`, light and dark, map alone and beside the music card** (owner, 2026-12-30) | Search, camera report, the 3 dots, sound, traffic report and overview are one size and shape, light by day and dark at night, none overlapping; after a tap on the map satellite, + and − stand in a second column. Each tap is in `debug-nav` (`tap … hit=…`), the first one too unless the map is the smaller half (ISSUES L9) |
+| U18 | On a route, at 25 mph into a turn, a picture every 3 s | The car stays at the same place on the screen right up to the turn, above the alert |
 | U11 | With the media panel up, set a destination (route preview); screenshot. Then Go and Simulate (guidance); screenshot. Close the media panel; screenshot; open it again | The car stays at the horizontal middle of the map panel (±10 px: 688 on the split DHU, 1000 full width) with the host's route card, turn card and travel-estimate card floating over the map; `debug-nav` shows `panel Rect(…) card=false` when the panel changes and `card=true inset=…` with the panel unchanged when a card comes up (DESIGN.md §8 "The host's cards never push the car", owner 2026-10-23) |
 
 ### 6.3 POI alerts (simulate past test POIs from §4)
@@ -360,7 +362,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | X11 | While driving, tap **−** a few times (or pinch out), wait 30 s, then **recenter** | The map stays at your zoom and keeps following the car (it doesn't zoom itself back in); recenter hands the zoom back to the SDK. Debug: `--es zoom -3`, then `--es zoom 0` every few seconds: logcat "Zoom now" stays the same |
 | X12 | Tap the map so the action strip (search, report…) shows | The column isn't covered; it moves down while the strip shows (logcat "Visible area Rect(…)") |
 | X14 | Road map while following, then **+** as far as it goes, then Satellite | Traffic colours (green/amber/red) on the roads at every zoom, and the same roads coloured on both map types; the map stops zooming in at 17 (debug: `adb -e shell am broadcast -a io.autonav.alerts.BENCH -p uk.damiendye.autonav --es zoom 3`, logcat "Zoom now 17.0") |
-| X13 | More → **Satellite map** toggle | Same as X10, for cars without touch |
+| X13 | More → **Change to satellite view**, then More → **Change to map view** | Same as X10. Each tap goes back to the map, and the row names the view you are not on |
 | X19 | Open the car map right after connecting (before touching anything), then show/hide the action strip | **Hard rule:** the Satellite pill, +, − and recenter are on the right edge under the action strip from the first frame; nothing of ours is on the left |
 | X20 | More → **Route options**: Avoid tolls on (default), Energy-efficient off → route somewhere with a toll road on the fastest way (e.g. the M6 Toll) | The route goes round the toll road |
 | X21 | Energy-efficient routes on, key **without** the Routes API (debug: `--ez ev true`, then `--es geo "52.9225,-1.4746"`) | The preview shows the fastest route and "Fastest route (energy-efficient routing isn't available: turn on the Routes API …)"; logcat `EcoRoutes: Routes API 403` |
@@ -427,19 +429,18 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | D5 | Narrow screen (`default.ini`) and portrait layouts | Everything stays usable; the speed panel stays inside the visible area |
 
 ### 6.6 Reporting cameras (capture in the car, review and send only on the phone)
-Before testing, allow the **microphone** in the phone's Settings tab (Permissions). On the DHU, the car's microphone is your PC's microphone.
-
 | # | Steps | Expected |
 |---|---|---|
-| R1 | During a Simulate drive, tap **Report** (⚠) once | There's **no menu**: a tone plays and the screen says "Listening…" |
-| R2 | Say "mobile van in the lay-by", then stop talking | It stops after about 2 s of silence. You're back on the map with "Camera reported with your comment… Check it on your phone after the drive" and **Undo**. |
-| R3 | Tap Report, then **Skip** (or say nothing for 6 s) | Saved without a comment |
+| R1 | While driving, tap the **camera with a plus**, drive on for a few seconds, then pick **Fixed** | "Which camera?" with Fixed, Mobile and Specs. After the pick the map is back with "Fixed camera saved", your speed and heading, and **Undo**. The saved place is where you tapped the button |
+| R1a | Tap it and press Back; tap it again and wait 20 s | Nothing is saved either time; the second says "Camera not saved: no type picked." |
+| R2 | Open that report on the phone after disconnecting | The type you picked, position, **Your speed … (not sent)** and direction of travel are those of the moment you tapped |
+| R3 | Phone Settings → Permissions, and Android's own app page | No microphone |
 | R4 | **Undo** within 5 s | The report and its marker are removed |
 | R5 | Tap Report while over Google's limit (higher simulate speed) | At review the speed limit says *from Google* |
 | R6 | Tap Report while a camera alert is showing, under the limit | The limit says *from camera data* |
 | R7 | Stop the drive / disconnect the DHU | The phone shows "N camera reports to check". Tapping it opens the Reports tab. |
 | R8 | Reports tab, while the DHU is still connected | **Send** is disabled, with the red "Disconnect from Android Auto first…" message |
-| R9 | Disconnect, wait 2 min still. Check one report: type (pre-filled "Mobile" from "van"), nudge position, set the limit, rotate the direction and pick One way / Both, edit the comment, **Play recording** | All edits stick. The comment shows the transcript of what you said. |
+| R9 | Disconnect, wait 2 min still. Check one report: type, nudge position, set the limit, rotate the direction and pick One way / Both, type a comment | All edits stick |
 | R10 | Set a report to **Not there** and **Save**, then simulate past the camera you'd passed | That camera no longer alerts |
 | R11 | Report **Fixed**, review, then simulate the same road again | The "My reports" marker alerts in your direction |
 | R12 | **Discard** / **Browser** | Discard removes it. Browser copies the details and opens PGW's submission page. |

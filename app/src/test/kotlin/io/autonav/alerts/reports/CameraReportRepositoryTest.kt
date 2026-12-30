@@ -62,11 +62,11 @@ class CameraReportRepositoryTest {
 
     @Test fun aTapSavesADraftAndAProvisionalMarkerFacingTheWayOfTravel() = runBlocking<Unit> {
         val before = System.currentTimeMillis()
-        val id = reports.capture(snap, limit = 30, limitSource = LimitSource.GOOGLE, relatedPoiId = null)
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, limit = 30, limitSource = LimitSource.GOOGLE, relatedPoiId = null)
 
         val r = db.reports().get(id)!!
         assertEquals(ReportStatus.DRAFT, r.status)
-        assertEquals(ReportKind.UNSPECIFIED, r.kind)
+        assertEquals("the type picked in the car", ReportKind.MOBILE_SEEN, r.kind)
         assertEquals(DirectionType.ONE_WAY, r.directionType)
         assertEquals(274.4f, r.heading)
         assertEquals(LimitSource.GOOGLE, r.limitSource)
@@ -78,7 +78,7 @@ class CameraReportRepositoryTest {
         assertTrue(marker.expiresAt!! in before + 24 * 3_600_000L..System.currentTimeMillis() + 24 * 3_600_000L)
 
         // No heading at the tap: no direction to claim, so the report and marker are ANY.
-        val noHeading = reports.capture(snap.copy(heading = null), null, LimitSource.NONE, null)
+        val noHeading = reports.capture(ReportKind.MOBILE_SEEN, snap.copy(heading = null), null, LimitSource.NONE, null)
         val r2 = db.reports().get(noHeading)!!
         assertEquals(DirectionType.ANY, r2.directionType)
         assertNull(pois.poi(r2.localPoiId!!)!!.bearing)
@@ -87,8 +87,8 @@ class CameraReportRepositoryTest {
     }
 
     @Test fun undoRemovesTheRowTheMarkerAndTheRecording() = runBlocking<Unit> {
-        val id = reports.capture(snap, 30, LimitSource.CAMERA, null)
-        val audio = reports.audioFile(id).apply { writeBytes(ByteArray(16)) }
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.CAMERA, null)
+        val audio = java.io.File(app.filesDir, "report-$id.pcm").apply { writeBytes(ByteArray(16)) }
         db.reports().update(db.reports().get(id)!!.copy(audioPath = audio.path))
         val marker = db.reports().get(id)!!.localPoiId!!
 
@@ -100,7 +100,7 @@ class CameraReportRepositoryTest {
     }
 
     @Test fun reviewMakesAFixedCameraPermanentAndMovesIt() = runBlocking<Unit> {
-        val id = reports.capture(snap, 30, LimitSource.GOOGLE, null)
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.GOOGLE, null)
         val r = db.reports().get(id)!!
         reports.saveReview(r.copy(kind = ReportKind.NEW_FIXED, lat = 52.49, lon = -1.91, speedLimit = 40, directionType = DirectionType.BOTH, limitSource = LimitSource.USER))
 
@@ -113,7 +113,7 @@ class CameraReportRepositoryTest {
         assertNull(m.expiresAt)
 
         // A mobile site keeps its 24 h expiry even after review.
-        val mobile = reports.capture(snap, 30, LimitSource.GOOGLE, null)
+        val mobile = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.GOOGLE, null)
         val rm = db.reports().get(mobile)!!
         reports.saveReview(rm.copy(kind = ReportKind.MOBILE_SEEN))
         assertNotNull(pois.poi(rm.localPoiId!!)!!.expiresAt)
@@ -122,7 +122,7 @@ class CameraReportRepositoryTest {
     @Test fun cameraGoneRemovesOurMarkerAndHidesTheKnownCamera() = runBlocking<Unit> {
         val pgw = db.poiSets().insert(DataFixtures.set("PGW fixed cameras", source = PoiSourceType.PGW, format = "OV2:gatso_30"))
         val camera = pois.addReportPoi(DataFixtures.poi(pgw, 52.48, -1.90, sourceId = "3209"))
-        val id = reports.capture(snap, 30, LimitSource.CAMERA, relatedPoiId = camera)
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.CAMERA, relatedPoiId = camera)
         val r = db.reports().get(id)!!
 
         reports.queueForSending(r.copy(kind = ReportKind.CAMERA_GONE))
@@ -138,15 +138,15 @@ class CameraReportRepositoryTest {
     }
 
     @Test fun aWrongDetailReportNeedsNoMarkerOfItsOwn() = runBlocking<Unit> {
-        val id = reports.capture(snap, 30, LimitSource.CAMERA, null)
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.CAMERA, null)
         val r = db.reports().get(id)!!
         reports.saveReview(r.copy(kind = ReportKind.WRONG_LIMIT))
         assertNull(pois.poi(r.localPoiId!!))
     }
 
     @Test fun discardKeepsTheRowOutOfTheListAndSendingDeletesTheRecording() = runBlocking<Unit> {
-        val a = reports.capture(snap, 30, LimitSource.NONE, null)
-        val audioA = reports.audioFile(a).apply { writeBytes(ByteArray(8)) }
+        val a = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
+        val audioA = java.io.File(app.filesDir, "report-$a.pcm").apply { writeBytes(ByteArray(8)) }
         db.reports().update(db.reports().get(a)!!.copy(audioPath = audioA.path))
         val ra = db.reports().get(a)!!
         reports.discard(ra)
@@ -156,8 +156,8 @@ class CameraReportRepositoryTest {
         assertNull(pois.poi(ra.localPoiId!!))
         assertTrue(reports.reports.first().none { it.id == a })
 
-        val b = reports.capture(snap, 30, LimitSource.NONE, null)
-        val audioB = reports.audioFile(b).apply { writeBytes(ByteArray(8)) }
+        val b = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
+        val audioB = java.io.File(app.filesDir, "report-$b.pcm").apply { writeBytes(ByteArray(8)) }
         reports.markSent(db.reports().get(b)!!.copy(audioPath = audioB.path, lastError = "earlier failure"))
         val sent = db.reports().get(b)!!
         assertEquals(ReportStatus.SENT, sent.status)
@@ -170,7 +170,7 @@ class CameraReportRepositoryTest {
         reports.remindIfDrafts()
         assertTrue("no drafts, no reminder", nm.allNotifications.isEmpty())
 
-        reports.capture(snap, 30, LimitSource.NONE, null)
+        reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
         reports.remindIfDrafts()
         val one = nm.allNotifications.single()
         assertEquals("1 camera report to check", one.extras.getString(NotificationCompat.EXTRA_TITLE))
@@ -179,10 +179,10 @@ class CameraReportRepositoryTest {
         assertEquals(MainActivity::class.java.name, intent.component!!.className)
         assertEquals(MainActivity.TAB_REPORTS, intent.getIntExtra(MainActivity.EXTRA_TAB, -1))
 
-        reports.capture(snap, 30, LimitSource.NONE, null)
-        reports.capture(snap, 30, LimitSource.NONE, null)
+        reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
+        reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
         // Queued and discarded reports aren't drafts.
-        val q = reports.capture(snap, 30, LimitSource.NONE, null)
+        val q = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
         reports.queueForSending(db.reports().get(q)!!.copy(kind = ReportKind.NEW_FIXED))
         reports.remindIfDrafts()
         assertEquals("3 camera reports to check", nm.allNotifications.single().extras.getString(NotificationCompat.EXTRA_TITLE))
@@ -191,7 +191,7 @@ class CameraReportRepositoryTest {
 
     @Test fun theReminderNeedsTheNotificationPermission() = runBlocking<Unit> {
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        reports.capture(snap, 30, LimitSource.NONE, null)
+        reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.NONE, null)
         reports.remindIfDrafts()
         assertTrue(nm.allNotifications.isEmpty())
     }

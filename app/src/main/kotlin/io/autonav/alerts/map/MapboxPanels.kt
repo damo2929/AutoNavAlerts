@@ -6,6 +6,7 @@ package io.autonav.alerts.map
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Rect
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -38,7 +39,6 @@ import com.mapbox.navigation.tripdata.progress.model.TripProgressUpdateFormatter
 import com.mapbox.navigation.tripdata.speedlimit.api.MapboxSpeedInfoApi
 import com.mapbox.navigation.ui.components.MapboxExtendableButton
 import com.mapbox.navigation.ui.components.maneuver.view.MapboxManeuverView
-import com.mapbox.navigation.ui.components.maps.camera.view.MapboxRecenterButton
 import com.mapbox.navigation.ui.components.maps.roadname.view.MapboxRoadNameView
 import com.mapbox.navigation.ui.components.maps.view.MapboxCameraModeButton
 import com.mapbox.navigation.ui.components.speedlimit.model.CurrentSpeedDirection
@@ -74,6 +74,8 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         fun toggleOverview()
         fun stop()
         fun report()
+        fun search()
+        fun reportCamera()
     }
 
     /** Mapbox made these for a phone held upright; here they are whole but slimmer, each at its own scale. */
@@ -128,17 +130,20 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
     private val satellite = button(R.drawable.ic_action_layers)
     private val zoomIn = button(R.drawable.ic_action_zoom_in)
     private val zoomOut = button(R.drawable.ic_action_zoom_out)
-    private val recenter = MapboxRecenterButton(small).apply { isVisible = false }
+    private val recenter = button(R.drawable.ic_action_recenter).apply { isVisible = false }
     private val cameraMode = MapboxCameraModeButton(small).apply { isVisible = false }
+    /** Search and the camera report, beside the host's More (§8 "Action strip"). */
+    private val search = button(R.drawable.ic_action_search)
+    private val camera = button(R.drawable.ic_action_add_camera)
+    private val strip = LinearLayout(ctx).apply { listOf(search, camera).forEach { addView(it) }; isVisible = false }
+    /** Down the right; satellite, + and − open in a column of their own beside it, so every button is full size on a small screen too. */
+    private val extras = stack(satellite, zoomIn, zoomOut).apply { isVisible = false }
     private val column = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.END
-        if (withButtons) listOf(sound, report, cameraMode, recenter, satellite, zoomIn, zoomOut).forEach { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = px(GAP_DP) }) }
-        listOf(satellite, zoomIn, zoomOut).forEach { it.isVisible = false }
+        if (withButtons) { addView(extras); addView(stack(sound, report, cameraMode, recenter)) }
     }
 
     private val buttons: List<Triple<View, String, () -> Unit>> = if (!withButtons) emptyList() else listOf(
-        Triple(stop, "stop", act::stop), Triple(sound, "sound", act::toggleSound), Triple(report, "report", act::report), Triple(satellite, "satellite", act::toggleSatellite), Triple(zoomIn, "zoom+") { act.zoom(1f) },
+        Triple(search, "search", act::search), Triple(camera, "camera", act::reportCamera), Triple(stop, "stop", act::stop), Triple(sound, "sound", act::toggleSound), Triple(report, "report", act::report), Triple(satellite, "satellite", act::toggleSatellite), Triple(zoomIn, "zoom+") { act.zoom(1f) },
         Triple(zoomOut, "zoom-") { act.zoom(-1f) }, Triple(recenter, "recenter", act::recenter), Triple(cameraMode, "overview", act::toggleOverview),
     )
 
@@ -162,26 +167,42 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         iconImage.imageTintList = ColorStateList.valueOf(ctx.getColor(Ui.color.colorOnSurface))
     }
 
+    private fun stack(vararg views: View) = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; views.forEach(::addView) }
+
+    /** The one look of every button on the right (§8 "Action strip"): the host's shape and its size, [size] across. */
+    private fun shape(v: View, size: Int, gap: Int) {
+        v.background = GradientDrawable().apply { setColor(ctx.getColor(Ui.color.colorSurface)); cornerRadius = size * CORNER }
+        v.elevation = px(2).toFloat()
+        // Mapbox's padding is for a button wider than it is high: it pushes the icon off the middle of a square one.
+        v.setPadding(0, 0, 0, 0)
+        v.findViewById<View>(Ui.id.iconImage)?.updateLayoutParams { width = size / 2; height = size / 2 }
+        v.layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = if (v in inRow) gap else 0; bottomMargin = if (v === search || v === camera) 0 else px(GAP_DP) }
+    }
+    private val inRow = setOf<View>(search, camera, satellite, zoomIn, zoomOut)
+
     /** Puts the views on [root], under anything added after. */
     fun addTo(root: FrameLayout) {
         root.addView(turn, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
         root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
         root.addView(speed, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
         root.addView(roadBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
+        root.addView(strip, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
         root.addView(column, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
     }
 
     fun removeFrom(root: FrameLayout) {
         maneuvers.cancel()
-        listOf(turn, info, roadBox, speed, column).forEach(root::removeView)
+        listOf(turn, info, roadBox, speed, strip, column).forEach(root::removeView)
     }
 
     /**
      * The two rows and the buttons (§19.5a), in surface pixels. [map] is the part of the surface our map shows in; the
-     * rest are distances from the surface's edges: [top], [right] and [bottom] clear of the host, [columnTop] under its
-     * buttons, [stripWidth] what those take of the top right, [carX] the car.
+     * rest are distances from the surface's edges: [top] and [bottom] clear of the host, [columnTop] under its
+     * buttons, [stripWidth] what those take of the top right, [carX] the car. [host] is the host's
+     * button at the top right, whose size all of ours take; [beside] shows Search and the camera report next to it, or in
+     * its place when it is at the bottom ([hostBelow]). The bottom row ends at [rowRight], clear of it there.
      */
-    fun place(map: Rect, top: Int, right: Int, bottom: Int, columnTop: Int, stripWidth: Int, carX: Int) {
+    fun place(map: Rect, top: Int, bottom: Int, columnTop: Int, stripWidth: Int, carX: Int, host: Rect, hostGap: Int, beside: Boolean, hostBelow: Boolean, rowRight: Int, surfaceWidth: Int) {
         val edge = px(EDGE_DP)
         val left = map.left + edge
         // The speed is at the middle of the top (owner), clear of the host's buttons; the turn has what is left of it.
@@ -196,7 +217,7 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         info.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left; bottomMargin = bottom }
         rowLeft = left
         // The road's name has what the trip or Mapbox's logo leaves of the row. No room to read it, no name.
-        rowEnd = map.right - edge
+        rowEnd = rowRight - edge
         val room = rowEnd - (left + px(if (routeShown) INFO_DP else LOGO_DP)) - edge
         roadFits = room >= px(ROAD_MIN_DP)
         roadName.maxWidth = room.coerceIn(px(ROAD_MIN_DP), px(ROAD_MAX_DP))
@@ -205,7 +226,10 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
             leftMargin = rowEnd - width
             bottomMargin = bottom
         }
-        column.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = right; topMargin = columnTop }
+        column.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = surfaceWidth - host.right; topMargin = columnTop }
+        if (strip.isVisible != beside) strip.isVisible = beside
+        for (v in listOf(search, camera, sound, report, cameraMode, recenter, satellite, zoomIn, zoomOut)) shape(v, host.width(), hostGap)
+        strip.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = surfaceWidth - if (hostBelow) host.right + hostGap else host.left; topMargin = host.top }
     }
     private var roadFits = true
     private var rowLeft = 0
@@ -230,7 +254,7 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
     }
 
     /** Satellite, + and −, or not. */
-    fun showExtras(on: Boolean) { listOf(satellite, zoomIn, zoomOut).forEach { if (it.isVisible != on) it.isVisible = on } }
+    fun showExtras(on: Boolean) { if (extras.isVisible != on) extras.isVisible = on }
 
     /** The button at ([x], [y]) on the surface, or the nearest within [slop]: it acts, and its name comes back. */
     fun tap(root: ViewGroup, x: Float, y: Float, slop: Float): String? {
@@ -341,8 +365,10 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         /** From the map's edges, and between buttons. */
         private const val EDGE_DP = 8
         private const val GAP_DP = 6
+        /** Every button's corner as a share of its size: the host's own. */
+        private const val CORNER = 0.3f
         private const val ROW_DP = 48
-        private const val TURN_MIN_DP = 150
+        private const val TURN_MIN_DP = 110
         private const val TURN_MAX_DP = 300
         /** The limit and the speed side by side. */
         private const val SPEED_DP = 88

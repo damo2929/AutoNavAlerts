@@ -47,6 +47,9 @@ class MapPanel(private val settleMs: Long = SETTLE_MS) {
             pending = a to nowMs
             return "panel narrower $a pending ${settleMs}ms"
         }
+        // A message of the host's (an alert with Undo, 2026-12-30): it moves its button to the bottom right and leaves it out
+        // from the right, a button's width. The map itself hasn't moved.
+        if (p != null && (p.right - a.right) / density in BUTTON_ASIDE_DP) { measure(a); return null }
         // Card up: never a panel. The host re-laid out with the card up when (§8 "The car centres itself" 6): the right
         // edge moved; or the left passed the middle by more than any card reaches (a right-hand map opened); or the
         // card's edge all but meets the panel's, which no card's can (it closed). The host slides its panels, so
@@ -157,6 +160,8 @@ class MapPanel(private val settleMs: Long = SETTLE_MS) {
         const val TOP_CARD_DP = 40
         /** The widest card measured, in dp, with some room (the route preview's). */
         const val CARD_MAX_DP = 460
+        /** The host's button and its gap, which its visible area leaves out from the right while a message shows (76 dp, 88 on a big screen). */
+        private val BUTTON_ASIDE_DP = 70f..95f
         /** How long the host's slide of a panel is followed (about 250 ms on the bench). */
         const val SLIDE_MS = 1_500L
         /** The narrowest map panel kept. */

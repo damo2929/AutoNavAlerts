@@ -25,7 +25,7 @@ class TrafficReportScreen(carContext: CarContext, private val session: CarScreen
         TrafficReport.entries.forEach { r ->
             list.addItem(CarUi.row(r.title) {
                 val sent = session.deps.mapbox().report(r, place)
-                CarToast.makeText(carContext, if (sent) "Reported to Mapbox: ${r.title.removeSuffix(" here").lowercase()}" else "Couldn't report it. Navigation isn't running.", CarToast.LENGTH_LONG).show()
+                CarToast.makeText(carContext, if (sent) "Passed to Mapbox: ${r.title.removeSuffix(" here").lowercase()}" else "Couldn't report it. Navigation isn't running.", CarToast.LENGTH_LONG).show()
                 screenManager.pop()
             })
         }

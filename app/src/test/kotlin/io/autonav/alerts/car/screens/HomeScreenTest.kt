@@ -18,10 +18,13 @@ import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.nav.NavUnavailable
 import io.autonav.alerts.nav.NavFeed
 import io.autonav.alerts.nav.RouteView
+import io.autonav.alerts.testing.titleText
+import io.autonav.alerts.testing.list
 import io.autonav.alerts.testing.CarScreenRig
 import io.autonav.alerts.testing.iconRes
 import io.autonav.alerts.testing.persistent
 import io.autonav.alerts.testing.privateFlow
+import io.autonav.alerts.testing.rows
 import io.autonav.alerts.testing.tap
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -87,9 +90,13 @@ class HomeScreenTest {
 
     private fun NavigationTemplate.strip() = actionStrip!!.actions.map { it.iconRes }
 
-    @Test fun freeDriveStripIsSearchReportMoreAllPersistent() {
+    /** The host colours one button only, so Search and Report are ours on the map (§8 "Action strip"). */
+    @Test fun theHostsStripIsMoreInDayOrNightColours() {
         val t = home().template()
-        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_more), t.strip())
+        assertEquals(listOf(R.drawable.ic_action_more), t.strip())
+        val more = t.actionStrip!!.actions.single()
+        assertEquals(0xFFFFFFFF.toInt(), more.backgroundColor!!.color)
+        assertEquals("the same whichever the host thinks it is", more.backgroundColor!!.color, more.backgroundColor!!.colorDark)
         assertTrue(t.actionStrip!!.actions.all { it.persistent })
     }
 
@@ -112,7 +119,7 @@ class HomeScreenTest {
         rig = CarScreenRig(apiLevel = 4)
         val s = home()
         guiding(true)
-        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_close, R.drawable.ic_action_more), s.template().strip())
+        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_add_camera, R.drawable.ic_action_close, R.drawable.ic_action_more), s.template().strip())
         s.template().actionStrip!!.actions[2].tap()
         rig.idle()
         assertFalse(rig.deps.guide.guiding.value)
@@ -121,9 +128,9 @@ class HomeScreenTest {
     @Test fun theStripIsTheSameWithARoute() {
         val s = home()
         guiding(true)
-        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_more), s.template().strip())
+        assertEquals(listOf(R.drawable.ic_action_more), s.template().strip())
         guiding(false)
-        assertEquals(3, s.template().actionStrip!!.actions.size)
+        assertEquals(1, s.template().actionStrip!!.actions.size)
     }
 
     @Test fun fromCarApi5TheMapStripHoldsOnlyPan() {
@@ -193,39 +200,68 @@ class HomeScreenTest {
     }
 
     @Test fun searchOpensSearch() {
-        val s = home()
-        s.template().actionStrip!!.actions[0].tap()
+        home()
+        rig.host.surface.onSearchTap!!()
         rig.idle()
         assertEquals("SearchScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }
 
     @Test fun moreOpensMore() {
-        home().template().actionStrip!!.actions[2].tap()
+        home().template().actionStrip!!.actions.single().tap()
         rig.idle()
         assertEquals("MoreScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }
 
     @Test fun reportWithoutAFixSaysItIsWaiting() {
-        val s = home()
-        s.template().actionStrip!!.actions[1].tap()
+        home()
+        rig.host.surface.onCameraReportTap!!()
         rig.idle()
         assertEquals("Waiting for a GPS fix", rig.appManager.toastsShown.last().toString())
         assertTrue(runBlocking { rig.db.reports().withStatus(io.autonav.alerts.data.ReportStatus.DRAFT) }.isEmpty())
     }
 
-    /** §8.5: one tap saves position, heading and the best-known limit; without the car mic it just says so (hard rule 8: no review here). */
-    @Test fun reportSavesADraftAtOnceWithTheLimitAndPointsToThePhone() {
-        val s = home()
-        rig.host.limit = 30 to LimitSource.GOOGLE
-        rig.deps.coordinator.privateFlow<MarkerState>("_markers").value = MarkerState(lastFix = Fix(52.5, -1.5, 13.4, 274.0, 0L))
-        s.template().actionStrip!!.actions[1].tap()
+    private fun drive() { rig.deps.coordinator.privateFlow<MarkerState>("_markers").value = MarkerState(lastFix = Fix(52.5, -1.5, 13.4, 274.0, 0L)) }
+    private fun drafts() = runBlocking { rig.db.reports().withStatus(io.autonav.alerts.data.ReportStatus.DRAFT) }
+    private fun typeScreen(): CameraTypeScreen { rig.host.surface.onCameraReportTap!!(); rig.idle(); return (rig.screens.screensPushed.last() as CameraTypeScreen).also(rig::start) }
+
+    /** §8.5: the button takes where, how fast and which way at once; a type saves it (owner, 2026-12-30). */
+    @Test fun theButtonOffersFixedMobileAndSpecsAndAPickSavesTheMomentOfTheTap() {
+        rig = CarScreenRig(apiLevel = 4)
+        home()
+        rig.host.limit = 30 to LimitSource.CAMERA
+        drive()
+        val s = typeScreen()
+        val rows = s.onGetTemplate().list.rows
+        assertEquals(listOf("Fixed", "Mobile", "Specs"), rows.map { it.titleText })
+        assertTrue("nothing is saved yet", drafts().isEmpty())
+        // The car has moved on by the time the type is picked.
+        rig.deps.coordinator.privateFlow<MarkerState>("_markers").value = MarkerState(lastFix = Fix(52.6, -1.6, 20.0, 90.0, 0L))
+        rows[2].tap()
         rig.awaitUntil { rig.appManager.toastsShown.isNotEmpty() }
-        assertEquals("Camera reported. Check it on your phone after the drive.", rig.appManager.toastsShown.last().toString())
-        val draft = runBlocking { rig.db.reports().withStatus(io.autonav.alerts.data.ReportStatus.DRAFT) }.single()
+        assertEquals("Specs camera saved: 30 mph, heading W", rig.appManager.toastsShown.last().toString())
+        val draft = drafts().single()
+        assertEquals(io.autonav.alerts.data.ReportKind.NEW_AVERAGE, draft.kind)
         assertEquals(52.5, draft.lat, 1e-9)
+        assertEquals(-1.5, draft.lon, 1e-9)
         assertEquals(274f, draft.heading)
+        assertEquals(13.4f, draft.speedMps)
         assertEquals(30, draft.speedLimit)
-        assertEquals(LimitSource.GOOGLE, draft.limitSource)
-        assertTrue("no screen pushed without a microphone", rig.screens.screensPushed.none { it is VoiceCommentScreen })
+        rows[0].tap()
+        rig.idle()
+        assertEquals("one press, one camera", 1, drafts().size)
+    }
+
+    /** Without a type nothing is kept (owner, 2026-12-30): not on Back, not when nobody answers. */
+    @Test fun withoutATypeNothingIsSaved() {
+        home()
+        drive()
+        val s = typeScreen()
+        s.onGetTemplate()
+        rig.advance(CameraTypeScreen.WAIT_MS + 100)
+        assertEquals("Camera not saved: no type picked.", rig.appManager.toastsShown.last().toString())
+        assertTrue(rig.screens.screensRemoved.contains(s))
+        s.onGetTemplate().list.rows[0].tap()
+        rig.idle()
+        assertTrue(drafts().isEmpty())
     }
 }

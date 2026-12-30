@@ -261,9 +261,15 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     /** A `Session …` line in debug-nav (§15.5): create, destroy, the host's stop, the SDK listener. */
     private fun session(msg: String) = eventLog.record(EventLog.Channel.NAV, "Session", msg)
 
+    private var wasDark: Boolean? = null
+
     /** Day or night changed in the car: our map buttons follow it (DESIGN.md §8). */
     override fun onCarConfigurationChanged(newConfiguration: android.content.res.Configuration) {
         if (::surface.isInitialized) surface.setDark(carContext.isDarkMode)
+        // More's colour is in Home's template; only a real change of day or night re-sends it (hard rule 3).
+        if (carContext.isDarkMode == wasDark) return
+        wasDark = carContext.isDarkMode
+        (carContext.getCarService(androidx.car.app.ScreenManager::class.java).top as? HomeScreen)?.invalidate()
     }
 
     /**

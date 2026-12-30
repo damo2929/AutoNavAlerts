@@ -4,10 +4,10 @@
 package io.autonav.alerts.car.screens
 
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
-import androidx.car.app.CarToast
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
@@ -16,10 +16,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import io.autonav.alerts.R
 import io.autonav.alerts.car.CarScreenHost
+import io.autonav.alerts.nav.NavFeed
 import io.autonav.alerts.nav.NavState
 import io.autonav.alerts.nav.NavUnavailable
 import io.autonav.alerts.nav.StopReason
-import io.autonav.alerts.nav.NavFeed
 import io.autonav.alerts.reports.toSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,6 +77,9 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         lifecycleScope.launch { deps.mapbox().ensure(); invalidateThrottled() }
         session.surface.onStopTap = ::stop
         session.surface.onReportTap = ::reportTraffic
+        // The map is under every screen: its buttons are Home's only while Home is on top.
+        session.surface.onSearchTap = { if (screenManager.top === this) openSearch() }
+        session.surface.onCameraReportTap = { if (screenManager.top === this) openReport() }
     }
 
     /** The driver's one way to end a route (DESIGN.md §8, §9.3; owner, 2026-10-27). */
@@ -150,14 +153,19 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
      * (§19.5a); below car API 5, where the map takes no taps, it is here while a route is set.
      */
     private fun actionStrip(): ActionStrip {
+        val more = { screenManager.push(MoreScreen(carContext, session)) }
+        // Search and Report are our own buttons beside it: the host colours only one of its own (§8 "Action strip").
+        if (surfaceTaps) return ActionStrip.Builder().addAction(CarUi.dayNightAction(carContext, R.drawable.ic_action_more, more)).build()
         val buttons = listOfNotNull(
-            R.drawable.ic_action_search to { screenManager.push(SearchScreen(carContext, session)) },
-            R.drawable.ic_action_report to ::openReport,
-            (R.drawable.ic_action_close to ::stop).takeIf { guiding && !surfaceTaps },
-            R.drawable.ic_action_more to { screenManager.push(MoreScreen(carContext, session)) },
+            R.drawable.ic_action_search to ::openSearch,
+            R.drawable.ic_action_add_camera to ::openReport,
+            (R.drawable.ic_action_close to ::stop).takeIf { guiding },
+            R.drawable.ic_action_more to more,
         )
         return ActionStrip.Builder().apply { buttons.forEach { (res, onClick) -> addAction(CarUi.action(carContext, res, persistent = true, onClick = onClick)) } }.build()
     }
+
+    private fun openSearch() = screenManager.push(SearchScreen(carContext, session))
 
     /** Traffic and road reports to Mapbox (§19.5b); nothing goes to it once the driver has turned its statistics off. */
     private fun reportTraffic() {
@@ -169,8 +177,8 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
     }
 
     /**
-     * One-tap report (DESIGN.md §8.5): saves position, direction and the best-known speed limit at
-     * the moment of the tap, then asks for an optional spoken comment. Review and Send are phone-only.
+     * The camera button (DESIGN.md §8.5): takes position, speed, direction and the best-known speed limit at the moment
+     * of the tap, then asks which camera it is; nothing is saved without an answer. Review and Send are phone-only.
      */
     private fun openReport() {
         val fix = deps.alerts().lastFix.value ?: return CarToast.makeText(carContext, "Waiting for a GPS fix", CarToast.LENGTH_SHORT).show()
@@ -182,13 +190,6 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         // (last 20 s), else one just passed; none for a new site.
         val related = deps.alerts().active.value?.takeIf { System.currentTimeMillis() - it.timeMs < 20_000 }?.poiId?.takeIf { it >= 0 }
             ?: deps.reports().justPassed(fix, candidates)
-        lifecycleScope.launch {
-            val id = deps.reports().capture(snap, limit, source, related)
-            // The new "My reports" marker stays quiet until the car is 300 m away (§8.5), or it would alert at once.
-            deps.reports().localPoiOf(id)?.let { deps.alerts().quietHere(it) }
-            // No car microphone (car API < 5 or no permission): the report is saved without a comment (§8.5).
-            if (io.autonav.alerts.reports.CarVoiceRecorder.available(carContext)) screenManager.push(VoiceCommentScreen(carContext, session, id))
-            else CarToast.makeText(carContext, "Camera reported. Check it on your phone after the drive.", CarToast.LENGTH_LONG).show()
-        }
+        screenManager.push(CameraTypeScreen(carContext, session, CameraCapture(snap, limit, source, related)))
     }
 }

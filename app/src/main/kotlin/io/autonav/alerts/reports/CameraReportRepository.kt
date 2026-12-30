@@ -43,12 +43,12 @@ data class ReportSnapshot(
 fun Fix.toSnapshot() = ReportSnapshot(lat, lon, heading, speedMps, System.currentTimeMillis())
 
 /**
- * Camera reports (DESIGN.md §8.5): captured in one tap on the car screen, buffered as drafts, reviewed on the
+ * Camera reports (DESIGN.md §8.5): captured on the car screen, buffered as drafts, reviewed on the
  * phone after the drive, and sent to PocketGPSWorld only when the user presses Send and isn't driving. A Hilt
- * singleton; Room calls run on Dispatchers.IO through the DAOs. Callers: `HomeScreen` ([capture], [justPassed],
- * [localPoiOf]), `VoiceCommentScreen` ([attachAudio], [undo]), `NavSession` ([remindIfDrafts] when guidance
+ * singleton; Room calls run on Dispatchers.IO through the DAOs. Callers: `CameraTypeScreen` ([capture],
+ * [localPoiOf], [undo]), `HomeScreen` ([justPassed]), `NavSession` ([remindIfDrafts] when guidance
  * ends or the car disconnects), the phone's Reports tab ([saveReview], [queueForSending], [discard],
- * [transcribe], [toSubmission]) and `ReportSubmitWorker` ([pending], [update], [markSent], [toSubmissionWithId]).
+ * [toSubmission]) and `ReportSubmitWorker` ([pending], [update], [markSent], [toSubmissionWithId]).
  * Upholds hard rule 8 (AGENTS.md §3.1): the car only captures; review, edits and Send exist on the phone only,
  * and nothing is ever sent from the car or while driving (`DrivingState` guards the worker and the button).
  */
@@ -61,26 +61,23 @@ class CameraReportRepository @Inject constructor(
     /** The Reports tab's list: everything not discarded, newest first. */
     val reports: Flow<List<CameraReportEntity>> = db.reports().observe()
 
-    /** Where a report's recording lives: private storage, `files/report-audio/report-<id>.pcm`, deleted once sent or discarded (§8.5 "Privacy"). */
-    fun audioFile(id: Long) = File(File(context.filesDir, "report-audio").apply { mkdirs() }, "report-$id.pcm")
-
-    /** Deletes a report's recording, if it has one (§8.5 "Privacy": gone with Undo, Discard and a successful send). */
+    /** Deletes the recording of a report from before spoken comments went, if it has one (§8.5 "Privacy": gone with Undo, Discard and a successful send). */
     private fun deleteAudio(r: CameraReportEntity) { r.audioPath?.let { File(it).delete() } }
 
     /**
-     * One-tap capture (§8.5 "Car flow" step 1): saves the snapshot as a DRAFT with [limit] (mph) and where it came
+     * Saves a captured camera (§8.5 "Car flow" step 2) as a DRAFT of the [kind] picked in the car, with [limit] (mph) and where it came
      * from, and [relatedPoiId] for the nearest known camera, and adds a provisional "My reports" POI at the spot,
      * one-way in the direction of travel, which expires in 24 h unless the review makes it permanent. The caller
      * then tells `AlertCoordinator.quietHere` to keep the new marker silent until the car is 300 m away.
-     * Returns the report id. The type is not asked for in the car: it stays UNSPECIFIED until the comment or review.
+     * Returns the report id.
      */
-    suspend fun capture(snap: ReportSnapshot, limit: Int?, limitSource: LimitSource, relatedPoiId: Long?): Long {
+    suspend fun capture(kind: ReportKind, snap: ReportSnapshot, limit: Int?, limitSource: LimitSource, relatedPoiId: Long?): Long {
         val setId = pois.reportsSetId()
         // A heading at the tap makes the report one-way in that direction (§8.5 "saved as one-way"); none means ANY.
         val dir = if (snap.heading != null) DirectionType.ONE_WAY else DirectionType.ANY
         val poiId = pois.addReportPoi(
             PoiEntity(
-                setId = setId, categoryId = null, lat = snap.lat, lon = snap.lon, name = "Reported camera (to check)",
+                setId = setId, categoryId = null, lat = snap.lat, lon = snap.lon, name = kind.label,
                 speedLimit = limit, speedUnit = limit?.let { SpeedUnit.MPH }, directionType = dir,
                 bearing = snap.heading?.toFloat(), gridCell = Grid.cellOf(snap.lat, snap.lon),
                 expiresAt = System.currentTimeMillis() + 24 * 3_600_000L,
@@ -88,7 +85,7 @@ class CameraReportRepository @Inject constructor(
         )
         return db.reports().insert(
             CameraReportEntity(
-                kind = ReportKind.UNSPECIFIED, lat = snap.lat, lon = snap.lon, heading = snap.heading?.toFloat(),
+                kind = kind, lat = snap.lat, lon = snap.lon, heading = snap.heading?.toFloat(),
                 speedMps = snap.speedMps.toFloat(), accuracyM = null, road = null, speedLimit = limit,
                 directionType = dir, relatedPoiId = relatedPoiId, comment = null, createdAt = System.currentTimeMillis(),
                 status = ReportStatus.DRAFT, limitSource = limitSource, localPoiId = poiId,
@@ -98,33 +95,6 @@ class CameraReportRepository @Inject constructor(
 
     /** The marker POI a report put on the map, if it still has one. */
     suspend fun localPoiOf(id: Long): Long? = db.reports().get(id)?.localPoiId
-
-    /** Stores the recorded comment (§8.5 step 2) and transcribes it; the caller runs this off the main thread so the car screen isn't held. */
-    suspend fun attachAudio(id: Long, pcm: File) {
-        val r = db.reports().get(id) ?: return
-        db.reports().update(r.copy(audioPath = pcm.path, transcription = "PENDING"))
-        transcribe(id)
-    }
-
-    /**
-     * Speech to text for a report's recording (§8.5 "Speech to text"), also the review screen's retry. A result is
-     * appended to any comment already typed, and sets the type by [guessKind] if it is still UNSPECIFIED;
-     * a failure leaves the audio for playback and marks the transcription FAILED.
-     */
-    suspend fun transcribe(id: Long) {
-        val r = db.reports().get(id) ?: return
-        val pcm = r.audioPath?.let(::File) ?: return
-        val text = Transcriber.transcribe(context, pcm)
-        // Re-read: the user may have edited the report on the phone while recognition ran.
-        val now = db.reports().get(id) ?: return
-        db.reports().update(
-            if (text != null) now.copy(
-                comment = listOfNotNull(now.comment?.takeIf { it.isNotBlank() }, text).joinToString(". "),
-                transcription = "DONE",
-                kind = if (now.kind == ReportKind.UNSPECIFIED) guessKind(text) else now.kind,
-            ) else now.copy(transcription = "FAILED"),
-        )
-    }
 
     /** Undo from the 5 s alert after the tap (§8.5 step 3): the marker, the recording and the row all go. */
     suspend fun undo(id: Long) {
@@ -223,7 +193,7 @@ class CameraReportRepository @Inject constructor(
          * Maps a report onto PGW's form fields (DESIGN.md §8.5 "Mapping our report types" and the field table):
          * Action 1 add, 2 change, 3 remove, 4 mobile seen again (2–4 only with a known camera id, `ReportKind.knownAction`,
          * else an add with the details in the comment); Type 0 not sure, 2 mobile, 4 SPECS, 5 red light, 10 RedSpeed
-         * (`ReportKind.type`). The comment carries the transcript plus "Reported via AutoNavAlerts; heading …; road …";
+         * (`ReportKind.type`). The comment is what was typed plus "Reported via AutoNavAlerts; heading …; road …";
          * the country is picked from the position. Pure (`CameraReportSubmissionTest`), so the phone's "Open in browser"
          * fallback can show the same fields (§8.5 "Fallback").
          */
@@ -256,21 +226,6 @@ class CameraReportRepository @Inject constructor(
                 val d = Geo.distanceM(fix.lat, fix.lon, ll.first, ll.second)
                 d <= 300 && Geo.absAngleDiffDeg(Geo.bearingDeg(fix.lat, fix.lon, ll.first, ll.second), h) > 90
             }.minByOrNull { (_, ll) -> Geo.distanceM(fix.lat, fix.lon, ll.first, ll.second) }?.first
-        }
-
-        /** Guesses the report type from the spoken comment (§8.5 step 3: "mobile", "van" → Mobile; "average", "specs" → Average speed; "red light"; "not there", "gone" → Camera not there; otherwise Not sure), confirmed at review. Order matters: "not there" is tested before anything else. */
-        fun guessKind(text: String): ReportKind {
-            val t = text.lowercase()
-            return when {
-                listOf("not there", "gone", "removed", "no camera").any { it in t } -> ReportKind.CAMERA_GONE
-                listOf("red light and speed", "redspeed", "red speed").any { it in t } -> ReportKind.NEW_RED_LIGHT_SPEED
-                "red light" in t || "traffic light" in t -> ReportKind.NEW_RED_LIGHT
-                listOf("average", "specs", "section").any { it in t } -> ReportKind.NEW_AVERAGE
-                listOf("mobile", "van", "laser", "gun", "police").any { it in t } -> ReportKind.MOBILE_SEEN
-                listOf("wrong limit", "limit is wrong", "speed limit wrong").any { it in t } -> ReportKind.WRONG_LIMIT
-                listOf("fixed", "gatso", "truvelo", "static", "yellow camera").any { it in t } -> ReportKind.NEW_FIXED
-                else -> ReportKind.UNSPECIFIED
-            }
         }
 
         /** The "My reports" marker's name per type (`ReportKind.label`), for the phone's Reports tab. */

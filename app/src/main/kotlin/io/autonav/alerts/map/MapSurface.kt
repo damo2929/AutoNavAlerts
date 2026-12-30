@@ -358,7 +358,12 @@ class MapSurface(
         makePanels()
         mapView = view
         val frame = MapboxNavigationViewportDataSource(view.mapboxMap)
-        frame.options.followingFrameOptions.focalPoint = FocalPoint(0.5, 0.5)
+        frame.options.followingFrameOptions.apply {
+            focalPoint = FocalPoint(0.5, 0.5)
+            // Near a turn Mapbox frames the junction from above, which put the car at the bottom, under the alert (rule 13).
+            pitchNearManeuvers.enabled = false
+            frameGeometryAfterManeuver.enabled = false
+        }
         frame.followingPitchPropertyOverride(PITCH)
         viewport = frame
         camera = NavigationCamera(view.mapboxMap, view.camera, frame)
@@ -427,6 +432,8 @@ class MapSurface(
         override fun toggleOverview() = this@MapSurface.toggleOverview()
         override fun stop() { onStopTap?.invoke() }
         override fun report() { onReportTap?.invoke() }
+        override fun search() { onSearchTap?.invoke() }
+        override fun reportCamera() { onCameraReportTap?.invoke() }
     }
 
     /** Speech is muted, for the sound button; set by the session. */
@@ -436,6 +443,9 @@ class MapSurface(
     var onSoundTap: (() -> Unit)? = null
     /** The traffic report button was tapped (§19.5b); set by Home. */
     var onReportTap: (() -> Unit)? = null
+    /** Search and the camera report were tapped (§8 "Action strip"); set by Home. */
+    var onSearchTap: (() -> Unit)? = null
+    var onCameraReportTap: (() -> Unit)? = null
 
     /** Which of Mapbox's views the state calls for. */
     private fun showPanels() {
@@ -630,7 +640,7 @@ class MapSurface(
         // The alert first: it can be over the trip's Stop. A tap on the bare map brings the other buttons (§19.5a).
         val button = if (banner != null) null else overlayRoot?.let { panels?.tap(it, x, y, TAP_SLOP_DP * density) }
         val name = if (banner != null) { banner.dismiss(); "banner" } else button ?: "map"
-        if (banner == null && button !in setOf("stop", "sound", "report", "overview", "recenter")) showExtras()
+        if (banner == null && button !in setOf("stop", "sound", "report", "overview", "recenter", "search", "camera")) showExtras()
         log("tap ${x.toInt()},${y.toInt()} hit=$name")
     }
 
@@ -872,24 +882,34 @@ class MapSurface(
         // through applyView too and must not re-lay out the overlays for nothing.
         val home = homeShowing
         val map = mapSpan(w)
-        val key = "$w×$h $visibleArea $stableArea $map $home ${guiding && !previewShowing} ${System.identityHashCode(panels)}"
+        val key = "$w×$h $visibleArea $stableArea $map $home ${guiding && !previewShowing} $previewShowing ${System.identityHashCode(panels)}"
         if (key == lastOverlayKey) return
         lastOverlayKey = key
         val views = panels ?: return
         // Everything is placed in the visible area (the stable area, then the whole surface, until the host reports one),
         // 16 px inside its right edge and on its bottom one.
         val v = visibleArea ?: stableArea ?: Rect(0, 0, w, h)
-        val right = (w - v.right).coerceAtLeast(0) + 16
         val bottom = overlayBottom(h)
         val carX = carPlace()?.x?.toInt() ?: (w / 2)
+        // The host's one button is at the top right, or at the bottom right of a narrow map (beside another app): its
+        // visible area leaves it out, a margin clear of it, and ends at its right edge.
+        // The way it is left out: from the top, from the bottom, or, while a message of the host's shows, from the right.
+        val fromRight = map.right - v.right
+        val aside = v.top < HOST_LEAST_DP * density && fromRight >= HOST_ASIDE_DP * density
+        val hostBelow = v.top < HOST_LEAST_DP * density && (aside || h - v.bottom >= HOST_LEAST_DP * density)
+        val big = if (aside) fromRight >= HOST_BIG_ASIDE_DP * density else (if (hostBelow) h - v.bottom else v.top) >= HOST_BIG_TOP_DP * density
+        val hostRight = if (aside) map.right else v.right
+        fun dp(small: Int, large: Int) = ((if (big) large else small) * density).toInt()
+        val host = dp(64, 68).let { Rect(hostRight - it, dp(12, 16), hostRight, dp(12, 16) + it) }
+        val gap = dp(12, 20)
         views.place(
-            map = Rect(map.left, 0, map.right, h), top = (EDGE_DP * density).toInt(), right = right, bottom = bottom,
+            map = Rect(map.left, 0, map.right, h), top = (EDGE_DP * density).toInt(), bottom = bottom,
             // Always below the host's buttons: it sometimes reports a visible area that ignores them.
-            columnTop = maxOf(v.top, stableArea?.top ?: 0, (COLUMN_TOP_DP * density).toInt()),
-            // None beside the music card on a small screen, where the host has no room for them: its visible area starts at the top.
-            stripWidth = if (v.top < (CARD_MARGIN_DP * 2 * density).toInt()) 0 else ((if (previewShowing) STRIP_PREVIEW_DP else STRIP_WIDTH_DP) * density).toInt(),
+            columnTop = maxOf(v.top, stableArea?.top ?: 0, host.bottom + host.top),
+            stripWidth = if (previewShowing) (STRIP_PREVIEW_DP * density).toInt() else (if (hostBelow) 2 else 3) * host.width() + (if (hostBelow) 1 else 2) * gap + host.top,
             // On the preview the host's card has the left: the middle of what it leaves.
             carX = if (previewShowing) v.centerX() else carX,
+            host = host, hostGap = gap, beside = !previewShowing, hostBelow = hostBelow, rowRight = if (aside) v.right else map.right, surfaceWidth = w,
         )
         rowStart = if (home) map.left + (EDGE_DP * density).toInt() else v.left + 16
         rowCentre = if (previewShowing) v.centerX() else carX
@@ -945,14 +965,19 @@ class MapSurface(
         const val MAX_ZOOM = 17.5f
         /** The zoom the map starts at in each car session (§19.5a: near Mapbox's own; it was 16, owner 2026-12-26). */
         const val START_ZOOM = 17f
-        /** The button column's top when the host reports none: where its visible area starts under the action strip. */
-        private const val COLUMN_TOP_DP = 84
-        /** The host's three buttons at the top right, with a gap. */
-        private const val STRIP_WIDTH_DP = 236
+        /**
+         * The host has two sizes of button (measured on Android Auto 18.3): 64 dp with 12 dp round them and between them,
+         * and on a big screen 68 dp with 16 dp round them and 20 dp between. Its visible area then starts at 88 or 100 dp.
+         */
+        private const val HOST_BIG_TOP_DP = 94
+        private const val HOST_LEAST_DP = 80
+        /** Left out from the right, a button and its gap are 76 dp, or 88 on a big screen. */
+        private const val HOST_ASIDE_DP = 60
+        private const val HOST_BIG_ASIDE_DP = 82
         /** The preview has none but the debug build's Simulate. */
         private const val STRIP_PREVIEW_DP = 140
         /** What an overview keeps clear for Mapbox's views: the buttons, the road name. */
-        private const val COLUMN_CLEAR_DP = 60
+        private const val COLUMN_CLEAR_DP = 80
         private const val BOTTOM_CLEAR_DP = 48
         private const val EXTRAS_MS = 8_000L
         /** The least the banner and the speed panel stay off the screen's bottom edge (§12.1). */

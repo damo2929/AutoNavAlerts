@@ -259,7 +259,7 @@ A token is a code that lets the app use Mapbox on that account.
 | **Or type the token**, **Save token** | The same, typed by hand | The keyboard is told not to learn it or show it as a suggestion |
 | **Log out** | Removes the token from this phone. The map, search and navigation stop | To delete the token itself, use Mapbox's site |
 | **Share usage statistics with Mapbox** | On or off | Traffic and road reports (section 6) need it on |
-| **Permissions → Allow** | Asks for precise location, notifications (Android 13 and later), the microphone, car speed and the car's fuel type | Location is required. Notifications are needed for alerts while another app fills the car screen, and for camera database update messages. The microphone is for spoken report comments. Car speed lets the speed panel show the car's own speedometer figure. Without it, the phone's GPS speed is used |
+| **Permissions → Allow** | Asks for precise location, notifications (Android 13 and later), car speed and the car's fuel type | Location is required. Notifications are needed for alerts while another app fills the car screen, and for camera database update messages. The microphone is for spoken report comments. Car speed lets the speed panel show the car's own speedometer figure. Without it, the phone's GPS speed is used |
 | **Permissions → Allow all the time** | Asks for background location (Android 10 and later) | Recommended. It keeps camera alerts working while music or another app is on the car screen |
 | Contacts status, **Allow contacts** | Shows whether the contacts permission is granted. The button asks for it | Optional, for driving to a contact's address. Search a name on the car screen, or open **Contacts** from the empty Search screen. It lists your contacts with addresses, recently used first, then A to Z. The last row, **Search contacts…**, opens a typed search for long address books. Only the address you pick is sent to Mapbox, to find it on the map |
 | **Clear contact locations** | Forgets where contacts' addresses were found | Shown once contacts are allowed. Each address is looked up again the next time you pick it. Locations are kept for 90 days anyway |
@@ -392,36 +392,35 @@ Your height plus the safety height goes with each route request, so Mapbox can a
 
 Technical detail: DESIGN.md §8.5.
 
-Camera reports are captured in the car with one tap.
+Camera reports are captured in the car with two taps.
 They are checked and sent only here, on the phone.
 The car screen never shows the review or a Send button.
 
-**In the car**: tap **Report** (⚠). The app saves straight away:
+**In the car**: tap the **camera with a plus** at the top right. At that moment the app takes:
 
 - your position: the car's GPS if available, otherwise the phone's
+- your speed, to help you check the report. It is never sent to PocketGPSWorld
 - your direction of travel
 - the speed limit: that of the camera being alerted on, otherwise none. You can set it when you check the report
 
-Then a tone plays and the car's microphone listens for up to 15 seconds for a spoken comment, for example "mobile van in the lay-by".
-It stops after 2 seconds of silence, or after 6 seconds if nothing is said, or when you tap **Done** or **Skip**.
-You are back on the map with **Undo** for 5 seconds.
+Then pick **Fixed**, **Mobile** or **Specs** (average speed). That saves it, with **Undo** for 5 seconds.
+If you go back, or pick nothing for 20 seconds, nothing is saved.
 
 **After the drive**: when you arrive or disconnect from the car, the phone shows "N camera reports to check". Tapping it opens this tab.
 
 | Control | What it does |
 |---|---|
 | Report card header | The type, when it was made, and its status (draft, queued, sending, sent, failed) |
-| **Type** chips | Mobile, Fixed, Average, Red light, Red light + speed, Not there, Wrong limit, Not sure. It is pre-filled from your spoken comment ("van" → Mobile, "specs" → Average, "not there" → Not there). Please check it |
+| **Type** chips | Mobile, Fixed, Average, Red light, Red light + speed, Not there, Wrong limit, Not sure. It starts as the one you picked in the car |
+| **Your speed** | How fast you were going when you tapped. Only for you: it is not sent |
 | **Position** and **N/S/E/W 10 m** | The saved spot, with nudges to move it exactly onto the camera. **Show on map** opens it in a map app |
 | **Speed limit** | The captured limit and where it came from: from camera data, unknown, or set by you. Tap 20 to 70 to set it |
 | **Direction of travel** | The heading the camera applies to (for example "274° (W)"). Adjust it with **−45° −5° +5° +45° Reverse**, and choose **One way** or **Both ways** |
-| **Comment** | Your spoken comment turned into text, which you can edit. The status under it says whether it is still being transcribed, done, or failed |
-| **Play recording** | Plays your spoken comment back on the phone |
-| **Try transcribing again** | Shown if speech-to-text failed. It needs Android 13 or later and a speech service |
+| **Comment** | Anything you want to add |
 | **Send** | Sends this report to PocketGPSWorld's **Submit Speed Cameras** form with your login |
 | **Send all N** | Sends every draft at once, after you have checked them |
 | **Save** | Keeps your edits without sending |
-| **Discard** | Drops the report and its recording |
+| **Discard** | Drops the report |
 | **Browser** | Copies the details to the clipboard and opens PocketGPSWorld's submission page, to submit by hand |
 
 **Never while driving.** Send and Send all are disabled, with the reason shown in red, while:
@@ -455,7 +454,7 @@ Technical detail: DESIGN.md §8, §12.3.
 | **GPS** | Read-only and live. It updates once a second while open, and only when something changed, so it does not flicker while parked. It shows the requested GPS rate and the rate actually delivered, the speed the alert engine is using and the speed on the dial with where each comes from (car or phone), and your heading with its source |
 | **Alerts** | Read-only and live: how many cameras are ahead and how many facing away, the last stage fired (which camera, distance, whether it was spoken), the last suppression (which camera and why), and the speech records |
 | **Route options** | What a route avoids or may use, on two pages (section 1.4b) |
-| **Satellite map** | Only on cars where the map takes no taps. On others, tap the map for the satellite button |
+| **Change to satellite view / Change to map view** | Switches the car map and goes back to it. The same switch is the satellite button, which shows for a few seconds after you tap the map |
 | **Mute 30 min** on an alert card | Silences that one set for 30 minutes |
 
 **On the car map**

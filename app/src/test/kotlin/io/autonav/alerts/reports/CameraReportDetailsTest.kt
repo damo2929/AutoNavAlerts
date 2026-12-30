@@ -12,65 +12,14 @@ import io.autonav.alerts.data.ReportStatus
 import io.autonav.alerts.nav.LimitAnnouncer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * DESIGN.md §8.5 beyond `CameraReportSubmissionTest`: the report type guessed from the spoken comment (step 3:
- * "mobile", "van" → Mobile; "average", "specs" → Average speed; "red light"; "not there", "gone" → Camera not
- * there; otherwise Not sure) with the order of its checks, the My reports labels, the "just passed" geometry at
- * its edges, and the comment trailer and country box for the cases the other test leaves out.
+ * DESIGN.md §8.5 beyond `CameraReportSubmissionTest`: the My reports labels, the "just passed" geometry at its edges,
+ * and the comment trailer and country box for the cases the other test leaves out. Your own speed is never sent.
  */
-class CameraReportGuessTest {
-    private fun guess(t: String) = CameraReportRepository.guessKind(t)
-
-    @Test fun theDesignsExamplePhrases() {
-        assertEquals(ReportKind.MOBILE_SEEN, guess("Mobile camera on the bridge"))
-        assertEquals(ReportKind.MOBILE_SEEN, guess("there's a van in the lay-by"))
-        assertEquals(ReportKind.NEW_AVERAGE, guess("average speed cameras start here"))
-        assertEquals(ReportKind.NEW_AVERAGE, guess("SPECS gantry"))
-        assertEquals(ReportKind.NEW_RED_LIGHT, guess("red light camera at the junction"))
-        assertEquals(ReportKind.CAMERA_GONE, guess("camera's not there any more"))
-        assertEquals(ReportKind.CAMERA_GONE, guess("it's gone"))
-        assertEquals(ReportKind.UNSPECIFIED, guess("something on a pole"))
-        assertEquals(ReportKind.UNSPECIFIED, guess(""))
-    }
-
-    @Test fun theOtherKeywordsOfEachKind() {
-        for (t in listOf("removed", "no camera here")) assertEquals(t, ReportKind.CAMERA_GONE, guess(t))
-        for (t in listOf("red light and speed", "a redspeed", "red speed camera")) assertEquals(t, ReportKind.NEW_RED_LIGHT_SPEED, guess(t))
-        assertEquals(ReportKind.NEW_RED_LIGHT, guess("traffic light camera"))
-        assertEquals(ReportKind.NEW_AVERAGE, guess("new section control"))
-        for (t in listOf("laser", "speed gun", "police car with a camera")) assertEquals(t, ReportKind.MOBILE_SEEN, guess(t))
-        for (t in listOf("wrong limit", "the limit is wrong", "speed limit wrong")) assertEquals(t, ReportKind.WRONG_LIMIT, guess(t))
-        for (t in listOf("fixed camera", "a Gatso", "truvelo", "static camera", "yellow camera")) assertEquals(t, ReportKind.NEW_FIXED, guess(t))
-    }
-
-    @Test fun notThereIsCheckedBeforeEverythingElse() {
-        assertEquals(ReportKind.CAMERA_GONE, guess("the mobile van is not there"))
-        assertEquals(ReportKind.CAMERA_GONE, guess("average speed cameras removed"))
-        assertEquals(ReportKind.CAMERA_GONE, guess("red light camera gone"))
-    }
-
-    @Test fun laterChecksLoseToEarlierOnes() {
-        // Red light + speed before red light; red light before average; average before mobile; mobile before wrong limit; all before fixed.
-        assertEquals(ReportKind.NEW_RED_LIGHT_SPEED, guess("red light and speed camera"))
-        assertEquals(ReportKind.NEW_RED_LIGHT, guess("red light on the average speed section"))
-        assertEquals(ReportKind.NEW_AVERAGE, guess("average speed van"))
-        assertEquals(ReportKind.MOBILE_SEEN, guess("van, and the wrong limit"))
-        assertEquals(ReportKind.WRONG_LIMIT, guess("fixed camera, wrong limit"))
-        // Case doesn't matter.
-        assertEquals(ReportKind.NEW_RED_LIGHT, guess("RED LIGHT"))
-    }
-
-    @Test fun keywordsMatchInsideOtherWords() {
-        // Plain substring matching, as the code is today: "van" inside "advance" and "caravan", "gun" inside "begun".
-        assertEquals(ReportKind.MOBILE_SEEN, guess("advance warning sign"))
-        assertEquals(ReportKind.MOBILE_SEEN, guess("caravan site entrance"))
-        assertEquals(ReportKind.MOBILE_SEEN, guess("roadworks have begun"))
-        // "wrong direction" and "wrong type" have no keyword of their own.
-        assertEquals(ReportKind.UNSPECIFIED, guess("wrong direction"))
-    }
-
+class CameraReportDetailsTest {
     @Test fun labelsAreTheMyReportsNames() {
         assertEquals("Mobile camera (reported)", CameraReportRepository.label(ReportKind.MOBILE_SEEN))
         assertEquals("Camera (type to check)", CameraReportRepository.label(ReportKind.UNSPECIFIED))
@@ -110,12 +59,12 @@ class CameraReportGuessTest {
         )
 
     @Test fun commentTrailerCases() {
-        // A blank transcript is left out; the heading is rounded; the road comes last; no "limit from Google" unless it was.
+        // A blank comment is left out; the heading is rounded; the road comes last; no "limit from Google" unless it was.
         assertEquals("Reported via AutoNavAlerts; heading 90°; road A61",
             CameraReportRepository.toSubmission(report(ReportKind.NEW_FIXED, comment = "   ", road = "A61")).comments)
         assertEquals("Reported via AutoNavAlerts; heading 90°",
             CameraReportRepository.toSubmission(report(ReportKind.NEW_FIXED, source = LimitSource.USER)).comments)
-        // Trailing dots of the transcript are trimmed to one full stop.
+        // Trailing dots of the comment are trimmed to one full stop.
         assertEquals("van seen... wait. Reported via AutoNavAlerts; heading 90°",
             CameraReportRepository.toSubmission(report(ReportKind.MOBILE_SEEN, comment = "van seen... wait...")).comments)
         // A mobile seen with no known site isn't called "seen again".
@@ -133,7 +82,8 @@ class CameraReportGuessTest {
         assertEquals(53.38, s.lat, 0.0)
         assertEquals(-1.47, s.lon, 0.0)
         assertEquals(90, s.heading)
-        assertNull(s.speed)
+        assertNull("the limit isn't known, and your own 13 m/s is not put in its place", s.speed)
+        assertTrue(s.formFields().none { "29" in it.second || "13" in it.second })
         assertEquals(DirectionType.BOTH, s.directionType)
     }
 
