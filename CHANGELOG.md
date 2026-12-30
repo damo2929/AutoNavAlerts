@@ -4,6 +4,11 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-30 (not released yet)
 
+- **Only cameras on your own road alert**: one down a side road stays silent until you turn onto it (DESIGN §19.6a).
+- **Turn onto a road with a different speed limit and it is spoken**; changes ahead now come from Mapbox (DESIGN §19.6c).
+- **Cameras stay on the map until you pass them**, whichever way you drive; they vanished on most headings (DESIGN §19.5).
+- **Tell Mapbox about traffic**: a speech-bubble button on the car map reports a jam, slow or clear traffic, a closed road, a wrong speed limit or an accident in two taps (DESIGN §19.5b).
+- **More route options**: avoid motorways, ferries, tunnels, unpaved roads, cash-only tolls and borders, and allow car-share lanes, in the car and on the phone (DESIGN §19.6).
 - **Maps, routes, guidance, traffic and search are Mapbox's**, on your own Mapbox account; nothing from Google is left in the app (branch `mapbox-navigation` only; DESIGN §19).
 - **A new car screen, made of Mapbox's own panels**, with as much map as possible: the turn at the top left, the limit and your speed side by side at the top, the trip with Stop at the bottom left, the road's name at the bottom right. Satellite, + and − come up when you tap the map. All of it follows the car's light or dark (DESIGN §19.5a).
 - **A camera alert no longer pushes the trip or the road's name off the screen** where they all fit (DESIGN §19.5a).
@@ -24,7 +29,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-26
 
-- **Our map buttons follow light and dark like Android Auto's own**: Satellite, zoom, recenter and the Stop X are white with dark icons by day and dark with white icons at night. They were dark all the time (DESIGN §8).
+- **Our map buttons follow light and dark like Android Auto's own**: Satellite, zoom, recentre and the Stop X are white with dark icons by day and dark with white icons at night. They were dark all the time (DESIGN §8).
 - **The icons in the car's menus show by day**: on More, Search and Contacts they were white on white in light mode (DESIGN §8).
 - **POI layers in the car can only be changed while parked**; the page closes when you drive off, and lists the cameras first (DESIGN §8).
 - **With km/h units, camera reports save the right limit**: it was the km/h figure labelled mph. More → GPS and the alert slider's examples are in km/h too, and the passing alert's minimum in metres (DESIGN §8.5).
@@ -34,7 +39,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 - **The car is in the middle of the map in right-hand-drive cars**: with the music panel on the left and the map on the right, the car was drawn well to the left of the map's middle. The app took the map's true area for one of Android Auto's cards (DESIGN §8 "The car centres itself").
 - **More of the road ahead during a route**: the car now sits as low on the screen with a route as without one, on every size of car screen; it sat higher on short, wide screens (DESIGN §8).
 - **A smaller camera alert**: the alert card on the map is a third less high, with the timer bar straight under the icon and larger text on sharp screens. It and the speed display grow with the size of the car's screen. It and the speed panel sit lower, level with the bottom of Android Auto's own bar (DESIGN §12.1).
-- **The recenter button no longer covers the speed on small screens**: the buttons start higher and close up when the screen is short (DESIGN §8).
+- **The recentre button no longer covers the speed on small screens**: the buttons start higher and close up when the screen is short (DESIGN §8).
 - **The map starts one step further out**: zoom 16 instead of 17. + and − work as before, and your chosen zoom still lasts the whole drive (DESIGN §8).
 
 ## 2026-12-24
@@ -60,7 +65,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 - **Low bridges on your route**: Google's routing can't avoid low bridges, so the route preview now says when the route passes one of yours, how many and how far to the first ("3 low bridges, first in 3.2 mi, lowest 6ft 3in"), and a reroute that brings a new one says so on the car screen and out loud (DESIGN §6.5).
 - **Low bridges**: a new **Bridges** tab downloads PocketGPSWorld's low bridges with your camera login, one set per signed height. Set your **Vehicle height** and a **Safety height** (0 to 1 m) in Settings → Vehicle and low bridges: a bridge no higher than your vehicle plus the safety height alerts like a camera, in three stages; the others show on the map only. Download only when you press the button; **Force re-download low bridges** is in Settings (DESIGN §6.5).
 - **The camera alert comes in time to hear it**: the final "camera now" alert comes 3 seconds before the camera at your speed, never less than 50 yards (it was 1 second, never less than 20 yards). At motorway speed the old alert was still talking as you passed the camera. The 1st and 2nd alerts are now counted out from it, so at 70 mph with the default 15 seconds they come at about 563 m and 329 m (they were 469 m and 235 m). Average-speed zones still start and end at their cameras (DESIGN §11.1).
-- **Easier buttons on the car map**: Satellite, + / − and recenter now react to a tap anywhere on the button, on its edge or just beside it, not only near the middle. A tap between two buttons goes to the nearer one (DESIGN §8).
+- **Easier buttons on the car map**: Satellite, + / − and recentre now react to a tap anywhere on the button, on its edge or just beside it, not only near the middle. A tap between two buttons goes to the nearer one (DESIGN §8).
 - **Zoom in half a step further**: + now goes to zoom 17.5 (it stopped at 17). Google's road map still draws traffic there; from 18 it doesn't, so the map stops at 17.5. It still starts at 17, and − from 17.5 goes back to 17 (DESIGN §8).
 - **Go waits for the route**: pressing Go before the route has finished loading, or after it failed, no longer starts navigation with no route (no turn card, the car in the middle of the map). The car screen says "The route isn't ready yet" and stays on the route preview (DESIGN §9.3).
 - **The map keeps the car in its place**: when Google's navigation camera stops following during a drive, the app now notices as soon as the car moves away from its usual spot near the bottom of the map, and puts it back within a few seconds. Before, it waited until the car had driven off the screen. A new route or a reroute during guidance also puts the camera back on the car (DESIGN §8 "Follow watchdog").
@@ -101,7 +106,7 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 - **Application ID is now `uk.damiendye.autonav`** (was `io.autonav.alerts`), for the Google Play listing (§13.3). Android sees it as a new app: install it, restore your settings backup, then uninstall the old one. Keys made by **Create a key with my Google account** are made again for the new package; a pasted key needs the new package in its Android restriction.
 - **New [docs/INSTALLATION.md](docs/INSTALLATION.md)**: the test user's guide from the Releases APK to a working car screen, with the install flag, phone setup, Android Auto's Customise Launcher check, cameras and limits, and how to send the diagnostics logs.
 - **The car view is the same with and without a route**, and it is held: tilted, heading up, at the zoom you chose, the car at one spot. The zoom is locked while the map follows the car, so the Navigation SDK's guidance auto-zoom can't change it; it unlocks while you have panned or while the route preview shows its overview (§8 "One view with and without a route").
-- **The zoom you pick with + / − lasts the whole car session**, route or no route; recenter only puts the car back (§8).
+- **The zoom you pick with + / − lasts the whole car session**, route or no route; recentre only puts the car back (§8).
 - **The follow watchdog works during guidance too** and judges "in place" by where the car is drawn (inside the map at the locked zoom), after the SDK dropped its own guidance camera once on a bench drive (§8 "Follow watchdog").
 - **Passing alert 1 s before the camera at the current speed**, never less than 20 yd, measured along the track (§11.1). It was a fixed 20 yd, which fell between fixes at 55 mph.
 - **Phone GPS at the rate the phone offers**, never forced faster; car GPS and speed stay at the fastest rate the car provides (§10.2). It was a forced 10 Hz.

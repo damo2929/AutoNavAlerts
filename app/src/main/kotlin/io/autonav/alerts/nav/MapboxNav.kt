@@ -10,10 +10,13 @@ import android.content.pm.PackageManager
 import com.mapbox.bindgen.ExpectedFactory
 import com.mapbox.common.MapboxOptions
 import com.mapbox.common.location.Location
+import com.mapbox.navigation.base.options.EHorizonOptions
 import com.mapbox.navigation.base.options.LocationOptions
 import com.mapbox.navigation.base.options.NavigationOptions
 import com.mapbox.navigation.core.MapboxNavigation
 import com.mapbox.navigation.core.MapboxNavigationProvider
+import com.mapbox.navigation.core.telemetry.UserFeedback
+import com.mapbox.navigation.core.telemetry.events.FeedbackMetadataWrapper
 import com.mapbox.navigation.core.trip.session.LocationMatcherResult
 import com.mapbox.navigation.core.trip.session.LocationObserver
 import com.mapbox.navigation.core.trip.session.TripSessionState
@@ -43,6 +46,7 @@ data class CarPosition(val at: Location, val match: LocationMatcherResult)
  * A Hilt singleton shared by the car session and the phone app. [MapboxNavigation] is made and used on the main
  * thread; the flows are safe to read from any.
  */
+@OptIn(com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI::class)
 @Singleton
 class MapboxNav @Inject constructor(
     private val app: Application,
@@ -62,6 +66,10 @@ class MapboxNav @Inject constructor(
     private val _setupChanges = MutableStateFlow(0)
     /** Bumped when the user logs in or out on the phone, so a connected car follows without a reconnect (§1.4). */
     val setupChanges: StateFlow<Int> = _setupChanges
+
+    /** The road ahead for matching cameras (§19.6a); null with no navigation. Safe from any thread. */
+    @Volatile var roadAhead: RoadAheadFeed? = null
+        private set
 
     private var carOpen = false
     private var guiding = false
@@ -102,9 +110,11 @@ class MapboxNav @Inject constructor(
                     .locationProviderFactory({ ExpectedFactory.createValue(feed) }, LocationOptions.LocationProviderType.MIXED)
                     .build(),
             )
+            .eHorizonOptions(EHorizonOptions.Builder().length(RoadAheadFeed.LENGTH_M).build())
             .build()
         return MapboxNavigationProvider.create(options).also {
             it.registerLocationObserver(matched)
+            roadAhead = RoadAheadFeed(it, { m -> eventLog.record(EventLog.Channel.NAV, "Horizon", m) }).also(it::registerEHorizonObserver)
             navigation = it
             log("navigation created")
             updateTrip()
@@ -116,6 +126,21 @@ class MapboxNav @Inject constructor(
         override fun onNewLocationMatcherResult(locationMatcherResult: LocationMatcherResult) {
             _position.value = CarPosition(locationMatcherResult.enhancedLocation, locationMatcherResult)
         }
+    }
+
+    /** Where the car is now, for a report chosen a moment later (§19.5b); null with no navigation running. Main thread. */
+    fun reportPlace(): FeedbackMetadataWrapper? = navigation?.let { nav ->
+        runCatching { nav.provideFeedbackMetadataWrapper() }.onFailure { log("report place failed: $it") }.getOrNull()
+    }
+
+    /** Sends [r] to Mapbox for [place], with no picture and no text of the driver's (§19.5b); false when it couldn't. Main thread. */
+    fun report(r: TrafficReport, place: FeedbackMetadataWrapper?): Boolean {
+        val nav = navigation ?: return false
+        return runCatching {
+            val report = UserFeedback.Builder(r.type, r.title).feedbackSubTypes(listOfNotNull(r.subType))
+            place?.let { report.feedbackMetadata(it.get()) }
+            nav.postUserFeedback(report.build())
+        }.onSuccess { log("report ${r.name} placed=${place != null}") }.onFailure { log("report ${r.name} failed: $it") }.isSuccess
     }
 
     /** A car session opened or closed. */
@@ -146,6 +171,7 @@ class MapboxNav @Inject constructor(
         accountListener?.invoke()
         if (navigation != null) {
             navigation = null
+            roadAhead = null
             MapboxNavigationProvider.destroy()
         }
         _position.value = null

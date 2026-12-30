@@ -4,10 +4,10 @@
 package io.autonav.alerts.map
 
 import android.graphics.Bitmap
-import android.graphics.RectF
 import android.util.Size
 import com.mapbox.geojson.Point
 import com.mapbox.maps.MapView
+import com.mapbox.maps.ScreenCoordinate
 import com.mapbox.maps.extension.style.layers.properties.generated.IconPitchAlignment
 import com.mapbox.maps.extension.style.layers.properties.generated.IconRotationAlignment
 import com.mapbox.maps.plugin.annotation.AnnotationConfig
@@ -40,8 +40,10 @@ class MapboxMarkers(private val view: MapView, name: String, below: String? = nu
 
     override fun screenBounds(): GeoBox? {
         val size = screen() ?: return null
-        return runCatching { view.mapboxMap.coordinateBoundsForRect(RectF(0f, 0f, size.width.toFloat(), size.height.toFloat())) }.getOrNull()
-            ?.let { GeoBox(it.south(), it.west(), it.north(), it.east()) }
+        val w = size.width.toDouble(); val h = size.height.toDouble()
+        // Not coordinateBoundsForRect, which is wrong on a turned map (DESIGN.md §19.5).
+        val corners = listOf(ScreenCoordinate(0.0, 0.0), ScreenCoordinate(w, 0.0), ScreenCoordinate(w, h), ScreenCoordinate(0.0, h))
+        return runCatching { view.mapboxMap.coordinatesForPixels(corners) }.getOrNull()?.let { p -> GeoBox.around(p.map { it.latitude() to it.longitude() }) }
     }
 
     override fun addMarker(spec: MarkerSpec): MarkerMap.Drawn = (if (spec.flat) flat else icons).add(spec)

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
+import io.autonav.alerts.nav.RouteOption
 
 // One Preferences DataStore file, "settings", for every setting, the PGW sync state and the encrypted secrets.
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -106,6 +107,8 @@ data class AppSettings(
     val evSetAuto: Boolean = false,
     /** Avoid toll roads where there's a way round (DESIGN.md §8.3a). */
     val avoidTolls: Boolean = true,
+    /** The other things to avoid or allow on a route (DESIGN.md §19.6); read all of them through `routeChoices`. */
+    val routeOptions: Set<RouteOption> = emptySet(),
     /** OpenStreetMap limits on the speed panel (DESIGN.md §8.4a). */
     val osmLimitsOn: Boolean = true,
     /** The speed-limit download waits for Wi-Fi; off lets it use mobile data too. */
@@ -293,6 +296,11 @@ private fun vehiclesOf(text: String): Vehicles? = runCatching {
     Vehicles(if (j.has("current")) j.getString("current") else null, h.keys().asSequence().associateWith(h::getInt))
 }.getOrNull()
 
+private fun routeOptionsText(o: Set<RouteOption>): String = o.sorted().joinToString(",") { it.name }
+
+/** Names this version doesn't know are left out. */
+private fun routeOptionsOf(text: String): Set<RouteOption> = text.split(',').mapNotNull { enumOrNull<RouteOption>(it) }.toSet()
+
 private fun bool(key: String, json: String?, get: (AppSettings) -> Boolean, set: AppSettings.(Boolean) -> AppSettings) =
     Field(booleanPreferencesKey(key), json, get, set, { it }, { it }, { j, k -> runCatching { j.getBoolean(k) }.getOrNull() }, { it }, { it })
 
@@ -328,6 +336,8 @@ internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
     enum<CameraIconStyle>("camera_icons", "cameraIcons", { it.cameraIcons }, { copy(cameraIcons = it) }),
     bool("ev_efficient_routes", "evEfficientRoutes", { it.evEfficientRoutes }, { copy(evEfficientRoutes = it) }),
     bool("avoid_tolls", "avoidTolls", { it.avoidTolls }, { copy(avoidTolls = it) }),
+    Field(stringPreferencesKey("route_options"), "routeOptions", { it.routeOptions }, { copy(routeOptions = it) }, ::routeOptionsText, ::routeOptionsOf,
+        { j, k -> if (j.has(k)) routeOptionsOf(j.optString(k)) else null }, ::routeOptionsText, { it - RouteOption.TOLLS }),
     bool("osm_limits", "osmLimitsOn", { it.osmLimitsOn }, { copy(osmLimitsOn = it) }),
     bool("osm_wifi_only", "osmWifiOnly", { it.osmWifiOnly }, { copy(osmWifiOnly = it) }),
     bool("pgw_auto", "pgwAutoSync", { it.pgwAutoSync }, { copy(pgwAutoSync = it) }),

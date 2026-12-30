@@ -73,6 +73,7 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         fun recenter()
         fun toggleOverview()
         fun stop()
+        fun report()
     }
 
     /** Mapbox made these for a phone held upright; here they are whole but slimmer, each at its own scale. */
@@ -121,6 +122,8 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
     private val roadBox = FrameLayout(ctx).apply { addView(roadName, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL)) }
 
     private val sound = MapboxAudioGuidanceButton(small).apply { unmute() }
+    /** Traffic and road reports to Mapbox (§19.5b). */
+    private val report = button(R.drawable.ic_action_feedback)
     /** Shown for a while after a tap on the map: [showExtras]. */
     private val satellite = button(R.drawable.ic_action_layers)
     private val zoomIn = button(R.drawable.ic_action_zoom_in)
@@ -130,16 +133,18 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
     private val column = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
-        if (withButtons) listOf(sound, cameraMode, recenter, satellite, zoomIn, zoomOut).forEach { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = px(GAP_DP) }) }
+        if (withButtons) listOf(sound, report, cameraMode, recenter, satellite, zoomIn, zoomOut).forEach { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = px(GAP_DP) }) }
         listOf(satellite, zoomIn, zoomOut).forEach { it.isVisible = false }
     }
 
     private val buttons: List<Triple<View, String, () -> Unit>> = if (!withButtons) emptyList() else listOf(
-        Triple(stop, "stop", act::stop), Triple(sound, "sound", act::toggleSound), Triple(satellite, "satellite", act::toggleSatellite), Triple(zoomIn, "zoom+") { act.zoom(1f) },
+        Triple(stop, "stop", act::stop), Triple(sound, "sound", act::toggleSound), Triple(report, "report", act::report), Triple(satellite, "satellite", act::toggleSatellite), Triple(zoomIn, "zoom+") { act.zoom(1f) },
         Triple(zoomOut, "zoom-") { act.zoom(-1f) }, Triple(recenter, "recenter", act::recenter), Triple(cameraMode, "overview", act::toggleOverview),
     )
 
-    private val units = DistanceFormatterOptions.Builder(ctx).unitType(if (imperial) UnitType.IMPERIAL else UnitType.METRIC).build()
+    private val units = DistanceFormatterOptions.Builder(ctx).unitType(if (imperial) UnitType.IMPERIAL else UnitType.METRIC)
+        // Yards, as on British signs, whatever the phone's language: an American one gives feet (hard rule 15).
+        .locale(java.util.Locale.UK).build()
     private val maneuvers = MapboxManeuverApi(MapboxDistanceFormatter(units))
     private val progress = MapboxTripProgressApi(
         TripProgressUpdateFormatter.Builder(ctx)

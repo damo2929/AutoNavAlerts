@@ -118,6 +118,8 @@ import io.autonav.alerts.settings.CameraIconStyle
 import io.autonav.alerts.settings.PgwState
 import io.autonav.alerts.settings.SettingsBackup
 import io.autonav.alerts.settings.SpeedSource
+import io.autonav.alerts.nav.routeChoices
+import io.autonav.alerts.nav.withRoute
 
 // The phone app's screens (DESIGN.md §13; every setting in docs/SETTINGS.md), hosted one per tab
 // by MainActivity, plus the cards and dialogs they use. Camera reports are reviewed and sent from
@@ -348,12 +350,15 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
                 logIn(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty())
             }
             OutlinedTextField(typed, { typed = it }, label = { Text("Or type the token") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
             if (typed.isNotBlank()) Btn("Save token", scope, enabled = !checking) { logIn(typed) }
         }
         problem?.let { Err(it) }
     }
 }
+
+/** For a password or a token: the dots hide it only in the field, so the keyboard is told too, or it suggests and learns it (§13). */
+private val SECRET_KEYS = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
 
 /** One ✓ / ✗ line in the Permissions section (docs/SETTINGS.md §2 "Permission lines"). */
 @Composable
@@ -869,7 +874,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
                 if (hasLogin) Text("Login saved.") else {
                     OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!hasLogin) Btn("Save and test", scope, enabled = user.isNotBlank() && pass.isNotBlank()) {
@@ -1188,7 +1193,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             OverLimitSlider(s.overspeedPct) { p -> set { it.copy(overspeedPct = p) } }
             AlertLeadSlider(s.alertLeadSeconds, s.units) { n -> set { it.copy(alertLeadSeconds = n) } }
             SwitchRow("Announce speed limit changes ahead", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
-            Help("Spoken once per change. Needs the OpenStreetMap limits downloaded and shown (below).")
+            Help("Spoken once per change, and when you turn onto a road with another limit.")
         }
         // DESIGN.md §10.6b; docs/SETTINGS.md §1.2a. The car's own answer beats the setting.
         Section("Vehicle") {
@@ -1196,7 +1201,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             Text("Fuel type", style = MaterialTheme.typography.titleSmall)
             ChoiceChips(FuelType.entries.map { it to it.label }, s.fuelType) { f -> set { CarDataSource.chooseFuel(it, f, deps.carData.fuel.value) } }
             Help(carFuel?.let { "Your car says ${it.label}, so that is used." }
-                ?: "Used when your car doesn't say. Electric turns on energy-efficient routes.")
+                ?: "Used when your car doesn't say. Energy-efficient routes aren't offered yet.")
         }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
         Section("Low bridges") { VehicleSection(deps, s) { b -> set(b) } }
@@ -1209,7 +1214,9 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         }
         // docs/SETTINGS.md §1.4b; DESIGN.md §8.3a.
         Section("Routing") {
-            SwitchRow("Avoid tolls", s.avoidTolls) { v -> set { it.copy(avoidTolls = v) } }
+            io.autonav.alerts.nav.RouteOption.entries.forEach { o ->
+                SwitchRow(o.title, o in s.routeChoices) { v -> set { it.withRoute(o, v) } }
+            }
         }
         // docs/SETTINGS.md §1.4a; DESIGN.md §8.4a.
         Section("Speed limits (OpenStreetMap)") { OsmLimitsSection(activity, deps, s) { b -> set(b) } }
@@ -1222,7 +1229,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         Section("Backup") {
             val saver = rememberSaveTo("application/json", "Settings backup saved", "Couldn't save the backup") { uri -> deps.backup.writeTo(activity, uri) }
             Help("Settings, your Mapbox token, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
-            Help("The file holds your key, token and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
+            Help("The file holds your token and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
             Button(onClick = { saver.launch(SettingsBackup.fileName()) }) { Text("Save settings backup…") }
 
             // Restore: read and check the file, show what's in it, then apply on confirm (DESIGN.md §13.4).
@@ -1259,7 +1266,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
                         Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
                         // Terms are never restored: Google's terms are accepted per install (DESIGN.md §13.4 step 4).
-                        Help("This replaces your current settings. Navigation terms still need accepting on this phone.")
+                        Help("This replaces your current settings.")
                     }
                 }
             }
@@ -1293,7 +1300,7 @@ private fun OsmLimitsSection(
     var stats by remember { mutableStateOf<io.autonav.alerts.osm.SpeedLimitRepository.Stats?>(null) }
     LaunchedEffect(progress?.finished) { stats = io { deps.speedLimits.stats() } }
 
-    Help("Fills the speed panel's limit (grey dot) when Google hasn't given one. Downloaded once; nothing is looked up while driving.")
+    Help("Fills the speed panel's limit where Mapbox has none. Downloaded once; nothing is looked up while driving.")
     SwitchRow("Show OpenStreetMap limits", s.osmLimitsOn) { v -> set { it.copy(osmLimitsOn = v) } }
     val p = progress
     if (p != null && !p.finished) {

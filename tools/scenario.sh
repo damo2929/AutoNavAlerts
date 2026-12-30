@@ -11,6 +11,7 @@
 #
 #   tools/scenario.sh parked-then-go   # A16, M20: park 60 s with noise, preview, Go, drive 4.9 km
 #   tools/scenario.sh bend-camera      # A17: a 90° bend with a camera 80 m past the apex, 30 then 50 mph, --noise 5
+#   tools/scenario.sh turn-in          # A17a: a camera down a side road: silent going past, three alerts once turned in
 #   tools/scenario.sh wrong-way        # A18: a ONE_WAY camera driven against its bearing, then a BOTH camera; then back
 #   tools/scenario.sh crawl            # A19: 3 mph and 6 mph past a camera
 #   tools/scenario.sh two-cameras      # A22, A27: a camera's passing alert during the next camera's 1st or 2nd
@@ -42,7 +43,7 @@ run() { if [ -n "$DRY" ]; then echo "+ $*" >&2; else "$@"; fi; }
 pause() { echo "… ${2:-waiting} $1 s"; [ -n "$DRY" ] || sleep "$1"; }
 # The action keeps the code's namespace (io.autonav.alerts) while the package is the application ID: the
 # application-ID change of 2026-10-24 renamed the action here too, so no scenario reached the app until 2026-11-01.
-bench() { echo "+ bench: $*"; run "$ADB" -e shell am broadcast -a io.autonav.alerts.BENCH -p $PKG "$@"; }
+bench() { echo "+ bench: $*"; run "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" shell am broadcast -a io.autonav.alerts.BENCH -p $PKG "$@"; }
 
 # drive.py in the background, logging like bench.sh does; wait_drive blocks until the lap is done.
 drive() {
@@ -67,24 +68,32 @@ cameras() {
   # folder: a debug app can't read /sdcard/Download without a storage grant, but run-as can write there.
   # Re-running replaces the set of the same name. Course/heading = direction of travel (TESTING.md §4).
   echo "Cameras: tools/scenarios/$1.gpx$([ -f "tools/scenarios/$1.csv" ] && echo " and $1.csv") → imported by the bench hook"
-  run "$ADB" -e shell run-as $PKG mkdir -p files/bench
+  run "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" shell run-as $PKG mkdir -p files/bench
   for f in "$1.gpx" "$1.csv"; do
     [ -f "tools/scenarios/$f" ] || continue
-    run "$ADB" -e push "tools/scenarios/$f" "/data/local/tmp/$f" >/dev/null
-    run "$ADB" -e shell run-as $PKG cp "/data/local/tmp/$f" "files/bench/$f"
-    bench --es import "$f" >/dev/null   # a .csv uses columns lat,lon,name,speed,heading,dir
+    # A set is named after its file, and an import replaces the set of the same name: the .csv took the .gpx's
+    # camera away, so wrong-way drove past no one-way camera at all and seemed to pass (2026-12-30).
+    to=${f/%.csv/-both.csv}
+    run "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" push "tools/scenarios/$f" "/data/local/tmp/$to" >/dev/null
+    run "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" shell run-as $PKG cp "/data/local/tmp/$to" "files/bench/$to"
+    bench --es import "$to" >/dev/null   # a .csv uses columns lat,lon,name,speed,heading,dir
     pause 3 "importing $f for"
   done
-  [ -n "$DRY" ] || "$ADB" -e logcat -d -s Bench:I 2>/dev/null | grep "Import " | tail -2
+  # Each file must still have its set once all are in; a drive past missing cameras proves nothing.
+  if [ -z "$DRY" ]; then
+    names=$("$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" logcat -d -s Bench:I 2>/dev/null | grep "Import " | tail -"$(ls tools/scenarios/"$1".gpx tools/scenarios/"$1".csv 2>/dev/null | wc -l)" | grep -oE 'Import [^:]+: [1-9]' | sort -u | wc -l)
+    [ "$names" = "$(ls tools/scenarios/"$1".gpx tools/scenarios/"$1".csv 2>/dev/null | wc -l)" ] || { echo "Test cameras missing: not driving"; exit 1; }
+  fi
+  [ -n "$DRY" ] || "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" logcat -d -s Bench:I 2>/dev/null | grep "Import " | tail -2
 }
 
 # Line counts of the two debug logs, so the end of the run can show just this scenario's lines.
-log_count() { { "$ADB" -e shell run-as $PKG cat "files/diag/$1" 2>/dev/null || true; } | wc -l; }
+log_count() { { "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" shell run-as $PKG cat "files/diag/$1" 2>/dev/null || true; } | wc -l; }
 log_mark() { [ -n "$DRY" ] && return; NAV0=$(log_count debug-nav.log); ALERT0=$(log_count alert-debug.log); }
 log_show() {  # $1 = file, $2 = line count at the start, $3 = grep -E pattern
   [ -n "$DRY" ] && return
   echo "--- $1 since the start of the scenario, lines matching: $3"
-  "$ADB" -e shell run-as $PKG cat "files/diag/$1" 2>/dev/null | tail -n +"$(($2 + 1))" | grep -E "$3" || echo "(nothing yet; the last 15 s block may not be written: wait and re-run the cat)"
+  "$ADB" -s "${ANDROID_SERIAL:-emulator-5554}" shell run-as $PKG cat "files/diag/$1" 2>/dev/null | tail -n +"$(($2 + 1))" | grep -E "$3" || echo "(nothing yet; the last 15 s block may not be written: wait and re-run the cat)"
 }
 how_to_read() {
   cat <<EOF
@@ -126,9 +135,9 @@ bend_camera() {
 == bend-camera (TESTING.md A17): A61 southbound, left onto the B6014 Morton Road at Stretton (191° → 106°
    over about 120 m) with a camera 80 m past the apex (course 139), at 30 mph then at 50 mph, --noise 5.
 Pass when, per pass:
-  A17  alert-debug: one "enter" for the camera, three stages ("stage FIRST" not late=true, "stage SECOND",
-       "stage PASSING"), and at most ONE verdict change for it ("hide"/"unhide" or a "suppressed reason=" change);
-       the "PASSED poi=…" line lists all three stages spoken
+  A17  alert-debug: nothing for the camera from the A61 (it is on the road we turn into; owner, 2026-12-30, §19.6a);
+       one "enter" in or after the turn, then "stage PASSING" spoken. It is only 80 m on, so FIRST and SECOND may be
+       skipped (turn-in has the full three)
 EOF
   cameras bend-camera
   log_mark
@@ -140,6 +149,40 @@ EOF
   done
   log_show alert-debug.log "${ALERT0:-0}" 'enter|leave|stage |suppressed|hide|unhide|PASSED'
   how_to_read
+}
+
+# Only a camera on the road we are on is in scope (owner, 2026-12-30). Says pass or fail itself.
+turn_in() {
+  cat <<EOF
+== turn-in (TESTING.md A17a): a camera 460 m down the B6014, facing our way. First straight on along the A61, past
+   the junction; then the same road again, turning into the B6014. 30 mph, no route set.
+Pass when:
+  straight on  the camera is never ahead: no "enter" and no "stage" line for it
+  turning in   it comes into scope only after the turn (452 m or less away), then FIRST, SECOND and PASSING, all spoken
+EOF
+  cameras turn-in
+  log_mark
+  echo "… straight on (1.9 km)"
+  drive --via "$BEND_FROM;-1.41409,53.14010" --mph 30 --once
+  wait_drive
+  pause 20 "letting the log block flush for"
+  local straight; straight=$(log_show alert-debug.log "${ALERT0:-0}" '(enter|stage [A-Z]+) .*set="turn-in"' | grep ' poi=' || true)
+  log_mark
+  echo "… turning in (2.4 km)"
+  drive --via "$BEND_FROM;$BEND_TO" --mph 30 --once
+  wait_drive
+  pause 20 "letting the log block flush for"
+  local turned; turned=$(log_show alert-debug.log "${ALERT0:-0}" '(enter|stage [A-Z]+|PASSED|suppressed) .*set="turn-in"' | grep ' poi=' || true)
+  log_show alert-debug.log 0 'roadAhead' | tail -3
+  echo "--- straight on:"; echo "${straight:-(nothing: silent)}"; echo "--- turning in:"; echo "$turned"
+  [ -n "$DRY" ] && return
+  local bad=0 d
+  [ -z "$straight" ] || { echo "FAIL: in scope from the A61 without turning"; bad=1; }
+  d=$(grep -m1 ' enter ' <<<"$turned" | grep -oE ' d=[0-9]+' | tr -dc 0-9 || true)
+  if [ -z "$d" ]; then echo "FAIL: never came into scope"; bad=1; elif [ "$d" -gt 460 ]; then echo "FAIL: in scope at $d m, before the turn"; bad=1; fi
+  for k in FIRST SECOND PASSING; do grep -qE "PASSED .*$k d=[0-9]+ spoken" <<<"$turned" || { echo "FAIL: $k not spoken"; bad=1; }; done
+  [ $bad = 0 ] && echo "PASS turn-in: silent from the A61, in scope $d m away once on the B6014, all three alerts spoken"
+  return $bad
 }
 
 wrong_way() {
@@ -237,9 +280,10 @@ EOF
 case "${1:-}" in
   parked-then-go) parked_then_go ;;
   bend-camera) bend_camera ;;
+  turn-in) turn_in ;;
   wrong-way) wrong_way ;;
   crawl) crawl ;;
   two-cameras) two_cameras ;;
   handover) handover ;;
-  *) sed -n '12,17p' "$0"; exit 1 ;;
+  *) sed -n '12,18p' "$0"; exit 1 ;;
 esac

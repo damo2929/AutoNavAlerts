@@ -83,7 +83,7 @@ class MoreScreenTest {
 
     @Test fun routeOptionsRowSaysWhatIsInside() {
         val (s, _) = open()
-        assertEquals(listOf("Avoid tolls"), s.rows()[1].lines)
+        assertEquals(listOf("What to avoid"), s.rows()[1].lines)
     }
 
     @Test fun gpsRowOnlyShowsData() {

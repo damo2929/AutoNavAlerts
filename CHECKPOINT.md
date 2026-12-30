@@ -446,11 +446,24 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
   - Android Auto's own turn strip came over our turn banner once, when Search opened during a route at 800×480
   - arrival, typed search, lanes and satellite on the head unit; the wrong-way, bend, two-cameras and crawl scenarios; the no-shake burst
   - the release build's size with Mapbox's panels in it, against 50 MB
-  - README, SETTINGS, INSTALLATION, TESTING and AGENTS still describe the Google version
 - **For the owner to decide:** Mapbox's terms on keeping search results and addresses (recents, §8.2), and its in-vehicle licence before anyone else uses this.
+
+## 4q. Branch `mapbox-navigation`, later on 2026-12-30: cameras on our own road, British English, more test phones
+
+- **Built, tested and seen on the head unit (1080p, light, music card):**
+  - markers no longer vanish on most headings: Mapbox's `coordinateBoundsForRect` is wrong on a turned map (§19.5)
+  - only cameras on the road we are on count, from Mapbox's road ahead; nothing about a camera is sent (§19.6a). `tools/scenario.sh turn-in` passes: silent past the side road, all three alerts once turned in
+  - limit changes from the same road ahead, and the new limit spoken on turning in (§19.6c)
+  - the traffic report button, six rows (§19.5b). **No report has been sent:** never send one from a pretend drive
+  - route options, eleven on two pages (§19.6). The second page and real routes not looked at yet
+- **`wrong-way` had proved nothing:** its two camera files had one name, so the second import removed the one-way camera. Fixed in the script, which now stops if a test camera is missing. **Run again, it passes:** silent against the one-way camera (`reason=direction`), all three alerts the right way.
+- **Low bridges:** 3,975 downloaded. A 2.0 m bridge on the route gave the preview's warning with a 2.00 m vehicle. **A route going round one is not proved yet.**
+- **Test phones** (all English (United Kingdom) only, setup done): `auto-bench` (Google, Android 16, Android Auto 18.3 copied in) and /e/OS on Android 16, 15 and 14. See TESTING §3, §3.1. `tools/bench.sh stop` stops every emulator, not only ours.
+- **Next:** the rest of the scripted drives and TESTING §6 on `auto-bench`; low bridges; then /e/OS 16 (the silent voice, ISSUES B26), 15 and 14.
 
 ## 5. Decisions and rules the user has set (don't undo these)
 
+- **British English is a hard requirement for all wording; never an Americanism** (owner, 2026-12-30; DESIGN §1.3). Test phones: English (United Kingdom) only.
 - **Never a built-in or fallback Maps key.** Each user's Maps use is billed to their own Google account; the maintainer never pays for other users.
 - **Maps key: users must not need technical steps.** It has to happen through the API ("Create a key with my Google account"); the guided browser steps are only a fallback. The maintainer does the one-time Google registration.
 - **Signing key is shared through the private repo `damo2929/autonavalerts-signing`**, never this public repo. **The same goes for the Google Play developer account** (owner account, account ID, Console links, tester lists): never in this repo; notes about it live in that private repo's folder (owner, 2026-10-24). **Play rules (DESIGN §13.3 "Google Play"):** app signing key = the shared key, never Google's; automatic protection off (owner); `versionCode` bumped for every Play upload; release bundles carry native debug symbols (NDK pinned in Gradle); the opt-in link is the only Play detail in the public docs.

@@ -1,6 +1,6 @@
 # Outstanding issues
 
-What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. Each line says where the detail lives (DESIGN.md §16 rows, CHECKPOINT.md sections, TESTING.md rows). Fixed items move to CHANGELOG.md; this file only lists what is still open.
+What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-30. Each line says where the detail lives (DESIGN.md §16 rows, CHECKPOINT.md sections, TESTING.md rows). Fixed items move to CHANGELOG.md; this file only lists what is still open.
 
 ## 1. Bugs seen, not yet explained or fixed
 
@@ -17,13 +17,17 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. E
 | B12 | A contact address of only spaces and line breaks is shown as "," (line breaks become commas before the blank check), where §8.3 says blank addresses are skipped | Found by `ContactsSourceTest`, 2026-10-25; pinned as built | DESIGN §8.3 |
 | B5 | After Google's X the SDK moves its camera a moment later; the settle re-follows and the watchdog put it back, with one `watchdog miss` logged each time | Pre-existing, self-healing; no visible jump since the settle re-follows | DESIGN §8 "Ending (or starting) a route keeps the view" |
 | B15 | **Limit drops not announced** in free drive: 60→30 and 50→30 with no `limitAhead` line at all; also a lower limit announced that didn't come, and said again later | Not traced; the fork rule or a gap in the OSM pieces are the first places to look | DESIGN §8.4a; goes with the OpenStreetMap code on `mapbox-navigation`, §19.6c |
-| B16 | **A limit change announced while parked** (speed 0, held heading) | `LimitAnnouncer` has no moving check; not fixed | DESIGN §8.4a |
 | B17 | **The panel showed 60 on a road OpenStreetMap has at 50**, from a pending mobile site's own limit, which ranks above OSM | Owner's call: should an unverified site's limit beat OSM's? | DESIGN §8.4 |
 | B21 | **Average-speed cameras imported by hand never open a zone**: only downloaded sets get the zone role (`PoiRepository.storeImport`), though the Cameras tab offers the import as cameras | Same check; owner's call | DESIGN §11 step 8, §13 item 8 |
 | B22 | **More can open scrolled down** on the MG's screen size, so POI layers is out of sight above | Seen on the bench, 2026-12-27; Android Auto seems to keep the list's place; not traced | DESIGN §8 |
 | B23 | **A low bridge is drawn as a speed sign** when its set has no picture of its own: a 13 ft bridge shows "13" in a red ring | Seen with made-up bridges, 2026-12-27; not checked with a real download, which brings its own icons | DESIGN §6.5, §5.2a |
 | B24 | `SearchAndContactsScreenTest.submitShowsSearchingThenNoResultsForTheText` can fail on a busy machine: the search ends before "Searching…" is read | The test's timing, not the app; passed on every later run | DESIGN §15.1 |
 | B25 | **The copyright row's position is in the installed OV2 camera list twice**, though the importer is meant to skip that row | Seen on 24.101, 2026-12-27; not traced. Possibly real entries PGW puts there; no alert is known from it | DESIGN §5.2, §5.2a |
+| B26 | **No voice on /e/OS**: eSpeak says it has no `en-US`, and the app finds no language to fall back to | Not fixed. To be tried again with the phone in British English, then in `NavTts.pickLanguage` | DESIGN §12.3, §19 |
+| B27 | **A side-road camera within 50 m of the junction can alert early**, if it also faces our way | Kept on purpose: cameras aren't always plotted on their road | DESIGN §19.6a |
+| B28 | **Forget login sits where Save and test was**, with no question first, so a second tap loses the PocketGPSWorld login | Seen 2026-12-30; ask first? | DESIGN §13 |
+
+On `mapbox-navigation`, B1, B5, L1, L2, L5 and L8 are about Google's SDK and no longer apply. B4 and B15 matter only where the OpenStreetMap limits are still used.
 
 ## 2. Waiting on the owner's decision
 
@@ -39,6 +43,7 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. E
 | D9 | A tracked camera cleared as passed (more than 100 m beyond its closest point) keeps its last verdict for that fix, so `classify()` still says `AHEAD_OK` for a camera 200 m behind until the next fix drops it; the marker layer may draw it with the ahead emphasis for one fix. Set the verdict to `BEHIND` on the clear? Found by the new tests (2026-10-25); the code was left as is and the test does not pin it | DESIGN §8.1, §11 step 7; AlertEngine |
 | D10 | **Design and code disagree** (found by the test streams of 2026-10-25; each test pins the code, the owner decides which side moves): (a) More's row order puts Route options before Satellite map (§8 table has them the other way); (b) Search's contact row reads "0.7 mi · Home · 12 High St", distance first, while Contacts and §8.3 put it last; (c) `CarUi.formatDistance` floors yards and keeps tenths of a mile past 10 mi while `TripMapper.distance` rounds and switches to whole miles, though CarUi's KDoc says they share thresholds, and 995–999 m show as "1000 m"; (d) the route preview's traffic text differs from §8.3a's example; the place detail says "Remove", not "Remove from recents"; (e) Mute on More can re-send the same template twice (no visible change); (f) `MapTypeButtonView.satellite` invalidates on an unchanged value (its caller guards it); (g) §12.2 lists `CarAppExtender.setContentText`, not set; (h) §15.1 speaks of a marker pool and "speed only" with no limit, §8.1/§8.4 and the code have no pool and show "–"; (i) markers are drawn to about 3.6 km (10% margin after the 3 km clip); (j) PGW: a captcha login reads as a failed login, not PARSE_FAILED with the browser hint (§6.3); wrong credentials keep the daily check (§6.3 says stop); a Release.txt version mismatch is not warned (§6.2a); while guiding the sync downloads nothing rather than staging and holding the swap (§15.2); the download is checked for type and size only (§6.1 step 4) and the link's version is not compared with the feed (§6.1 2.3); `loginState` needs "log out" in the text (§6.1 lists "logout"/"My Account"); (k) `guessKind` matches inside words ("caravan", "advance", "begun" read as Mobile, §8.5); (l) the stored 2nd-stage seconds round half-even in `toCols` and down in the set editor; (m) `EcoRoutes.Result.Routes.fastest` is the efficient route when `same`, against its KDoc; (n) §7.2 doesn't give the 25° "ahead" band of `{direction}`; (o) KDocs of `OsmLimitFile.Writer.roads` and `DriveLog.parseLine` describe slightly different counting and dropping than the code; an iGO file with a BOM counts its header as one quiet skip; the zip-slip filter drops any name with ".." | DESIGN §6–§8, §12.2, §15.1 |
 | D7 | `DiagnosticsSnapshot` is a one-implementation interface over `AlertCoordinator.snapshot()`, injected only by the phone's Diagnostics card; inject the coordinator (lazily) instead? Left as is in the reuse pass | DESIGN §15.5; DiagFiles |
+| D11 | **Mapbox's licence for in-vehicle apps**, needed before anyone else uses this branch, and its terms on keeping search results and addresses (our recents) | DESIGN §19.3, §8.2 |
 
 ## 3. Not yet verified
 
@@ -46,6 +51,7 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-27. E
 
 | # | What | Detail |
 |---|---|---|
+| V0 | **The Mapbox branch as a whole:** the full TESTING §6 list; a route really going round a low bridge; every route option on a real route; sending a traffic report (only from a real drive); the release APK's size against 50 MB | DESIGN §19; TESTING §6 |
 | V1 | **Passing alert at least 5 s before the camera** (owner, 2026-12-26; the 3 s one came 2.0 to 2.6 s before on real drives) on a real pass: `stage PASSING … d=` divided by `spd=` should be 5.0 to 6.0, and the voice should end before the camera | DESIGN §11.1; TESTING A1 |
 | V2 | No-shake burst (U2) after tonight's view changes, on the road map while parked | TESTING U2 |
 | V3 | The in-car checklist rows not yet ticked: media ducking and split screen, one-tap Report with a voice comment, car speed and car GPS from the DHU sensors, recents delete, swipe-to-delete and the set editor rename | CHECKPOINT §4; TESTING §6 |

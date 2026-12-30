@@ -44,8 +44,13 @@ android {
         buildConfigField("String", "GIT_COMMIT", "\"${commit.get()}${dirty.get()}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 64-bit ARM only, debug too (owner, 2026-12-24; DESIGN.md §14): the Navigation SDK's copies for PC emulators
-        // and 32-bit phones were 33 MB. The x86_64 bench emulator runs the arm64 code through its translator.
+        // and 32-bit phones were 33 MB. The x86_64 Google bench emulator runs the arm64 code through its translator.
         ndk { abiFilters += "arm64-v8a" }
+        // Emulators without that translator, such as /e/OS: `-PbenchX86` makes a PC-only test build (DESIGN.md §15.3a). Never a release.
+        if (providers.gradleProperty("benchX86").isPresent) {
+            require(gradle.startParameter.taskNames.none { it.contains("release", ignoreCase = true) || it.contains("bundle", ignoreCase = true) }) { "benchX86 is for debug builds only" }
+            ndk { abiFilters.clear(); abiFilters += "x86_64" }
+        }
     }
 
     signingConfigs {

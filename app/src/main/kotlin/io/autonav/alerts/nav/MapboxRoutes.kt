@@ -80,13 +80,17 @@ data class RouteInfo(
 
 /** What a route request says (DESIGN.md §19.6). Pure. */
 object RouteRequest {
+    /** Mapbox's own word that [r] uses something it was asked to avoid, by its sub-type; a height is told apart (§6.5). */
+    fun notAvoided(r: DirectionsRoute): List<String> = r.legs().orEmpty().flatMap { it.notifications().orEmpty() }
+        .filter { it.type() == "violation" }.map { it.subtype().orEmpty() }.filterNot { it.startsWith("max", ignoreCase = true) }.distinct()
+
     /** Mapbox takes no vehicle height above this. */
     private const val MAX_HEIGHT_M = 10.0
     /** The car's heading may be this far from the road's, degrees. */
     private const val HEADING_RANGE = 45.0
 
     /** From the car to the destination, up to three routes. [heightCm] is the vehicle with its safety height, or null. */
-    fun options(from: Point, headingDeg: Double?, to: Point, avoidTolls: Boolean, heightCm: Int?, language: String): RouteOptions =
+    fun options(from: Point, headingDeg: Double?, to: Point, choices: Set<RouteOption>, heightCm: Int?, language: String): RouteOptions =
         RouteOptions.builder()
             .applyDefaultNavigationOptions(DirectionsCriteria.PROFILE_DRIVING_TRAFFIC)
             .coordinatesList(listOf(from, to))
@@ -104,11 +108,12 @@ object RouteRequest {
                 ),
             )
             .apply { headingDeg?.let { bearingsList(listOf(Bearing.builder().angle(it).degrees(HEADING_RANGE).build(), null)) } }
-            .build().driver(avoidTolls, heightCm)
+            .build().driver(choices, heightCm)
 
     /** The driver's own choices on [this], for a request and again for every reroute, which starts from the first one's options. */
-    fun RouteOptions.driver(avoidTolls: Boolean, heightCm: Int?): RouteOptions = toBuilder()
-        .exclude(if (avoidTolls) DirectionsCriteria.EXCLUDE_TOLL else null)
+    fun RouteOptions.driver(choices: Set<RouteOption>, heightCm: Int?): RouteOptions = toBuilder()
+        .exclude(choices.sorted().filterNot { it.allows }.joinToString(",") { it.param }.ifEmpty { null })
+        .include(choices.sorted().filter { it.allows }.joinToString(",") { it.param }.ifEmpty { null })
         .maxHeight(heightCm?.let { (it / 100.0).coerceAtMost(MAX_HEIGHT_M) })
         .build()
 }

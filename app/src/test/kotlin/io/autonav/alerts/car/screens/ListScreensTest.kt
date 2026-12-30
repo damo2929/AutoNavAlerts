@@ -96,8 +96,10 @@ class ListScreensTest {
         val s = RouteOptionsScreen(rig.car, rig.host)
         rig.start(s)
         awaitLoaded(s)
-        val row = s.onGetTemplate().list.rows.single()
-        assertEquals("Avoid tolls", row.titleText)
+        val rows = s.onGetTemplate().list.rows
+        assertEquals(listOf("Avoid tolls", "Avoid motorways", "Avoid ferries", "Avoid tunnels", "Avoid unpaved roads", "More route options"), rows.map { it.titleText })
+        val row = rows[0]
+        assertTrue("the others start off", rows.subList(1, 5).none { it.toggle!!.isChecked })
         assertEquals(listOf("Where there's a way round"), row.lines)
         assertTrue(row.toggle!!.isChecked)
         assertTrue("no template actions", (s.onGetTemplate() as ListTemplate).actions.isEmpty())
@@ -122,6 +124,17 @@ class ListScreensTest {
         s.onGetTemplate().list.rows[0].switch(false)
         rig.awaitUntil { !s.onGetTemplate().list.rows[0].toggle!!.isChecked }
         assertFalse(runBlocking { rig.deps.store.current() }.avoidTolls)
+    }
+
+    @Test fun theSecondPageHasTheOtherSixAndSavesThem() {
+        val s = RouteOptionsScreen(rig.car, rig.host, second = true)
+        rig.start(s)
+        awaitLoaded(s)
+        val rows = s.onGetTemplate().list.rows
+        assertEquals(6, rows.size)
+        rows[3].switch(true)
+        rig.awaitUntil { s.onGetTemplate().list.rows[3].toggle!!.isChecked }
+        assertEquals(setOf(io.autonav.alerts.nav.RouteOption.LANES_2), runBlocking { rig.deps.store.current() }.routeOptions)
     }
 
     // --- POI layers (§8) ---------------------------------------------------------------------

@@ -91,7 +91,7 @@ class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEV
         }
         val dispatch by lazy { AlertDispatcher(app, tts, iconRepo, log) }
         val limits by lazy { SpeedLimitRepository(app) }
-        val coordinator by lazy { AlertCoordinator(loc, poiRepo, store, guide, dispatch, car, log, tts, limits) }
+        val coordinator by lazy { AlertCoordinator(loc, poiRepo, store, guide, dispatch, car, log, tts, limits, nav) }
         val reportRepo by lazy { CameraReportRepository(app, db, poiRepo) }
         val drivingState by lazy { DrivingState(app) }
 

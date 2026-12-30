@@ -152,6 +152,7 @@ class AlertCoordinator @Inject constructor(
     private val eventLog: EventLog,
     private val tts: NavTts,
     private val speedLimits: SpeedLimitRepository,
+    private val mapbox: io.autonav.alerts.nav.MapboxNav,
 ) {
     /** The cache by POI id, for rendering an event and for the trace's names. */
     @Volatile private var byId: Map<Long, ResolvedPoi> = emptyMap()
@@ -451,8 +452,9 @@ class AlertCoordinator @Inject constructor(
     private var roadHeading = 0.0
 
     /**
-     * What the engine measures cameras against: the SDK's route while the car is on it; otherwise the
-     * road ahead followed through the OSM pieces, so a camera on a road beside ours stays silent; past
+     * What the engine measures cameras against: the route while the car is on it; otherwise the road
+     * ahead as Mapbox expects it (§19.6a), else followed through the OSM pieces, so a camera on another road is not
+     * in scope until we turn onto it (owner, 2026-12-30); past
      * that road, or with none under the car, "no route" and the engine's straight corridor (§11 step 4).
      */
     private fun matcherFor(fix: Fix): RouteMatcher {
@@ -463,9 +465,11 @@ class AlertCoordinator @Inject constructor(
             val m = speedLimits.roadAhead(fix.lat, fix.lon, heading, ROAD_AHEAD_M)?.let { RoadAheadMatcher(it) }
             road = now to m
             roadHeading = heading
-            eventLog.onChange("alerts.roadAhead", m != null, EventLog.Channel.ALERT, "Alerts") { "roadAhead ${if (m != null) "on" else "off (no OSM road under the car)"}" }
         }
-        val freeDrive = road.second
+        val ahead = mapbox.roadAhead?.matcher(fix.lat, fix.lon)
+        val freeDrive = ahead ?: road.second
+        val from = if (ahead != null) "mapbox" else if (freeDrive != null) "osm" else "none"
+        eventLog.onChange("alerts.roadAhead", from, EventLog.Channel.ALERT, "Alerts") { "roadAhead $from" }
         return RouteMatcher { lat, lon ->
             guidance.routeMatcher.distanceToRouteM(lat, lon) ?: freeDrive?.distanceToRouteM(lat, lon)
         }

@@ -16,8 +16,8 @@ import org.junit.Test
 
 /** What a route request says and what a preview row shows (DESIGN.md §8.3a, §19.6). */
 class MapboxRoutesTest {
-    private fun options(heading: Double? = 90.0, tolls: Boolean = true, height: Int? = 171) =
-        RouteRequest.options(Point.fromLngLat(-1.5, 52.5), heading, Point.fromLngLat(-1.4, 52.6), tolls, height, "en")
+    private fun options(heading: Double? = 90.0, choices: Set<RouteOption> = setOf(RouteOption.TOLLS), height: Int? = 171) =
+        RouteRequest.options(Point.fromLngLat(-1.5, 52.5), heading, Point.fromLngLat(-1.4, 52.6), choices, height, "en")
 
     @Test fun theRequestCarriesTheDriversChoices() {
         val o = options()
@@ -32,15 +32,28 @@ class MapboxRoutesTest {
     }
 
     @Test fun whatIsNotSetIsNotSent() {
-        val o = options(heading = null, tolls = false, height = null)
-        assertNull(o.exclude()); assertNull(o.maxHeight()); assertNull(o.bearings())
+        val o = options(heading = null, choices = emptySet(), height = null)
+        assertNull(o.exclude()); assertNull(o.include()); assertNull(o.maxHeight()); assertNull(o.bearings())
+    }
+
+    /** Every one Mapbox lists for live traffic, by its own name (DESIGN.md §19.6). */
+    @Test fun everyRouteOptionIsSent() {
+        val o = options(choices = RouteOption.entries.toSet())
+        assertEquals("toll,motorway,ferry,tunnel,unpaved,cash_only_tolls,country_border,state_border", o.exclude())
+        assertEquals("hov2,hov3,hot", o.include())
+    }
+
+    @Test fun eachPageFitsTheCarsSixRows() {
+        assertEquals(6, RouteOption.FIRST_PAGE.size + 1)
+        assertEquals(6, RouteOption.SECOND_PAGE.size)
+        assertEquals(RouteOption.entries, RouteOption.FIRST_PAGE + RouteOption.SECOND_PAGE)
     }
 
     @Test fun mapboxTakesNoHeightOverTenMetres() = assertEquals(10.0, options(height = 1_200).maxHeight()!!, 0.0)
 
     /** The reroute, and the second try when no road is high enough. */
     @Test fun aRerouteTakesTheChoicesAsTheyAreNow() {
-        val again = options().driver(avoidTolls = false, heightCm = null)
+        val again = options().driver(choices = emptySet(), heightCm = null)
         assertNull(again.maxHeight()); assertNull(again.exclude())
         assertEquals("the rest stays", options().annotations(), again.annotations())
     }

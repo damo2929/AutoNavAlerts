@@ -27,6 +27,9 @@ import io.autonav.alerts.data.PlaceKind
 import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.settings.AppSettings
+import io.autonav.alerts.nav.RouteOption
+import io.autonav.alerts.nav.routeChoices
+import io.autonav.alerts.nav.withRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -130,7 +133,7 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
                     }
                 })
             }
-            .addItem(CarUi.row(carContext, "Route options", R.drawable.ic_action_navigate, "Avoid tolls") {
+            .addItem(CarUi.row(carContext, "Route options", R.drawable.ic_action_navigate, "What to avoid") {
                 screenManager.push(RouteOptionsScreen(carContext, session))
             })
             .addItem(CarUi.row(carContext, "Alerts", R.drawable.ic_action_volume_on, live[1], live[2]) {
@@ -195,13 +198,13 @@ abstract class LoadingListScreen<T : Any>(carContext: CarContext, reloadOnResume
 }
 
 /**
- * Avoid tolls and energy-efficient EV routes (DESIGN.md §8.3a); used from the next route. Pushed
- * from More; a `ListTemplate` with a toggle per option. The same setting as the phone's
- * Settings → Routing, so they always agree. Main thread; the settings update suspends on its own
+ * What a route avoids and allows (DESIGN.md §19.6 "route options"), a toggle each; used from the next route. Pushed from
+ * More, and its last row opens the [second] page: a head unit shows six rows at most while driving. The same settings as
+ * the phone's Settings → Routing, so they always agree. Main thread; the settings update suspends on its own
  * dispatcher. Re-sent only after a load or a change (hard rule 3).
  */
-class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenHost) : LoadingListScreen<AppSettings>(carContext) {
-    override val title = "Route options"
+class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenHost, private val second: Boolean = false) : LoadingListScreen<AppSettings>(carContext) {
+    override val title = if (second) "More route options" else "Route options"
 
     init {
         reload()
@@ -209,10 +212,14 @@ class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenH
 
     override suspend fun load(): AppSettings = session.deps.settings().current()
 
-    /** Avoid tolls. Energy-efficient routes come back with Mapbox's EV routing (DESIGN.md §19.6b). */
     override fun ItemList.Builder.addRows(items: AppSettings) {
-        addItem(CarUi.row("Avoid tolls", "Where there's a way round", toggle = Toggle.Builder { on -> update { it.copy(avoidTolls = on) } }.setChecked(items.avoidTolls).build()))
+        (if (second) RouteOption.SECOND_PAGE else RouteOption.FIRST_PAGE).forEach { o ->
+            addItem(CarUi.row(o.title, o.detail, toggle = Toggle.Builder { on -> update { it.withRoute(o, on) } }.setChecked(o in items.routeChoices).build()))
+        }
     }
+
+    override fun lastRow(items: AppSettings): Row? =
+        if (second) null else CarUi.row("More route options", "Borders, cash tolls and car-share lanes") { screenManager.push(RouteOptionsScreen(carContext, session, second = true)) }
 
     // Written to the store first, then read back, so the toggle shows what was actually saved.
     private fun update(change: (AppSettings) -> AppSettings) {

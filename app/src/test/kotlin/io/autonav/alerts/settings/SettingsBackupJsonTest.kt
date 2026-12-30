@@ -33,17 +33,17 @@ class SettingsBackupJsonTest {
     private val all = AppSettings(
         units = Units.METRIC, unitsAuto = false, voiceOn = false, chimeOn = false, overspeedPct = 0.123, alertLeadSeconds = 42,
         announceLimitChanges = false, pgwAutoSync = false, pgwWifiOnly = true, speedPanelOn = false, satelliteMap = true,
-        evEfficientRoutes = true, avoidTolls = false, osmLimitsOn = false, osmWifiOnly = false, mutedUntilMs = 123_456_789L,
+        evEfficientRoutes = true, avoidTolls = false, routeOptions = setOf(io.autonav.alerts.nav.RouteOption.FERRIES, io.autonav.alerts.nav.RouteOption.LANES_2), osmLimitsOn = false, osmWifiOnly = false, mutedUntilMs = 123_456_789L,
         simulationSpeed = 4f, speedSource = SpeedSource.PHONE_GPS, driveRecordingOn = true, evSetAuto = true,
         cameraIcons = CameraIconStyle.DOWNLOAD, vehicleHeightCm = 396, bridgeMarginCm = 30, fuelType = FuelType.ELECTRIC,
         heightUnits = HeightUnits.METRES, vehicles = Vehicles("Example Wagon", mapOf("Example Wagon" to 396)),
     )
 
-    /** The 21 backed-up fields by JSON name (cameraIcons added 2026-10-25, DESIGN.md §7.1; the vehicle and bridge safety heights 2026-11-01, §6.5); mute, the simulator speed, drive recording, evSetAuto and vehicles are left out (§13.4 "Not included"). */
+    /** The 22 backed-up fields by JSON name (cameraIcons added 2026-10-25, DESIGN.md §7.1; the vehicle and bridge safety heights 2026-11-01, §6.5); mute, the simulator speed, drive recording, evSetAuto and vehicles are left out (§13.4 "Not included"). */
     private val settingsLiteral = mapOf(
         "units" to "METRIC", "unitsAuto" to false, "voiceOn" to false, "chimeOn" to false, "overspeedPct" to 0.123, "alertLeadSeconds" to 42,
         "announceLimitChanges" to false, "speedSource" to "PHONE_GPS", "speedPanelOn" to false, "satelliteMap" to true,
-        "evEfficientRoutes" to true, "avoidTolls" to false, "osmLimitsOn" to false, "osmWifiOnly" to false,
+        "evEfficientRoutes" to true, "avoidTolls" to false, "routeOptions" to "FERRIES,LANES_2", "osmLimitsOn" to false, "osmWifiOnly" to false,
         "pgwAutoSync" to false, "pgwWifiOnly" to true, "cameraIcons" to "DOWNLOAD",
         "vehicleHeightCm" to 396, "bridgeMarginCm" to 30, "fuelType" to "ELECTRIC", "heightUnits" to "METRES",
     )
@@ -78,7 +78,7 @@ class SettingsBackupJsonTest {
             "units" to "METRIC", "units_auto" to false, "voice" to false, "chime" to false, "overspeed_pct" to 0.123, "alert_lead_seconds" to 42,
             "announce_limit_changes" to false, "pgw_auto" to false, "pgw_wifi_only" to true, "speed_panel" to false,
             "satellite_map" to true, "osm_limits" to false, "osm_wifi_only" to false, "ev_efficient_routes" to true,
-            "avoid_tolls" to false, "muted_until" to 123_456_789L, "speed_source" to "PHONE_GPS", "ev_set_auto" to true,
+            "avoid_tolls" to false, "route_options" to "FERRIES,LANES_2", "muted_until" to 123_456_789L, "speed_source" to "PHONE_GPS", "ev_set_auto" to true,
             "sim_speed" to 4f, "drive_recording" to true, "camera_icons" to "DOWNLOAD",
             "vehicle_height_cm" to 396, "bridge_margin_cm" to 30, "fuel_type" to "ELECTRIC", "height_units" to "METRES",
             "vehicles" to JSONObject().put("heights", JSONObject(mapOf("Example Wagon" to 396))).put("current", "Example Wagon").toString(),

@@ -372,10 +372,12 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         val fix = deps.alerts().lastFix.value
         val heading = fix?.heading
         // No heading (parked, crawling): the walk along the road can't start, so nothing ahead (§8.4a).
-        if (fix == null || heading == null || !settings.osmLimitsOn) { setUpcoming(null); return }
-        val route = deps.guidance().routePointsAhead()
-        // With a route the lookahead walks the route polyline; without one it follows the road by connectivity (§8.4a).
-        val change = deps.speedLimits().nextChange(fix.lat, fix.lon, heading, route.takeIf { it.size >= 2 })
+        if (fix == null || heading == null) { setUpcoming(null); return }
+        // Mapbox's road ahead, which is the route's while guiding (§19.6c). Only where it isn't known, OpenStreetMap's:
+        // along the route, or the road by connectivity (§8.4a).
+        val road = deps.mapbox().roadAhead?.takeIf { it.knows(fix.lat, fix.lon) }
+        val change = if (road != null) road.limitAhead(fix.lat, fix.lon) else if (!settings.osmLimitsOn) null
+        else deps.speedLimits().nextChange(fix.lat, fix.lon, heading, deps.guidance().routePointsAhead().takeIf { it.size >= 2 })
         // Already under it (the panel shows that limit): nothing ahead to say. Both in display units (§8.4).
         val upcoming = change?.let { io.autonav.alerts.core.osm.OsmSpeedLimits.display(it.newMph.toDouble(), imperial) }
         if (change == null || upcoming == lastLimit?.limit) { setUpcoming(null); return }
@@ -384,10 +386,21 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             "limitAhead new=${change.newMph} d=${change.distanceM.toInt()} via=${if (change.viaRoute) "route" else "road"}"
         }
         if (!limitAnnouncer.shouldAnnounce(change.newMph, change.distanceM, fix.lat, fix.lon, fix.speedMps, heading, change.lat, change.lon)) return
-        val speak = settings.announceLimitChanges && settings.voiceOn && settings.mutedUntilMs <= System.currentTimeMillis()
+        limitAnnouncer.announcedAhead(upcoming!!)
+        val speak = speakLimits()
         eventLog.record(EventLog.Channel.ALERT, "Alerts", "limitAhead announce new=${change.newMph} d=${change.distanceM.toInt()} spd=${fix.speedMps.roundToInt()} speak=$speak")
         // Its own kind: never reported, listed or traced as a camera stage (owner, 2026-10-13).
-        if (speak) deps.tts().speak(LimitAnnouncer.text(upcoming!!), 10, -1, false, kind = io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE)
+        if (speak) deps.tts().speak(LimitAnnouncer.text(upcoming, change.distanceM), 10, -1, false, kind = io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE)
+    }
+
+    private fun speakLimits() = settings.announceLimitChanges && settings.voiceOn && settings.mutedUntilMs <= System.currentTimeMillis()
+
+    /** Says the limit of a road just turned onto, when it differs and wasn't announced ahead (§19.6c). [limit] is the road's own. */
+    private fun tellTurnedInto(limit: Int?, speedMps: Double) {
+        if (!limitAnnouncer.turnedInto(limit, System.currentTimeMillis(), speedMps)) return
+        val speak = speakLimits()
+        eventLog.record(EventLog.Channel.ALERT, "Alerts", "limitTurnedInto new=$limit speak=$speak")
+        if (speak) deps.tts().speak(LimitAnnouncer.turnedInText(limit!!), 10, -1, false, kind = AlertKind.LIMIT_CHANGE)
     }
 
     /** The map marker for the change ahead ([limit] in display units), or none; redrawn only on a change (§8.4a). */
@@ -463,6 +476,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         eventLog.onChange("panel.limit", (limit ?: -1) to source, EventLog.Channel.NAV, "Panel") {
             "limit ${limit ?: "–"} src=${if (limit == null) "none" else source.name} at ${fix?.let { "%.5f,%.5f".format(it.lat, it.lon) } ?: "-"} $shown $unit"
         }
+        tellTurnedInto(limit.takeIf { source != From.CAMERA }, speedMps)
         val before = shownLimit
         if (limit != before) {
             shownLimit = limit

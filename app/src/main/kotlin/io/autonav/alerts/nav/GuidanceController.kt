@@ -250,16 +250,18 @@ class GuidanceController @Inject constructor(
         val here = location.lastLocation.value ?: lastKnown() ?: return "Waiting for a GPS position"
         val s = settings.current()
         val height = heightCm(s)
-        log("setDestination ev=- tolls=${s.avoidTolls} height=${height ?: "-"} hdg=${lastHeading?.toInt() ?: "-"}")
+        log("setDestination ev=- choices=${s.routeChoices.sorted().joinToString("+") { it.param }} height=${height ?: "-"} hdg=${lastHeading?.toInt() ?: "-"}")
         val from = Point.fromLngLat(here.longitude, here.latitude)
-        val options = RouteRequest.options(from, lastHeading, Point.fromLngLat(dest.lon, dest.lat), s.avoidTolls, height, java.util.Locale.getDefault().language)
-        val (answer, note) = withHeight(height) { h -> ask(nav, options.driver(s.avoidTolls, h), if (h == height) "preview" else "preview, no height") }
+        val options = RouteRequest.options(from, lastHeading, Point.fromLngLat(dest.lon, dest.lat), s.routeChoices, height, java.util.Locale.getDefault().language)
+        val (answer, note) = withHeight(height) { h -> ask(nav, options.driver(s.routeChoices, h), if (h == height) "preview" else "preview, no height") }
         return when (answer) {
             is Answer.None -> if (answer.offline) "No connection to Mapbox for a route" else "Couldn't find a route there"
             is Answer.Routes -> {
                 preview = answer.routes.take(MAX_CHOICES)
+                val used = preview.firstOrNull()?.let { RouteRequest.notAvoided(it.directionsRoute) }.orEmpty()
+                if (used.isNotEmpty()) log("routes not avoided: $used")
                 _route.update {
-                    it.copy(destination = dest, selected = 0, routeNote = note, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute)) })
+                    it.copy(destination = dest, selected = 0, routeNote = note ?: "Can't avoid everything you chose".takeIf { used.isNotEmpty() }, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute)) })
                 }
                 publishLines()
                 null
@@ -440,7 +442,7 @@ class GuidanceController @Inject constructor(
         }
         // A reroute starts from the first request; the driver's choices are put on as they are now.
         nav.setRerouteOptionsAdapter(object : RerouteOptionsAdapter {
-            override fun onRouteOptions(routeOptions: RouteOptions) = routeOptions.driver(settingsNow.avoidTolls, heightCm(settingsNow).takeUnless { heightDropped })
+            override fun onRouteOptions(routeOptions: RouteOptions) = routeOptions.driver(settingsNow.routeChoices, heightCm(settingsNow).takeUnless { heightDropped })
         })
         nav.getRerouteController()?.registerRerouteStateObserver(object : RerouteController.RerouteStateObserver {
             override fun onRerouteStateChanged(rerouteState: RerouteState) = onReroute(nav, rerouteState)

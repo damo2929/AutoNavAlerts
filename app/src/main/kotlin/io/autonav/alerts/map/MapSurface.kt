@@ -426,6 +426,7 @@ class MapSurface(
         override fun recenter() = this@MapSurface.recenter()
         override fun toggleOverview() = this@MapSurface.toggleOverview()
         override fun stop() { onStopTap?.invoke() }
+        override fun report() { onReportTap?.invoke() }
     }
 
     /** Speech is muted, for the sound button; set by the session. */
@@ -433,6 +434,8 @@ class MapSurface(
         set(v) { if (field != v) { field = v; main.post { panels?.showSound(v) } } }
     /** The sound button was tapped: the session mutes or unmutes. */
     var onSoundTap: (() -> Unit)? = null
+    /** The traffic report button was tapped (§19.5b); set by Home. */
+    var onReportTap: (() -> Unit)? = null
 
     /** Which of Mapbox's views the state calls for. */
     private fun showPanels() {
@@ -627,7 +630,7 @@ class MapSurface(
         // The alert first: it can be over the trip's Stop. A tap on the bare map brings the other buttons (§19.5a).
         val button = if (banner != null) null else overlayRoot?.let { panels?.tap(it, x, y, TAP_SLOP_DP * density) }
         val name = if (banner != null) { banner.dismiss(); "banner" } else button ?: "map"
-        if (banner == null && button !in setOf("stop", "sound", "overview", "recenter")) showExtras()
+        if (banner == null && button !in setOf("stop", "sound", "report", "overview", "recenter")) showExtras()
         log("tap ${x.toInt()},${y.toInt()} hit=$name")
     }
 

@@ -1,6 +1,6 @@
 # Testing AutoNavAlerts on a bench (no car needed)
 
-This guide covers testing the whole app at a desk. Android Auto's **Desktop Head Unit (DHU)** stands in for the car screen, and the Navigation SDK's **Simulate** drive moves the car along a route so the camera alerts fire.
+This guide covers testing the whole app at a desk. Android Auto's **Desktop Head Unit (DHU)** stands in for the car screen, and the app's **Simulate** drive moves the car along a route so the camera alerts fire.
 
 There are two bench set-ups:
 
@@ -67,9 +67,8 @@ Use a **debug** build for bench testing. Only debug builds have the **Simulate**
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 Open **AutoNavAlerts** on the phone. It opens on **Settings** until setup is done; complete the setup sections at the top:
-1. **Google Maps API key** → **Create a key with my Google account** (or paste a key → **Save key**). It needs the Navigation SDK and Places API (New).
+1. **Mapbox account** → **Log in to Mapbox**, create a token, then **Paste token**.
 2. **Permissions → Allow**, then **Allow all the time**.
-3. **Navigation terms → Review and accept**.
 
 Optional, for camera tests (see §4):
 4. **Cameras** tab: enter your PocketGPSWorld login → **Save and test** → **Sync now**.
@@ -109,7 +108,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
    $ANDROID_HOME/emulator/emulator -avd auto-bench
    ```
    On Linux, KVM must be available (`ls /dev/kvm`).
-2. In the emulator: sign in to Google Play and install **Android Auto**. Then do §2.2 steps 2–4 (developer mode, Unknown sources, Start head unit server).
+2. In the emulator, install **Android Auto** (no Google sign-in is needed when it is copied as below). Then do §2.2 steps 2–4 (developer mode, Unknown sources, Start head unit server).
    - Recent emulator images only ship a stub of Android Auto, and Play says it "isn't compatible". Copy it from a real phone instead (USB debugging on, both devices listed by `adb devices`; the emulator translates ARM code):
      ```bash
      mkdir -p /tmp/aa && cd /tmp/aa
@@ -122,6 +121,8 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
      `adb -s emulator-5554 shell am start -n com.google.android.projection.gearhead/.companion.settings.DefaultSettingsActivity`
    - **Developer mode:** scroll to the bottom, tap **Version** about 10 times, then **OK** on "Allow development settings?". The **⋮** menu then has **Developer settings**, **Start head unit server** and **Quit developer mode**.
    - **Developer settings → Unknown sources** on (the tick box near the bottom of the list), or our sideloaded app won't appear on the car.
+   - **Notification access**, or the car screen only says it is needed (2026-12-30): `adb -s emulator-5554 shell "cmd notification allow_listener 'com.google.android.projection.gearhead/com.google.android.gearhead.notifications.SharedNotificationListenerManager\$ListenerService'"` (the `$` must reach the phone).
+   - **Taps on the car screen:** `tools/bench.sh dhu "tap X Y"`, in the head unit's own pixels (2026-12-30).
    - **⋮ → Start head unit server**. A notification "Android Auto Developer · Head unit server running" stays while it runs, and the emulator listens on port 5277.
    - **First connection only:** when the DHU first connects, the emulator shows **"Welcome to Android Auto"**: tap **Continue**. Android Auto then waits for **notification access** ("Notification read, reply & control"). Turn it on for Android Auto there, or with
      `adb -s emulator-5554 shell cmd notification allow_listener 'com.google.android.projection.gearhead/com.google.android.gearhead.notifications.SharedNotificationListenerManager$ListenerService'`
@@ -187,6 +188,12 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
 
 ---
 
+### 3.1 A phone without Google: /e/OS (2026-12-30)
+- The emulator images are x86 and can't run ARM code: build with `./gradlew :app:assembleDebug -PbenchX86` (debug only) and install that.
+- No car screen: Android Auto is ARM only, so these test the phone app, the logins, the downloads and the voice.
+- Its speech engine is eSpeak. Settings → a set → **Test speak** is silent there (ISSUES B26).
+- **Every test phone is English (United Kingdom) only** (owner, 2026-12-30). The Android 16 emulator ignores `-change-locale`: add it in Settings → Languages, then remove English (United States).
+
 ## 4. Test data: getting POIs on your test route
 Alerts only fire for POIs that are **on the road you're driving** (within 40 m of your path in free drive, widening to 12° off-axis beyond 192 m so bends don't lose the 1st alert, or 50 m of the route ahead when navigating) and that **face your direction of travel**. Use one of these:
 
@@ -223,6 +230,12 @@ Alerts only fire for POIs that are **on the road you're driving** (within 40 m o
 ---
 
 ## 6. Test checklist
+> **On the `mapbox-navigation` branch** (2026-12-30) this list is being brought over from the Google version, and has not been run in full. Until each row is rewritten:
+> - **Doesn't apply:** S2, S3, S4, U6, U9a, M23, X21 to X23, X32, X32a and §6.10 (Google's key, terms, map view, energy routes and SDK watch).
+> - **Read "Mapbox login" for "key"** in S1, S3a, S5, S6, S8, S9 and S11.
+> - **Layout and names:** where a row names the teal turn card, the speed pill bottom right, the round buttons or the Recents button, the new layout in DESIGN.md §19.5a counts.
+> - **New here:** A17a.
+
 Work through these and tick off each expected result. "DHU" means the car screen and "phone" means the AutoNavAlerts phone app.
 
 ### 6.1 Setup and error states
@@ -237,7 +250,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | S6 | Fresh install with no key, open the app on the DHU | No crash. The car screen asks you to add the key on the phone. |
 | S7 | Settings → Permissions → **Allow** | The prompts include car speed; the "Car speed" line turns ✓ |
 | S8 | Settings → Backup → **Save settings backup…** → save to Downloads | Toast "Settings backup saved". `adb -e shell cat /sdcard/Download/autonavalerts-settings-*.json` shows `"app": "AutoNavAlerts"`, `"format": 1`, the settings, `secrets` with the Maps key and PGW login, and one entry per camera set. (Don't paste its output anywhere: it has the key.) |
-| S9 | Change a few settings (e.g. Satellite map on, Units km/h), then **Restore from backup…** → pick the file | A dialog lists the backup's date, "Maps API key: included", "PocketGPSWorld login: included (name)", and "N sets, N match". **Cancel** changes nothing; **Restore** puts the settings back and says "Restored settings, Maps key, PGW login and N camera sets." |
+| S9 | Change a few settings (e.g. Satellite map on, Units km/h), then **Restore from backup…** → pick the file | A dialogue lists the backup's date, "Maps API key: included", "PocketGPSWorld login: included (name)", and "N sets, N match". **Cancel** changes nothing; **Restore** puts the settings back and says "Restored settings, Maps key, PGW login and N camera sets." |
 | S10 | Restore a file that isn't a backup (any other JSON or text file) | "This isn't an AutoNavAlerts settings backup"; nothing changes |
 | S11 | Fresh install (uninstall/reinstall) → Restore → accept terms → Cameras → download → Restore again | The key and PGW login come back on the first restore (the car map works once terms are accepted); after the download the second restore matches every PGW set |
 
@@ -318,7 +331,8 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | A14 | **More → POI layers**, parked: switch a set off. Then `tools/bench.sh dhu "restrict all"` and tap it again; `restrict none`, open it, and start `tools/drive.py` | Its markers disappear and its alerts stop. Restricted: "Not available while driving". Driving off: the page closes to More |
 | A15 | Tap Report, then keep driving past the spot | **No** "My reports now" alert on this pass (it's quiet until you're 300 m away); on a later pass it alerts normally |
 | A16 | `tools/scenario.sh parked-then-go` (60 s parked with noise, then drive past cameras) | While parked: `alert-debug` has no `stage` lines and no `suppressed reason=notMoving` for the cameras passed later; the engine speed stays under 0.5 m/s and the heading goes to none (`heading src=none`). Once moving, every camera gets its three stages. |
-| A17 | `tools/scenario.sh bend-camera` (camera 80 m past a 90° bend, 30 and 50 mph, `--noise 5`) | Per pass: one `enter`, three stages (FIRST not `late=true`), and **at most one** verdict change for that camera |
+| A17 | `tools/scenario.sh bend-camera` (camera 80 m past a 90° bend, 30 and 50 mph, `--noise 5`) | Silent from the first road; in scope in or after the turn, then PASSING spoken. Only 80 m on, so the 1st and 2nd may be skipped (DESIGN.md §19.6a, owner 2026-12-30; A17a has all three) |
+| A17a | `tools/scenario.sh turn-in` (a camera 460 m down a side road, facing our way; no route set) | Straight on past the junction: never in scope, no alert. Turning in: in scope only after the turn, then all three alerts spoken. The script prints PASS or FAIL (DESIGN.md §19.6a, owner 2026-12-30) |
 | A18 | `tools/scenario.sh wrong-way` | ONE_WAY camera driven against its bearing: **no** alert, no `stage`, drawn **dimmed with its arrow** (DHU screenshot), `suppressed reason=direction` with the heading/bearing figures. The BOTH camera on the same road alerts both ways. |
 | A19 | `tools/scenario.sh crawl` (3 and 6 mph past a camera) | **PASSING fires in both** once the camera has been ahead-and-valid; the 1st and 2nd fire at their metre floors |
 | A20 | A straight road at 30 mph with `--noise 6` | All three stages still fire, and there's no `suppressed reason=direction` for a camera facing our way on a straight road |
@@ -437,7 +451,7 @@ Before testing, allow the **microphone** in the phone's Settings tab (Permission
 | I1 | **Import file**: any iGO camera file (first line `X,Y,Type,Speed,DirType,Direction`) | Refused: "iGO camera files are no longer supported. Use the TomTom OV2 version." No set is made (DESIGN.md §5.2) |
 | I2 | Import the GPX from §4, a KML file, an OV2 file, and a zip containing one of them | Each imports, with the right counts |
 | I2a | Import PGW's free POI zip (tram and metro stops, clean air zones, level crossings: `*_PGPSW.ov2` with a `.bmp` each) | One set per file, each with its icon and a non-zero count (2026-10-25 zip: 22 sets, 2,953 POIs); no "Import failed: 0 bad rows out of 0" (DESIGN.md §5.6 skippers) |
-| I2b | Cameras tab → **Import file** with a zip of an OV2 and a GPX file (not from PocketGPSWorld) | The same import dialog as the POIs tab; the sets appear on the Cameras tab, not POIs; the same zip imported on the POIs tab makes separate POI sets (DESIGN.md §13 item 8) |
+| I2b | Cameras tab → **Import file** with a zip of an OV2 and a GPX file (not from PocketGPSWorld) | The same import dialogue as the POIs tab; the sets appear on the Cameras tab, not POIs; the same zip imported on the POIs tab makes separate POI sets (DESIGN.md §13 item 8) |
 | I3 | Import a CSV and set the columns | The preview shows the first rows; the import reports its count |
 | I4 | A file with >20% bad rows | "Import failed: N bad rows out of M"; no set is created |
 | I5 | Set editor: 2nd alert at 100 yd | An error is shown and **Save** is disabled |

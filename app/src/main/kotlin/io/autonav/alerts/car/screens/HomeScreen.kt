@@ -76,6 +76,7 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         }.launchIn(lifecycleScope)
         lifecycleScope.launch { deps.mapbox().ensure(); invalidateThrottled() }
         session.surface.onStopTap = ::stop
+        session.surface.onReportTap = ::reportTraffic
     }
 
     /** The driver's one way to end a route (DESIGN.md §8, §9.3; owner, 2026-10-27). */
@@ -156,6 +157,15 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
             R.drawable.ic_action_more to { screenManager.push(MoreScreen(carContext, session)) },
         )
         return ActionStrip.Builder().apply { buttons.forEach { (res, onClick) -> addAction(CarUi.action(carContext, res, persistent = true, onClick = onClick)) } }.build()
+    }
+
+    /** Traffic and road reports to Mapbox (§19.5b); nothing goes to it once the driver has turned its statistics off. */
+    private fun reportTraffic() {
+        if (screenManager.top !== this) return
+        if (!com.mapbox.common.TelemetryUtils.getEventsCollectionState()) {
+            return CarToast.makeText(carContext, "To report, turn on sharing with Mapbox in the phone app's Settings.", CarToast.LENGTH_LONG).show()
+        }
+        screenManager.push(TrafficReportScreen(carContext, session))
     }
 
     /**

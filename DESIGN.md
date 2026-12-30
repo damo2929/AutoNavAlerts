@@ -54,6 +54,7 @@
 | **Right-hand drive is the default** | The app is made for the UK, where the driver sits on the right: **every layout is designed, unit-tested and bench-tested in right-hand drive first**, and the bench's head unit starts that way (`driverposition = right`, `tools/bench.sh car`). Left-hand drive must still work and is the second check (`BENCH_DRIVER=left`). Android Auto decides the side from the car, so the app has no setting for it and never assumes which side its map is on (§8 "The car centres itself", §15.3) | Owner, 2026-12-26 ("this is a UK aim app … all android auto instances will be RHD mode by default"), after the car sat 243 px left of the middle in the owner's right-hand-drive car |
 | **The car centres itself, whatever the host reports (hard rule)** | **In free drive and with a route the car arrow is drawn in the horizontal middle of the map the host shows**, on every screen layout, and the app puts it back there by itself: it never depends on the host having sent the map's area, and it is checked on every SDK fix, not only on a screenshot (§8 "The car centres itself") | Owner, 2026-10-27 ("add a hard check here to ensure the car is in the middle of the screen in free drive and route set") and 2026-12-24 ("its a hard requirement that it self centres regardless"), after the car sat 312 px right of the middle beside the media panel because Android Auto 18.0 had sent no area |
 | **No shake on the car screen (hard rule)** | **A screen that is holding still must look still.** A template is re-sent (`invalidate()`) only when something the driver can see has changed; never on a timer for its own sake. The host animates every refresh, so an identical template re-sent once a second made the More screen's rows judder while the car was parked. Any live row (GPS, Alerts, a countdown) compares its lines first and invalidates only on a change, and a list with a live row has at most five rows, because the host slides a longer one (owner, 2026-12-24, §8); the same goes for any view of ours on the map (no redraw loops at a fixed rate with unchanged content). Checked with a burst of DHU screenshots: consecutive frames of a still screen must be identical | Seen on the bench by the owner on 2026-10-13 ("why is there a shake on the head unit"); owner: "make sure it's a hard requirement not to cause the shake" |
+| **British English (hard rule)** | **All wording is in British English, with no Americanisms** (owner, 2026-12-30): everything the app shows and says, the documents, comments, commit messages and release notes. Colour, centre, licence, metres, motorway; yards, never feet, for road distances (a vehicle's height is in feet and inches, as signed). Names we don't choose stay as they are: code from libraries (`Color`, `center`), "Apache License", OpenStreetMap's `highway`. The test phones are set to English (United Kingdom) with US English removed. `BritishEnglishTest` fails on an American word in the app | It is a British app for British roads |
 | Tolls | **Avoided by default** (setting, §8.3a) | The owner's choice |
 | EV routing | Optional **energy-efficient routes** from Google's Routes API (eco-friendly route for an electric vehicle), followed by the Navigation SDK through a route token (§8.3a); falls back to the fastest route | The Navigation SDK has no energy option of its own |
 | Speed limits | Google's when it gives one, else a camera's, else OpenStreetMap's from **one bulk download** (Geofabrik, the whole UK) kept on the phone (§8.4–8.4a). Never live OSM lookups | Google only gives apps the limit while you're speeding |
@@ -237,6 +238,9 @@ app/src/main/kotlin/io/autonav/alerts/
     DirectionsSpeaker.kt      Speaks the directions via NavTts while the SDK's voice is off; falls back to the SDK's voice (§12.3)
     EcoRoutes.kt              Energy-efficient route token from the Routes API, on the user's own key (§8.3a)
     LimitAnnouncer.kt         When to announce a limit change ahead (§8.4a)
+    RoadAheadFeed.kt          Mapbox's road ahead: which cameras are on our road, and limit changes (§19.6a, §19.6c)
+    RouteOption.kt            What a route avoids and allows, one list for car, phone and request (§19.6)
+    TrafficReport.kt          Traffic and road reports to Mapbox, as its own types (§19.5b)
     AdaptiveLocationSource.kt The phone's GPS at its own rate (phoneRequest(), the one §10.2 request), the car's GPS while fresh, the simulator on the bench → Fix via FixEstimator; EstimateMapper; LocationStats for More → GPS (§10)
     MapboxLocationFeed.kt     Hands the engine's fixes to Mapbox as its device location (§19.4)
     CarDataSource.kt          Car speed and car GPS from CarHardwareManager at UPDATE_RATE_FASTEST; listenTo(hw, executor) registers the listeners; the freshness rules in the companion (§10.6, §10.7)
@@ -250,7 +254,7 @@ app/src/main/kotlin/io/autonav/alerts/
   phone/
     MainActivity.kt           The phone UI host; PhoneDeps, built by Hilt (§13)
     PhoneScreens.kt           The Compose screens: Settings (setup, key creation, backup, diagnostics, vehicle and low bridges), POIs, Cameras, Bridges, Reports (§6.5, §13, docs/SETTINGS.md)
-    PhoneUi.kt                The phone screens' shared cards, rows, text styles, chips, folds, dialogs, save-to-file launcher, the background-work button (Btn) and the IO hop (io) (§13)
+    PhoneUi.kt                The phone screens' shared cards, rows, text styles, chips, folds, dialogues, save-to-file launcher, the background-work button (Btn) and the IO hop (io) (§13)
   places/PlacesSearch.kt      Places autocomplete with session tokens and location bias; recents (§8, §8.2)
   util/Background.kt          WorkManager network constraints, notification channels (`ensureChannel` with an optional channel configurator) and the `POST_NOTIFICATIONS` gate (`notifyIfAllowed`) shared by the alert heads-up, the PGW sync, the limit download and the report reminder (§6.2, §8.4a, §8.5, §12.2)
   util/Flows.kt               `StateFlow.view(f)`: a synchronous read-only view of one field of a state flow, for RouteView and MarkerState (§2)
@@ -614,7 +618,7 @@ data class ImportRow(val lat: Double, val lon: Double, val name: String?, val ca
 **Every PGW download:**
 - **`Release.txt`** (`Version 24.101 (07 Oct 26)`) is the installed-version source of truth, cross-checked against the RSS feed (§6.2). `Licence.txt` and `_Need_Help.htm` are not imported.
 - **Reading the zip**: PGW's zips must be read through the zip's **central directory** (`java.util.zip.ZipFile`, `ZipEntries.kt`). Java's streaming `ZipInputStream` stops after the first entry (`_Need_Help.htm`) and never sees the camera files. Found on the first real sync, 2026-10-11.
-- **Never all in memory**: `ZipEntries.read(file)` returns a closeable map whose values are read from the zip on disk **when used** and not kept, so icons, readmes and other camera files never sit in RAM together. A nested zip is streamed to a temp file. A file picked on the phone is streamed to a temp file first (not read into memory), and the import dialog's list of files in a zip comes from the zip's directory alone (`ZipEntries.names`), without inflating anything. Each entry is capped at 200 MB inflated.
+- **Never all in memory**: `ZipEntries.read(file)` returns a closeable map whose values are read from the zip on disk **when used** and not kept, so icons, readmes and other camera files never sit in RAM together. A nested zip is streamed to a temp file. A file picked on the phone is streamed to a temp file first (not read into memory), and the import dialogue's list of files in a zip comes from the zip's directory alone (`ZipEntries.names`), without inflating anything. Each entry is capped at 200 MB inflated.
 - **Watermark**: each file carries a copyright entry with a position. The importer **must skip it**, quietly.
 - **Direction** is the heading of the traffic the camera enforces (PGW's own form calls it "Direction of Travel"), which is our `bearing` (§4.1). Nothing is inverted.
 - **pMobile set**: imported as a **separate PoiSet** "PGW pending mobile sites", alerts **on by default** (owner, 2026-10-23: "turn pending mobile alerts on by default", after a pending site passed silently on the bench) and a lighter "P" icon. PGW says these sites "have not been checked for accuracy", so they may give the odd false alert; being a separate set, they can be turned off in Camera sets. The direction rule (§11 step 3) and the mobile 100 m side allowance apply as to every camera. Until then they were off by default, so DB v9 (`MIGRATION_8_9`) turns alerts on for every existing `PGW_PENDING` set once; a sync keeps each set's switches after that.
@@ -1605,7 +1609,7 @@ The phone app has **four tabs: POIs · Cameras · Reports · Settings**. There's
    1. Location (fine) → background location ("Allow all the time", with an explanation of why)
    2. Notifications
    3. Contacts (optional, for navigating to contacts' addresses)
-   4. Navigation SDK Terms & Conditions dialog (`NavigationApi.showTermsAndConditionsDialog`)
+   4. Navigation SDK Terms & Conditions dialogue (`NavigationApi.showTermsAndConditionsDialog`)
    5. Android Auto setup checklist (developer mode, unknown sources: only for sideloaded developer builds; a Play install needs neither), with deep links
 
    **Once setup is complete** (key saved, the required permissions granted including background location, terms accepted) the four setup sections **collapse into one "Setup" row** ("✓ Maps key saved, permissions allowed, navigation terms accepted" with **Show**), so the settings proper start at the top of the tab (owner, 2026-10-13: a cleaner Settings tab). Show expands them again; they stay expanded while anything is missing.
@@ -1689,7 +1693,7 @@ The **Create a key with my Google account** button (Settings tab, Google Maps AP
 
 **Long-running operations** are polled every 2 s, up to 60 times (about 2 minutes); an operation that finishes with an `error` stops the run with its message. **Error messages** come from Google's JSON error; if its `details` carry a help link (e.g. "enable this API", "accept the terms"), that link becomes the error's **Open** button.
 
-Before starting, a dialog says what will be made in the user's Google Cloud account (one project, three APIs, one restricted key, linked to their billing account) and that Google may charge for Maps use beyond its free allowance. Each step is safe to run again, so **Try again** after an error carries on from where it stopped.
+Before starting, a dialogue says what will be made in the user's Google Cloud account (one project, three APIs, one restricted key, linked to their billing account) and that Google may charge for Maps use beyond its free allowance. Each step is safe to run again, so **Try again** after an error carries on from where it stopped.
 
 **Sign-in flow:** `Identity.getAuthorizationClient(activity).authorize(request)`, with the request built `setOptOutIncludingGrantedScopes(true)`: the scope is asked for **on its own**. By default Google Identity Services adds every scope the account has already granted this app ("incremental auth"), and once the Data Portability scopes of §8.2 had been granted that merge was refused with "Access blocked: Authorisation error · Incremental auth is not allowed for the requested scopes · Error 400: invalid_request" (bench emulator, 2026-10-23, owner: "I want you to proper fix getting this google token"). The token then covers `cloud-platform` only, which is all `MapsKeyCreator` uses. If Google needs the user (account picker, consent), the result has a `PendingIntent`, launched with `StartIntentSenderForResult`; the token is then read with `getAuthorizationResultFromIntent`. If the user already granted the scope, the token comes back straight away with no screens.
 
@@ -1779,7 +1783,7 @@ After that, users never set anything up: they press **Create a key with my Googl
 **Restore**: Backup card → **Restore from backup…**.
 1. Android's file picker opens (`OpenDocument`, types `application/json`, `text/plain` and `application/octet-stream`, because some file stores label `.json` files as one of those).
 2. The file is read and checked: it must be JSON with `"app": "AutoNavAlerts"` and a `format` this version knows (1). Otherwise nothing changes and the card says why ("This isn't an AutoNavAlerts settings backup", "This backup was made by a newer version of the app").
-3. A **confirm dialog** shows what the file holds before anything is changed: when it was made and by which version, "Maps API key: included / not included", "PocketGPSWorld login: included (user name) / not included", "Camera set settings: N sets, M of them match sets on this phone". Buttons: **Restore** and **Cancel**.
+3. A **confirm dialogue** shows what the file holds before anything is changed: when it was made and by which version, "Maps API key: included / not included", "PocketGPSWorld login: included (user name) / not included", "Camera set settings: N sets, M of them match sets on this phone". Buttons: **Restore** and **Cancel**.
 4. On **Restore**:
    - **Settings**: each value in `settings` replaces the current one. A missing or unreadable value (unknown enum name, out-of-range number) keeps the current value, so a hand-edited or older file still restores what it can. Over-limit is clamped to −5%…+20% as usual.
    - **Maps key**: saved if the file has one, and the Navigation SDK is told the key changed (`NavigatorHolder.keyChanged`, §1.4). A key in the file never removes the current one if the file has none.
@@ -1790,6 +1794,8 @@ After that, users never set anything up: they press **Create a key with my Googl
 5. A summary: "Restored settings, Maps key, PGW login and 31 camera sets. 2 sets weren't found: download the cameras first, then restore again." Restoring twice is safe; it just applies the same values again.
 
 **Order on a new phone**: install → **Restore from backup** (key and PGW login come back) → accept the navigation terms → Cameras → download → **Restore from backup** again so the PGW sets get their alert settings.
+
+**Secrets and the keyboard** (2026-12-30): the PocketGPSWorld password and the Mapbox token fields are password fields for the keyboard as well as on screen. Before, Google's keyboard showed the typed password in its suggestions.
 
 ### 13.5 Units by country
 **Built 2026-12-30** (owner: "speed units should be worked out from the country your in by GPS").
@@ -1918,6 +1924,9 @@ Setup: phone with Android Auto developer mode → "Start head unit server"; `adb
 17. **Car GPS 1 km from phone GPS** (`bench.sh dhu "location …"`): no refollow or rebuild; `Location source` handover lines only, with `TRACK_RESET`.
 18. **Scenarios** (`tools/scenario.sh`): `parked-then-go` (60 s parked with noise → preview → `--ez go true` → drive; pass: no `Guidance stop` for 5 min); `bend-camera` (90° bend, camera 80 m past the apex, 30 and 50 mph, noise 5 m; pass: one `enter`, three stages, ≤ 1 verdict change); `wrong-way` (a ONE_WAY camera reversed → no alert, dimmed with its arrow; BOTH → alerts); `crawl` (3 and 6 mph past a camera: PASSING fires); `handover` (car dropout 5 s every 60 s → `source car→phone` within 2 s and back). `drive.py` gains `--noise`, `--speed-noise`, `--dropout`, `--rate-jitter`, `--stop-at … --for`, `--crawl-mph`, `--car-speed/--car-location` (feeds the DHU's sensors in lockstep), `--record` and `--replay`. DHU screenshots show the arrows and the dimmed camera.
 19. **Logs**: both files grow in 15 s blocks (Settings → Diagnostics), one `App start` per process, Save/Share/Clear work, the `run-as` pull, `--ez engine true`, a drive CSV records and replays, `am kill` keeps the lines flushed so far. Limit lookahead on the A61 with OSM limits: `limitAhead` 300–400 m before each change and the grey limit-change marker on the road in the screenshot.
+
+### 15.3a x86 debug builds for emulators that can't run ARM (2026-12-30)
+The app ships for 64-bit ARM only (§14). Google's emulator image translates ARM code; /e/OS's doesn't. `-PbenchX86` makes a **debug** build for x86-64 instead, for the bench only: Gradle refuses it for a release or a bundle, so it can never be shipped.
 
 ### 15.4 Real-world
 - **Protocol for every real-car drive** (V0–V3, TESTING.md): **V0** Drive recording on, Clear both logs, phone on the dash; **V1** say the time aloud at each anomaly; **V2** afterwards Save both logs and the recording and `adb pull` them (kept out of the repo); **V3** build the POI CSV for the cameras passed and run the replay (`DriveReplayTest`).
@@ -2174,6 +2183,8 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - Markers: two point-annotation layers, the icons and under them the flat direction arrows, and one under those for the limit-change sign. `PoiMarkerLayer` draws through our own `MarkerMap`, so its diff and its emphasis rules (hard rule 1) are unchanged. Each redraw goes to Mapbox as one batch.
 - **Attribution:** the Mapbox logo and "© Mapbox © OpenStreetMap" at the bottom left of the map. Not buttons. **The second exception to hard rule 4** (owner, 2026-12-30, with the plan); Mapbox's terms require them. The telemetry opt-out is a switch in the phone's Mapbox account card.
 
+- **A camera ahead is on the map until it is passed, whichever way the car faces** (owner, 2026-12-30: "why do the cams disappear as we're driving toward them on the same road?"). The map turns and tilts with the car, so what it shows is found from **all four corners of the screen** (`GeoBox.around`). Never Mapbox's `coordinateBoundsForRect`: up to 11.37.1 it takes two corners, with x and y swapped, and markers were dropped on most headings though the alerts came.
+
 ### 19.5a Mapbox's own navigation UI (owner, 2026-12-30: "use mapbox navi UI where possible"; "you're still not using native mapbox UI elements, you still emulate google maps")
 **What the driver sees on the map is Mapbox's own views, in Mapbox's own look.** On this branch this replaces §8 "Looking like Google Maps", the teal turn card, our speed panel, pills and round buttons.
 
@@ -2187,6 +2198,7 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 | Bottom right | The road we are on, where it fits | `MapboxRoadNameView` |
 | Bottom centre | **A camera alert**, tapped away. The trip and the road's name stay beside it wherever they all fit (owner, 2026-12-30: "on screens where everything fits don't do that"): it is measured with its own text, and moves off the car's middle before anything goes. On a row too narrow the road's name goes first, and the trip only when the alert's text needs its place | `MapboxStatusView` |
 | Right | Sound (mutes speech for 30 minutes; More's row goes, hard rule 2). While guiding, overview and back; otherwise recenter, once panned | `MapboxAudioGuidanceButton`, `MapboxCameraModeButton`, `MapboxRecenterButton` |
+| Right, under the sound | **Traffic and road reports** to Mapbox (§19.5b) | `MapboxExtendableButton` |
 | Right, for 8 s after a tap on the map | Satellite, + and − | `MapboxExtendableButton` |
 | Map | Camera, route, turn arrow, the car | `NavigationCamera`, `MapboxRouteLineApi`, `MapboxRouteArrowApi`, Mapbox's marker |
 
@@ -2198,6 +2210,17 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - **Google Play:** its car app quality rule NF-2 wants turn directions, lanes and arrival time in Android Auto's card, not drawn on the map. This branch breaks it on purpose. It can't pass a public Play review like this; that doesn't matter when installed directly, which a phone without Google needs anyway. Hard rule 10 has this one exception.
 - **Size:** map, marker, text and views are all drawn at the car screen's own scale (`OverlayScale`), so the map looks as it does on a phone. **The zoom starts at 17**, near Mapbox's own (its follow camera goes no closer than 17.35 on the owner's scale); it was 16 (owner, 2026-12-26). The 17.5 cap stays.
 - **Lost with our own views:** the dot saying where a limit came from, and the alert's timer bar.
+
+### 19.5b Traffic and road reports to Mapbox (owner, 2026-12-30: "add the button from mapbox to add traffic updates so users can feedback")
+- **A speech-bubble button under the sound button.** It opens a short list: Traffic jam here, Slow traffic here, No traffic here, Road closed here, Wrong speed limit here, Accident here. **One tap sends it**, a toast says so, and the map is back. Two taps in all, no typing.
+- **Accident here** (owner, 2026-12-30) goes as Mapbox's "other issue" with those words, since its reports have no type for an accident; it doesn't say what it does with them. There is none for police either: a mobile speed van is a camera report (§8.5). Six rows is all a head unit shows while driving, so the list is full.
+- **The place is where the button was pressed**, not where the choice was made: Mapbox's own metadata is taken as the list opens (`provideFeedbackMetadataWrapper`).
+- **Sent straight to Mapbox** with `MapboxNavigation.postUserFeedback`, with and without a route. This is not a camera report: those still wait for the phone (§8.5, hard rule 8), and stay on the action strip's Report button.
+- **Never a picture of the map**: it would show PocketGPSWorld's cameras (hard rule 6). No name and no text of the driver's.
+- **With "Share usage statistics with Mapbox" off, nothing is sent**, and the button says why. Mapbox doesn't document whether it would send it anyway.
+- Mapbox uses reports to correct its map and traffic. It doesn't say how soon, or that other drivers see them, so the app promises neither.
+- **Not Mapbox's voice "Feedback Agent"**, whose ready-made button is in another kit: it is a preview, has no British English, and will cost $0.02 a report.
+- Car API 5 and up, where the map takes taps.
 
 ### 19.6 Routes and guidance
 - `driving-traffic` profile with alternatives, up to three on the preview. Avoid tolls is `exclude=toll`. Unpaved roads can now be avoided (`exclude=unpaved`), which Google could not do; it is off until the owner decides.
@@ -2221,6 +2244,17 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - The height sent is logged with the route request (§15.5).
 - **Tests:** the option is sent, in metres with the safety height added, on preview and reroute; left out when unset; capped; the retry and its note. **Bench:** a route past a known low bridge with the height set below and above it, to learn how good the UK data is.
 
+### 19.6 (route options) Everything Mapbox can avoid or allow (owner, 2026-12-30: "add all the route options mapbox support, not just avoid tolls")
+| Avoid | Allow |
+|---|---|
+| Tolls (on to begin with), motorways, ferries, tunnels, unpaved roads, tolls that only take cash, country borders, state borders | Car-share lanes for 2 or more, for 3 or more, and those that charge when you have fewer |
+
+- **In the car** (More → Route options) **and on the phone** (Settings → Routing), the same settings. The car has two pages, since a head unit shows six rows at most while driving: the five most used and **More route options**, then the other six. All but tolls start off.
+- One list, `RouteOption`: the words, the setting and Mapbox's own name for it. Sent as `exclude` and `include` on every request and reroute; a change counts from the next one.
+- **Mapbox avoids them where it can.** When a route can't, Mapbox says so and the preview shows "Can't avoid everything you chose".
+- Tunnels and the two borders are marked beta by Mapbox.
+- **Not here:** the vehicle's height has its own setting (§6.5); width and weight wait for the owner ("just height for now"); electric-car routing is a private preview (§19.6b); narrow alleys can't be chosen with live traffic.
+
 ### 19.6a Cameras as Mapbox road objects (owner, 2026-12-30: "use road objects so we offload logic to mapbox")
 **Mapbox answers one question: which of our cameras are ahead on the road we are on, and how far along it.** Everything after that stays ours. This replaces our own road matching for alerts (§11 step 4): the route polyline test and the OpenStreetMap road-ahead walk, `RoadAheadMatcher`. The fallback in step 4 below needs neither.
 
@@ -2229,6 +2263,13 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 | Places each camera on its road, using the camera's bearing | Give it the bearing, and check the direction again before any alert (hard rule 1) |
 | Works out the road the car will most likely take, with or without a route | The three stages, the lead slider and the 5 s passing alert (§11.1) |
 | Gives the distance along the road to each camera on it | Voice, cards, mute, repeats, average-speed zones, low bridges, reports |
+
+**First part built, without giving Mapbox a single camera** (owner, 2026-12-30: "b6014 camera comes into scope early"; "we are not on it so it should come into scope if we turn onto that road only"):
+- **A camera on another road is not in scope until we are on that road**, or the route goes down it. Not alerted, not drawn as ahead.
+- Mapbox's electronic horizon gives **the shape of the road ahead**, 3 km of the most likely path (`RoadAheadFeed`), and our engine measures each camera against it on the phone (`RoadAheadMatcher`, §11 step 4). Nothing about any camera is sent, so hard rule 6 isn't touched. Steps 1 and 2 below may not be needed at all.
+- **Order:** the route while guiding; else Mapbox's road ahead; else OpenStreetMap's; and only with none of them the straight corridor. Mapbox's is used only when under 5 s old and the car is within 50 m of it, so a camera is never silenced by an old or wrong road.
+- The side allowance is still 50 m (100 m for mobile sites), since cameras are not always plotted on their road. A side-road camera that close to the junction can still count, if it also faces our way.
+- `alert-debug` says which is in use: `Alerts roadAhead mapbox`, `osm` or `none`.
 
 **How:**
 1. The POIs in the loaded grid cells (§4.3), never all 20,000, go to `RoadObjectMatcher.matchPointObjects`. What matches goes into `RoadObjectsStore`; a POI is removed when its cell unloads.
@@ -2266,8 +2307,10 @@ This replaces §8.4a on this branch, and the source order of §8.4.
 | A camera report's limit | Mapbox's, then the camera's (§8.5) |
 
 - **A road with no limit is not a change.** An edge without data is skipped; if the next known limit is the same, nothing is announced. A change is only announced when both sides are known. "Never invent a limit" is the rule on the panel too.
-- When and how a change is announced stays (§8.4a): moving, voice on, once per change, `LimitAnnouncer`. The dot that marks where a limit came from stays for the camera's; the grey OpenStreetMap one goes.
-- The horizon's limit has no stated unit. Settle it on the bench against roads with known limits before showing one.
+- **A side road's limit is nothing to us until we turn onto it; then it is said** (owner, 2026-12-30: "do the same notification about speed limit changes on turn ins too"). Ahead, only the road of §19.6a is walked, up to 600 m. On turning in, a limit different from the last road's is spoken once it has shown for 2 s and the car is moving: "Speed limit thirty". Not when it was already announced ahead, not for the first limit after starting, and not for a camera's own limit. The same setting, Announce speed limit changes, covers both.
+- When and how a change ahead is announced stays (§8.4a): moving, voice on, once per change, `LimitAnnouncer`. The dot that marks where a limit came from stays for the camera's; the grey OpenStreetMap one goes.
+- The horizon's limit is in **metres a second**, from whole km/h (bench, 2026-12-30: 13.33, 17.78, 22.22 and 26.94 on 30, 40, 50 and 60 mph roads); rounded to whole mph it is exact.
+- A change under 30 m away is said as the limit itself ("Speed limit sixty"), not as one ahead: that is what a turn onto another road gives.
 
 **What goes, once the check below passes:** everything under `core/osm` and `app/osm` except the mph conversion in `LimitSnap` (about 840 lines of code and 1,400 of tests), the Northern Ireland border file, the 1.1 GB download with its Settings card and two settings, the saved limits file on the phone (deleted on first start), and the OpenStreetMap limit credit. A backup holding the two old settings still restores; they are ignored. ISSUES B4, B15 and D1 are faults of this code and go with it.
 
