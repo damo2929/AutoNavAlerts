@@ -35,6 +35,7 @@ import io.autonav.alerts.core.nav.OverlayScale
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.CarPosition
+import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.ImageHolder
@@ -831,15 +832,22 @@ class MapSurface(
             log("view $reason overview")
             return
         }
-        if (!following || car == null) return
+        val at = car?.at
+        if (!following || at == null) return
         val pad = carPlace()?.padding() ?: return
         val key = "$pad@$followZoom"
         if (key == lastFrame) return
-        view.followingPadding = EdgeInsets(pad.top.toDouble(), pad.left.toDouble(), pad.bottom.toDouble(), pad.right.toDouble())
-        view.followingZoomPropertyOverride((followZoom - ZOOM_OFFSET).toDouble())
+        val padding = EdgeInsets(pad.top.toDouble(), pad.left.toDouble(), pad.bottom.toDouble(), pad.right.toDouble())
+        val zoom = (followZoom - ZOOM_OFFSET).toDouble()
+        view.followingPadding = padding
+        view.followingZoomPropertyOverride(zoom)
         view.evaluate()
-        // A new map faces north, and a jump is taken at once: set outright, or Mapbox swings round to our heading for 3 s.
-        if (reason == "ready" || reason == "jump") mapView?.mapboxMap?.setCamera(view.getViewportData().cameraForFollowing)
+        // A new map faces north and a jump is taken at once, so the car's place and its live or last direction are set outright
+        // (§19.5). From our own position: a new map's viewport data has no bearing for its first 50 ms or so, and Mapbox would
+        // then swing round from north for 3 s.
+        if (reason == "ready" || reason == "jump") mapView?.mapboxMap?.setCamera(
+            CameraOptions.Builder().center(Point.fromLngLat(at.longitude, at.latitude)).bearing(at.bearing).pitch(PITCH).zoom(zoom).padding(padding).build(),
+        )
         cam.requestNavigationCameraToFollowing(quick)
         lastFrame = key
         log("view $reason padding=$key")

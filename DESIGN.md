@@ -2046,7 +2046,7 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - Style: Mapbox's navigation day and night styles, following the car. Satellite is satellite-streets with Mapbox's traffic layer added. **Traffic is on in both.**
 - Markers: two point-annotation layers, the icons and under them the flat direction arrows, and one under those for the limit-change sign. `PoiMarkerLayer` draws through our own `MarkerMap`, so its diff and its emphasis rules (hard rule 1) are unchanged. Each redraw goes to Mapbox as one batch.
 - **Attribution:** the Mapbox logo and "© Mapbox © OpenStreetMap" at the bottom left of the map. Not buttons. **The second exception to hard rule 4** (owner, 2026-12-30, with the plan); Mapbox's terms require them. The telemetry opt-out is a switch in the phone's Mapbox account card. The logo's own view takes a new margin but never asks for a layout, so `layoutOverlays` asks for one when it moves; else it stays under the music card (bench, 2026-12-30).
-- **A map that comes back must face the way the car goes from its first picture.** **Not met yet** (ISSUES B34): the host takes the surface away under a list, the new map starts facing north and turns to our heading over about 3 s. Setting the camera outright in `applyView("ready")` did not cure it (bench, 2026-12-30).
+- **A map that comes back faces the live direction, or the last known one until there is a live one, from its first picture** (owner, 2026-12-30: "that should come back to the live direction or last direction"). Never north, and never a turn into place. The host takes the surface away under a list, so the map is a new one each time, and a new map faces north. `applyView("ready")` sets the place and direction outright **from our own last position** (`car`, kept across surfaces). Not from Mapbox's viewport data: on a new map that has no bearing for its first 50 ms or so, which left the map facing north and turning for 3 s (traced and filmed on the bench, 2026-12-30, driving and parked).
 
 - **A camera ahead is on the map until it is passed, whichever way the car faces** (owner, 2026-12-30: "why do the cams disappear as we're driving toward them on the same road?"). The map turns and tilts with the car, so what it shows is found from **all four corners of the screen** (`GeoBox.around`). Never Mapbox's `coordinateBoundsForRect`: up to 11.37.1 it takes two corners, with x and y swapped, and markers were dropped on most headings though the alerts came.
 
@@ -2255,7 +2255,7 @@ Google's traffic and place data, energy-efficient routes, one-press key creation
 |---|---|
 | Our own turn-by-turn model, location from `LocationManager`, the feed to Mapbox (§19.4) | Built |
 | Mapbox login and token (§19.7a) | Built |
-| Map, camera, markers, attribution, Mapbox's own panels (§19.5, §19.5a) | Built. The map spins when it comes back (ISSUES B34) |
+| Map, camera, markers, attribution, Mapbox's own panels (§19.5, §19.5a) | Built |
 | Routes, preview, guidance, reroute, arrival, route options, height (§19.6) | Built. A route round a low bridge not tried yet |
 | Search and geocoding (§19.7) | Built |
 | Traffic reports to Mapbox (§19.5b) | Built. Never sent for real |

@@ -7,7 +7,7 @@
 ## 1. Where things stand
 
 - **`main` is the Mapbox version.** The owner merged pull request #6 from `mapbox-navigation` on 2026-12-30 (`16a2937`). The Google version it replaced is at `a844f27`; the branch `Old_Googlemaps_SDK_version_runs` (`a844f27`) keeps it.
-- **After that merge**, on `mapbox-navigation`: the logo fix, an attempt to stop the map spinning (**doesn't work**, §2), all nine md files brought in line with this version (§3), and the md check for the git hooks (AGENTS §3.4). It goes to `main` by a new pull request, which is the owner's to merge.
+- **After that merge**, on `mapbox-navigation`: the logo fix, the map coming back in the live or last direction instead of turning from north (traced, fixed and filmed on `eos-a16`), all nine md files brought in line with this version (§3), and the md check for the git hooks (AGENTS §3.4). It goes to `main` by a new pull request, which is the owner's to merge.
 - **Tests:** 515 in `:core` (5 skipped, they need real files) and 574 in `:app`, all passing.
 - **Released:** only the Google version, 0.1.0-2026-12-27, versionCode 6, on Google Play internal testing and GitHub Releases. The Mapbox version has none. Its release build was 49.3 MB on 2026-12-30, just under the 50 MB rule.
 - **Never tried:** a real car, or a real phone without Google.
@@ -16,8 +16,7 @@
 ## 2. In hand, in this order
 
 1. **Comments in the code that still speak of Google's SDK** (ISSUES B35): about 20 places, words only.
-2. **The map spins round for about 3 s each time a list closes** (ISSUES B34). The map comes back facing north, then turns to our heading. Setting the camera outright in `applyView("ready")` made no difference, filmed on `eos-a16`. The cause is not known yet: look at what moves the camera after that, `NavigationCamera`'s own transition or the marker's bearing starting from north.
-3. **Carry on testing on /e/OS 16** (§4).
+2. **Carry on testing on /e/OS 16** (§4).
 
 ## 3. The documents: what is true and what isn't
 
@@ -47,6 +46,7 @@ All nine were gone through on 2026-12-30, against the code. **How sure that is:*
 | Speech from eSpeak | /e/OS 14, 15, 16 | Works, by the log; nobody has listened |
 | Android Auto with microG: map, limit changes, first and second camera alerts | /e/OS 16 | Works |
 | Mapbox's logo beside the music card | /e/OS 16 | Fixed today |
+| The map's direction after a list closes, driving and parked | /e/OS 16, 1080p | Fixed today |
 
 **Next, on `eos-a16`:** capturing a camera at 800×480 and the MG's size · the no-shake burst (U2) · the camera round a bend at about 12 mph, for the 5 s warning (B31) · `two-cameras` muted · `handover` · low bridges, and a route going round one · then the rest of TESTING §6.
 
@@ -106,6 +106,7 @@ All nine were gone through on 2026-12-30, against the code. **How sure that is:*
 
 - **`eos-a16` must be started with `-writable-system`**, or Android Auto's translator is not there:
   `emulator -avd eos-a16 -port 5562 -cores 3 -gpu host -feature -Vulkan -no-snapshot -writable-system -timezone Europe/London`
+  Then **root must read the translator's files once after each start**, or Android Auto closes by itself: `adb -s emulator-5562 root`, then the `find` line in TESTING §3.2 step 3.
   Then Android Auto's settings → ⋮ → Start head unit server.
 - The copy from before Android Auto went on is `~/.android/avd/eos-a16-backup-2026-12-30.avd.saved`.
 - **Name the emulator when several run:** `BENCH_SERIAL=emulator-5562 tools/bench.sh …`, `ANDROID_SERIAL=…` for `tools/scenario.sh`, `--serial` for `tools/drive.py`.
