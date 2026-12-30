@@ -78,7 +78,7 @@ Please keep your token private. Anyone who has it can use Mapbox at your cost.
 
 ### 3.2 Permissions
 
-Press **Allow**. Accept location (precise), notifications and car speed.
+Press **Allow**. Accept location (precise), notifications, car speed and the car's fuel type.
 Then press **Allow all the time** for background location.
 This keeps alerts working while music is on the car screen.
 
@@ -135,7 +135,7 @@ TomTom OV2, KML, GPX or CSV, zipped or not.
 1. Open AutoNavAlerts on the phone once after setup. Then connect to the car as you normally do.
 2. On the car screen, open the app grid and tap **AutoNavAlerts**.
 3. The first time you connect a vehicle, it asks how tall the vehicle is. Answer it, or choose **Don't ask for this vehicle**.
-4. You should see the map with your position, the speed limit and your speed at the top, and two buttons down the right: sound and traffic reports.
+4. You should see the map with your position, the speed limit and your speed at the top, search, camera report and More at the top right, and two buttons under them: sound and traffic reports.
    Tap the map to bring up satellite and zoom.
 5. Search for a destination and press **Go**.
 

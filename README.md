@@ -66,7 +66,7 @@ The core logic has 515 unit tests. The Android side has 574 more.
 | Change the code | [AGENTS.md](AGENTS.md), then [DESIGN.md](DESIGN.md) |
 
 DESIGN.md is the source of truth for how the app behaves.
-Section 19 covers the Mapbox version, and wins over older sections that describe Google.
+Section 19 covers Mapbox, and wins where an older section disagrees.
 Please read it before changing anything, and write design changes there first.
 
 ## 3. What the app does
@@ -75,7 +75,7 @@ Please read it before changing anything, and write design changes there first.
 
 - A Mapbox map with live traffic, in light or dark with the car.
 - As much map as possible. The next turn is at the top left, the speed limit and your speed are at the top, and the trip's time, distance and arrival are at the bottom left with a stop button.
-- Buttons down the right: sound, and traffic reports. Tap the map to bring up satellite, zoom in and zoom out for a few seconds.
+- Search, camera report and More at the top right. Buttons down the right: sound, and traffic reports. Tap the map to bring up satellite, zoom in and zoom out for a few seconds.
 - Search for a place. Your recent places show before you type.
 - Drive to a contact's address. Only the address you pick is sent to Mapbox.
 - A route preview with the arrival time and traffic, and up to three routes to choose from.
@@ -127,7 +127,7 @@ Please read it before changing anything, and write design changes there first.
 
 ### Report a camera with two taps
 
-- Tap the camera with a plus in the car. The app takes your position, speed, direction and the best known speed limit at that moment. Pick Fixed, Mobile or Specs to save it; without a pick nothing is kept.
+- Tap the camera with a plus in the car. The app takes your position, speed and direction at that moment, and the limit of the camera you are being warned about, if there is one. Pick Fixed, Mobile or Specs to save it; without a pick nothing is kept.
 - **You review and send reports to PocketGPSWorld only in the phone app, never while driving.**
 
 ### Speed and position from the car

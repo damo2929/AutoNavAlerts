@@ -838,6 +838,8 @@ class MapSurface(
         view.followingPadding = EdgeInsets(pad.top.toDouble(), pad.left.toDouble(), pad.bottom.toDouble(), pad.right.toDouble())
         view.followingZoomPropertyOverride((followZoom - ZOOM_OFFSET).toDouble())
         view.evaluate()
+        // A new map faces north, and a jump is taken at once: set outright, or Mapbox swings round to our heading for 3 s.
+        if (reason == "ready" || reason == "jump") mapView?.mapboxMap?.setCamera(view.getViewportData().cameraForFollowing)
         cam.requestNavigationCameraToFollowing(quick)
         lastFrame = key
         log("view $reason padding=$key")
@@ -918,7 +920,12 @@ class MapSurface(
         // Mapbox's logo and its attribution: the bottom left of the map, over the trip (§19.5; an owner's exception to hard rule 4).
         val left = map.left + (CARD_MARGIN_DP * density).toInt()
         val logoBottom = bottom + if (guiding && !previewShowing) views.rowHeight else 0
-        mapView?.logo?.updateSettings { position = Gravity.BOTTOM or Gravity.START; marginLeft = left.toFloat(); marginBottom = logoBottom.toFloat() }
+        mapView?.let { v ->
+            val moved = v.logo.marginLeft != left.toFloat() || v.logo.marginBottom != logoBottom.toFloat()
+            v.logo.updateSettings { position = Gravity.BOTTOM or Gravity.START; marginLeft = left.toFloat(); marginBottom = logoBottom.toFloat() }
+            // The logo's view takes the new margins without asking for a layout, and would stay where it was (§19.5).
+            if (moved) v.requestLayout()
+        }
         attribution?.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left + (LOGO_WIDTH_DP * density * overlayScale).toInt(); bottomMargin = logoBottom + (4 * density).toInt() }
     }
 

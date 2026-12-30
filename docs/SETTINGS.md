@@ -7,9 +7,9 @@ They are not backed up to the cloud.
 After a reinstall, the app starts from the defaults.
 You can keep a settings backup file yourself (section 1.7).
 
-The phone app has four tabs along the bottom: **POIs · Cameras · Reports · Settings**.
+The phone app has five tabs along the bottom: **POIs · Cameras · Bridges · Reports · Settings**.
 The setup steps (Mapbox account, permissions, Android Auto) are the first sections of **Settings**.
-The app opens on Settings until setup is done.
+The app opens on Settings until you have logged in to Mapbox.
 A few settings are also on the car screen, under **More**.
 
 A point of interest (POI) is a place marked on the map, such as a speed camera.
@@ -20,10 +20,10 @@ Technical readers: each section names the DESIGN.md section that specifies it.
 ## What is in this document
 
 1. [Settings tab](#1-settings-tab)
-   - 1.1 Units · 1.2 Alerts · 1.3 Speed and location source · 1.4 Speed panel · 1.4a Speed limits (OpenStreetMap) · 1.4b Routing · 1.5 GPS rate · 1.6 Bench testing · 1.7 Backup · 1.8 Diagnostics · 1.8a Connecting to a car · 1.9 About
+   - 1.1 Units · 1.2 Alerts · 1.2a Vehicle, and Low bridges · 1.3 Speed and location source · 1.4 Speed panel · 1.4a Speed limits (OpenStreetMap) · 1.4b Routing · 1.5 GPS rate · 1.6 Bench testing · 1.7 Backup · 1.8 Diagnostics · 1.8a Connecting to a car · 1.9 About
 2. [Setup](#2-setup)
 3. [POIs tab](#3-pois-tab)
-4. [Cameras tab](#4-cameras-tab)
+4. [Cameras tab](#4-cameras-tab), and 4a. [Bridges tab](#4a-bridges-tab)
 5. [Reports tab](#5-reports-tab)
 6. [Car screen settings](#6-car-screen-settings)
 7. [Storage and privacy](#7-storage-and-privacy)
@@ -35,7 +35,7 @@ Technical readers: each section names the DESIGN.md section that specifies it.
 
 One scrolling page of cards.
 Once setup is complete, its setup sections collapse to one **Setup** row with a **Show** button.
-**Units** and **Speed panel** share one card, called **Car screen**.
+**Units**, **Speed panel** and **Camera icons** share one card, called **Car screen**.
 **Diagnostics** and **Connecting to a car** are folded behind **Show**. Closed, each is one line.
 Each control has at most one short line of help on the phone. The detail is here.
 
@@ -43,7 +43,7 @@ Each control has at most one short line of help on the phone. The detail is here
 
 | Control | Options | Default | What it changes |
 |---|---|---|---|
-| Units | **By country**, **mph, miles** or **km/h, km** | By country | By country, the car's position picks them: mph in the UK, the Isle of Man and the Channel Islands, km/h in the rest of Europe, about 10 seconds after you cross. Outside Europe the last units stay, so pick them by hand. They set the speed panel and its limit sign. Distances in spoken and on-screen alerts. Distances on the turn card and arrival time. The speed choices for a report on the car screen (20 to 70 mph, or 30 to 120 km/h). The distance fields when you edit a POI set |
+| Units | **By country**, **mph, miles** or **km/h, km** | By country | By country, the car's position picks them: mph in the UK, the Isle of Man and the Channel Islands, km/h in the rest of Europe, about 10 seconds after you cross. Outside Europe the last units stay, so pick them by hand. They set the speed panel and its limit sign. Distances in spoken and on-screen alerts. Distances to the next turn and the destination. The distance fields when you edit a POI set |
 
 Camera speed limits keep the unit they were imported in.
 PocketGPSWorld UK data is in mph.
@@ -59,7 +59,7 @@ Technical detail: DESIGN.md §11.1, §12.3, §8.4a.
 | **Chime before the passing alert** | On / Off | On | Plays a short beep just before the passing alert. There is no chime before the 1st and 2nd alerts |
 | **Over-limit warning** | Slider, −5% to +20% in 0.1% steps, plus **Reset to −0.1%** | −0.1% | When an alert fires and your speed is above the camera's limit (or the average speed zone's limit) by more than this, the spoken alert adds "you are over the limit". A negative value warns before the limit: −0.1% warns just below it, −5% warns at 95% of it (28.5 mph in a 30). 0% warns as soon as you are over. A positive value allows a margin: +10% warns above 33 mph in a 30. In an average speed zone the warning repeats at most every 15 seconds |
 | **Announce speed limit changes ahead** | On / Off | On | As you approach a change in the road's limit, the new limit is spoken once ("Speed limit changes to thirty ahead"), about 300 m or 12 seconds before it. When you turn onto a road with a different limit, that is spoken too ("Speed limit thirty"). The map shows the new limit as a round, red-ringed sign where the change starts, until you are under the new limit. The limits come from Mapbox. Where it doesn't know the road, the OpenStreetMap download is used if you have it (section 1.4a) |
-| **Alert lead time** | Slider, 15 to 60 seconds | 15 seconds | How long before the **passing alert** the **1st alert** fires, in seconds at your current speed; the **2nd alert** fires at half that. The passing alert is itself 5 seconds before the camera, so at the default the 1st comes about 20 seconds before it. The label says so, with the distances this gives at 30, 50 and 70 mph underneath. At the default: 242 m / 335 m / 469 m for the 1st, and 142 m / 168 m / 235 m for the 2nd. Minimum distances still apply: the 1st never fires closer than 242 m (265 yd), the 2nd never closer than 142 m (155 yd), and the 2nd is always at least 100 m inside the 1st. The slider sets the seconds for every set in "seconds ahead" mode. Sets in "distance" mode are not affected |
+| **Alert lead time** | Slider, 15 to 60 seconds | 15 seconds | How long before the **passing alert** the **1st alert** fires, in seconds at your current speed; the **2nd alert** fires at half that. The passing alert is itself 5 seconds before the camera, so at the default the 1st comes about 20 seconds before it. The label says so, with the distances this gives at 30, 50 and 70 mph underneath. At the default: 268 m / 447 m / 626 m (293 yd / 489 yd / 685 yd) for the 1st, and 168 m / 279 m / 391 m for the 2nd. Minimum distances still apply: the 1st never fires closer than 242 m (265 yd), the 2nd never closer than 142 m (155 yd), and the 2nd is always at least 100 m inside the 1st. The slider sets the seconds for every set in "seconds ahead" mode. Sets in "distance" mode are not affected |
 
 The voice used is the phone's default text-to-speech voice (Android Settings → text-to-speech output).
 Changing it there changes both the alerts and the directions.
@@ -126,6 +126,7 @@ What the panel shows:
   - Otherwise, the limit of the camera you are being warned about.
   - Otherwise, the OpenStreetMap limit, if you downloaded it (section 1.4a).
   - If none is known, the sign shows "–".
+- Your speed turns **red** as soon as it is over the limit shown.
 
 ### 1.4a Speed limits (OpenStreetMap)
 
@@ -195,7 +196,7 @@ There is nothing to switch on.
 
 | File | What it records |
 |---|---|
-| `debug-nav` | Routes, the map and navigation: destinations set, route status, guidance start and stop (and who stopped it: the X on the map, the car, arrival, or a new Mapbox login), reroutes, map follow and rebuild decisions, the location feed (a sample every 5 seconds, car and phone handovers, heading and speed sources, gaps), and the speed panel's limit source |
+| `debug-nav` | Routes, the map and navigation: destinations set, route status, guidance start and stop (and who stopped it: you, Android Auto, arrival, or a new Mapbox login), reroutes, the directions spoken, what Mapbox says about the road ahead, the map and your taps on it, the location feed (a sample every 5 seconds, car and phone handovers, heading and speed sources, gaps), and the speed panel's limit source |
 | `alert-debug` | Alerts and camera details: the cameras loaded, each camera entering and leaving the lookahead, why one was **not** alerted (direction, off the road, not ahead, not moving, no heading, muted, quiet), each stage fired with its distance, speed, heading and the camera's bearing, every speech decision (queued, replaced, spoken, dropped, interrupted), and one `PASSED` line per camera as you pass it, saying what was done |
 
 - Lines are collected in memory and written in 15-second blocks. Each block is headed with its time span and a summary of the fixes seen. If the app is killed, up to the last 15 seconds is lost. The block headers show any gap.
@@ -245,11 +246,11 @@ There is nothing to set here.
 
 ## 2. Setup
 
-Technical detail: DESIGN.md §13, §13.1, §13.2.
+Technical detail: DESIGN.md §13, §19.7a.
 
 These sections come first on the Settings tab, in this order: **Mapbox account**, **Permissions**, **Android Auto**.
-Until you are logged in and the required permissions are allowed, the app opens on this tab.
-Then the sections collapse into one **Setup** row: "✓ Logged in to Mapbox, permissions allowed."
+Until you are logged in, the app opens on this tab.
+Once the permissions are allowed too, the sections collapse into one **Setup** row: "✓ Logged in to Mapbox, permissions allowed."
 **Show** opens them again, for example to log out.
 
 Maps, search and routes are billed to your own Mapbox account.
@@ -262,7 +263,7 @@ A token is a code that lets the app use Mapbox on that account.
 | **Or type the token**, **Save token** | The same, typed by hand | The keyboard is told not to learn it or show it as a suggestion |
 | **Log out** | Removes the token from this phone. The map, search and navigation stop | To delete the token itself, use Mapbox's site |
 | **Share usage statistics with Mapbox** | On or off | Traffic and road reports (section 6) need it on |
-| **Permissions → Allow** | Asks for precise location, notifications (Android 13 and later), car speed and the car's fuel type | Location is required. Notifications are needed for alerts while another app fills the car screen, and for camera database update messages. The microphone is for spoken report comments. Car speed lets the speed panel show the car's own speedometer figure. Without it, the phone's GPS speed is used |
+| **Permissions → Allow** | Asks for precise location, notifications (Android 13 and later), car speed and the car's fuel type | Location is required. Notifications are needed for alerts while another app fills the car screen, and for camera database update messages. Car speed lets the speed panel show the car's own speedometer figure. Without it, the phone's GPS speed is used |
 | **Permissions → Allow all the time** | Asks for background location (Android 10 and later) | Recommended. It keeps camera alerts working while music or another app is on the car screen |
 | Contacts status, **Allow contacts** | Shows whether the contacts permission is granted. The button asks for it | Optional, for driving to a contact's address. Search a name on the car screen, or open **Contacts** from the empty Search screen. It lists your contacts with addresses, recently used first, then A to Z. The last row, **Search contacts…**, opens a typed search for long address books. Only the address you pick is sent to Mapbox, to find it on the map |
 | **Clear contact locations** | Forgets where contacts' addresses were found | Shown once contacts are allowed. Each address is looked up again the next time you pick it. Locations are kept for 90 days anyway |
@@ -311,7 +312,7 @@ Importing a file creates a new set. Each new set starts with the defaults in sec
 | | **From file** | | Adds your own image (scaled to 256 px wide) and uses it for this set |
 | **1st alert** | **Distance / Seconds ahead**, minimum distance | Seconds ahead, minimum 265 yd (242 m) | When the first warning fires. "Seconds ahead" uses your current speed each moment, with the seconds from the Alerts slider (section 1.2; 15 seconds by default), counted out from the passing alert: about 626 m at 70 mph (156 m + 469 m) and 447 m at 50 mph, and never fires closer than the minimum. There is no seconds field here. The card says "from the Alerts slider". **Distance** fires at a fixed distance instead. The 1st alert cannot be switched off. Turn off the set's Alerts instead |
 | **2nd alert** | **On**, Distance / Seconds ahead, minimum distance | On, seconds ahead, minimum 155 yd (142 m) | A second, closer warning at half the slider's seconds, counted out from the passing alert (7.5 seconds by default, about 391 m at 70 mph: 156 m + 235 m). The minimum keeps it outside the passing alert. It can be switched off |
-| **Passing alert** | none | 5 seconds ahead at the current speed, at least 50 yd | Fixed and compulsory while Sound is on. It comes 5 to 6 seconds before the camera (about 67 m at 30 mph, 112 m at 50 mph, 156 m at 70 mph, or a little more), so the words end well before it. It also fires if a GPS jump skips past the mark. It is never dropped, and it plays at most 1 second after Google's voice |
+| **Passing alert** | none | 5 seconds ahead at the current speed, at least 50 yd | Fixed and compulsory while Sound is on. It comes 5 to 6 seconds before the camera (about 67 m at 30 mph, 112 m at 50 mph, 156 m at 70 mph, or a little more), so the words end well before it. It also fires if a GPS jump skips past the mark. It is never dropped, and it cuts in on anything else being said, which is then said again if it still matters |
 | **Spoken text** | **1st alert**, **2nd alert**, **Passing** templates | `{category} ahead, {speed} limit` · `{category}, {distance}` · `{category} now` | What is said and shown. Each field has a live preview and a **Test speak** button. **Test speak** (and the preview line) says what that alert would really say for one of this set's own cameras: its type and limit, at the distance that stage is spoken at |
 | | **Save** | | Saves the set. It is disabled while a distance check fails (below) |
 | | **Delete set** | | Removes the set and its POIs from the phone, after asking you to confirm. A downloaded camera set comes back with the next new release or **Force re-download**; to keep it away, switch it off instead |
@@ -458,12 +459,13 @@ Technical detail: DESIGN.md §8, §12.3.
 | **Alerts** | Read-only and live: how many cameras are ahead and how many facing away, the last stage fired (which camera, distance, whether it was spoken), the last suppression (which camera and why), and the speech records |
 | **Route options** | What a route avoids or may use, on two pages (section 1.4b) |
 | **Change to satellite view / Change to map view** | Switches the car map and goes back to it. The same switch is the satellite button, which shows for a few seconds after you tap the map |
-| **Mute 30 min** on an alert card | Silences that one set for 30 minutes |
+| **Mute 30 min** on an alert card | Silences that one set for 30 minutes. Only on Android Auto's own card, which shows alerts before the map is ready |
 
 **On the car map**
 
 - The next turn is at the top left. Time left, distance left and arrival are at the bottom left, with the **X** that stops the route.
-- Down the right: the sound button, then the speech bubble for traffic and road reports. Tap the map for satellite, + and −.
+- At the top right: search, the camera with a plus, and the 3 dots for **More**.
+- Down the right: the sound button, then the speech bubble for traffic and road reports. On a route, a button for the whole route and back. Tap the map for satellite, + and −.
 - **Traffic and road reports** go to Mapbox: traffic jam, slow traffic, no traffic, road closed, wrong speed limit, accident. One tap sends the choice and the place where you pressed the button. No picture of the map and no camera is sent. Mapbox doesn't say how soon it acts on them. An accident goes as a general comment, because Mapbox has no type for it.
 - When you arrive, the route ends by itself and a message says "You have arrived at …".
 - Searching for somewhere else while navigating shows its route. **Go** switches to it. **Back** returns to the route you were on.
