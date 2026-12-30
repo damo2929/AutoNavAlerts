@@ -4,6 +4,9 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-30 (not released yet)
 
+- **Android Auto works on /e/OS 16**, on an emulator so far. It needs three Google apps installed beside it (docs/INSTALLATION.md section 4).
+- **The voice works on /e/OS**: the app gave up before /e/OS's speech engine had set up its voice (DESIGN §12.3).
+- **A phone that can't speak now says so**, in the car and in Settings, with a button to fix it; alerts still show and beep (DESIGN §12.3).
 - **Reporting a camera takes two taps**: the button is now a camera with a plus, and it takes your position, speed and direction at that moment. Pick Fixed, Mobile or Specs to save it for checking on the phone; without a pick nothing is kept. The spoken comment is gone, and the app no longer asks for the microphone. Your speed is never sent (DESIGN §8.5).
 - **Satellite or map from the More menu**: its first row switches the view and goes back to the map (DESIGN §8).
 - **All the buttons on the car map match**, light by day and dark at night, in one shape. Search, camera report and More stayed dark by day (DESIGN §8).

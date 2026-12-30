@@ -190,9 +190,58 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
 
 ### 3.1 A phone without Google: /e/OS (2026-12-30)
 - The emulator images are x86 and can't run ARM code: build with `./gradlew :app:assembleDebug -PbenchX86` (debug only) and install that.
-- No car screen: Android Auto is ARM only, so these test the phone app, the logins, the downloads and the voice.
-- Its speech engine is eSpeak. Settings → a set → **Test speak** is silent there (ISSUES B26).
+- As they come they have no car screen: Android Auto is ARM only. They test the phone app, the logins, the downloads and the voice. §3.2 adds Android Auto to /e/OS 16.
+- Its speech engine is eSpeak, which has no voice for the first few seconds after a fresh install (ISSUES B26): Settings shows the red **Speech** card, then it goes by itself. Then a set's **Test speak** speaks British English. To see it again: `adb shell pm clear com.reecedunn.espeak`.
 - **Every test phone is English (United Kingdom) only** (owner, 2026-12-30). The Android 16 emulator ignores `-change-locale`: add it in Settings → Languages, then remove English (United States).
+
+### 3.2 Android Auto on /e/OS 16 (2026-12-30)
+Works on the `eos-a16` emulator with Android Auto 18.3 and microG: the car screen, the map, and speech from eSpeak. A real /e/OS phone is ARM, so it needs only step 5 (docs/INSTALLATION.md §4).
+
+**What stands in the way**
+- The emulator is x86 with no ARM translator, so Android Auto won't install (`INSTALL_FAILED_NO_MATCHING_ABIS`). Google's image of the **same Android version** has one. The Android 16 files don't load on /e/OS 14.
+- Android Auto won't start without the Google app, Google Maps and Google's speech app: "Something went wrong. To use Android Auto, first download these apps to your phone".
+
+**This turns off the emulator's system protection.** Do it only on a test emulator, never on a phone. Copy `~/.android/avd/eos-a16.avd` and its `.ini` first, with the emulator stopped.
+
+1. **Unlock.** Start it with `-writable-system` (always, from now on). Turn on Developer options → **Rooted debugging**. Then:
+   ```bash
+   E="adb -s emulator-5562"
+   $E root && $E remount && $E reboot        # after the restart: root and remount once more
+   ```
+2. **Get the files** from the Google image in the SDK. Its second partition is `super`; the laptop can't open its file system, but the emulator can:
+   ```bash
+   G=$ANDROID_HOME/system-images/android-36/google_apis_playstore/x86_64
+   dd if=$G/system.img of=super.img bs=1M skip=2 count=2222
+   lpunpack -p system super.img . && lpunpack -p product super.img .
+   $E push system.img product.img /data/local/tmp/
+   $E shell 'cd /data/local/tmp; mkdir -p g mp; mount -t erofs -o loop,ro system.img g; mount -t erofs -o loop,ro product.img mp'
+   ```
+3. **Add the translator** (about 13 MB), in `$E shell`:
+   ```bash
+   G=/data/local/tmp/g/system
+   cp -a $G/lib64/libndk_translation* $G/lib64/libberberis* $G/lib64/arm64 /system/lib64/
+   cp -a $G/bin/arm64 $G/bin/ndk_translation_program_runner_binfmt_misc_arm64 /system/bin/
+   mkdir -p /system/etc/binfmt_misc; cp -a $G/etc/binfmt_misc/arm64_* /system/etc/binfmt_misc/
+   cp -a $G/etc/cpuinfo.arm64.txt $G/etc/ld.config.arm64.txt /system/etc/; cp -a $G/etc/init/ndk_translation.rc /system/etc/init/
+   for f in /system/build.prop /vendor/build.prop /vendor/odm/etc/build.prop; do
+     sed -i -E 's/^(ro\.[a-z]+\.product\.cpu\.abilist(64)?)=x86_64$/\1=x86_64,arm64-v8a/; s/^ro.dalvik.vm.native.bridge=0/ro.dalvik.vm.native.bridge=libndk_translation.so/' $f
+   done
+   printf '\nro.dalvik.vm.isa.arm64=x86_64\nro.enable.native.bridge.exec=1\nro.berberis.version=16.0.0\nro.berberis.flags=accurate-sigsegv\n' >> /system/build.prop
+   ```
+   Restart. `getprop ro.product.cpu.abilist` must say `x86_64,arm64-v8a`.
+4. **Install Android Auto**, copied from a phone or from `auto-bench` as in §3 step 2, with `$E install-multiple -r *.apk`.
+5. **Install the three apps it asks for**, keeping eSpeak as the voice:
+   ```bash
+   $E shell settings put secure tts_default_synth com.reecedunn.espeak
+   $E shell 'cd /data/local/tmp/mp; for f in app/GoogleTTS/GoogleTTS.apk app/Maps/Maps.apk priv-app/Velvet/Velvet.apk; do cat $f | pm install -S $(stat -c %s $f); done'
+   ```
+6. **Connect** as in §3: notification access, developer mode, Unknown sources, Start head unit server. Our app there is the `-PbenchX86` build. Then:
+   ```bash
+   BENCH_SERIAL=emulator-5562 tools/bench.sh car bench
+   ```
+   `BENCH_SERIAL` names the emulator when several run; without it `bench.sh` takes the first.
+
+Seen so far: Mapbox's logo is missing from the car map there (ISSUES B32).
 
 ## 4. Test data: getting POIs on your test route
 Alerts only fire for POIs that are **on the road you're driving** (within 40 m of your path in free drive, widening to 12° off-axis beyond 192 m so bends don't lose the 1st alert, or 50 m of the route ahead when navigating) and that **face your direction of travel**. Use one of these:
@@ -200,7 +249,7 @@ Alerts only fire for POIs that are **on the road you're driving** (within 40 m o
 | Option | How | Notes |
 |---|---|---|
 | **PocketGPSWorld data** | Cameras tab → **Sync now**. Plan a test route along a road you know has cameras (e.g. a SPECS average-speed stretch, or a road with fixed cameras). | The most realistic. Needs your subscription. |
-| **Report-then-replay** | Start a Simulate drive (§5), and at a few points tap **Report → Fixed → 30**. Then simulate the **same route again**. | The **My reports** set now has POIs exactly on the route, facing your direction. This also tests the report flow. Mobile reports expire after 24 h; use **Fixed**. |
+| **Report-then-replay** | Start a Simulate drive (§5), and at a few points tap the **camera with a plus**, then **Fixed**. Then simulate the **same route again**. | The **My reports** set now has POIs exactly on the route, facing your direction. This also tests the report flow. Mobile reports expire after 24 h; use **Fixed**. |
 | **A hand-made GPX file** | Make a file like the one below and import it on the **POIs** tab | You control everything. Put each point on the **centre of the road** and set `course` to the **direction of travel** (0 = north, 90 = east). Get coordinates by long-pressing the road in any map app. |
 
 ```xml
@@ -331,7 +380,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | A12 | DHU **More → Mute alerts for 30 min** | Silent cards, the passing card included. **Unmute** restores speech. |
 | A13 | Before the map has loaded (e.g. right after opening the app), an alert fires | Android Auto's own alert card is used instead, with **Dismiss** and **Mute 30 min**; **Mute 30 min** silences only that set |
 | A14 | **More → POI layers**, parked: switch a set off. Then `tools/bench.sh dhu "restrict all"` and tap it again; `restrict none`, open it, and start `tools/drive.py` | Its markers disappear and its alerts stop. Restricted: "Not available while driving". Driving off: the page closes to More |
-| A15 | Tap Report, then keep driving past the spot | **No** "My reports now" alert on this pass (it's quiet until you're 300 m away); on a later pass it alerts normally |
+| A15 | Capture a camera (the button, then a type), then keep driving past the spot | **No** "My reports now" alert on this pass (it's quiet until you're 300 m away); on a later pass it alerts normally |
 | A16 | `tools/scenario.sh parked-then-go` (60 s parked with noise, then drive past cameras) | While parked: `alert-debug` has no `stage` lines and no `suppressed reason=notMoving` for the cameras passed later; the engine speed stays under 0.5 m/s and the heading goes to none (`heading src=none`). Once moving, every camera gets its three stages. |
 | A17 | `tools/scenario.sh bend-camera` (camera 80 m past a 90° bend, 30 and 50 mph, `--noise 5`) | Silent from the first road; in scope in or after the turn, then PASSING spoken. Only 80 m on, so the 1st and 2nd may be skipped (DESIGN.md §19.6a, owner 2026-12-30; A17a has all three) |
 | A17a | `tools/scenario.sh turn-in` (a camera 460 m down a side road, facing our way; no route set) | Straight on past the junction: never in scope, no alert. Turning in: in scope only after the turn, then all three alerts spoken. The script prints PASS or FAIL (DESIGN.md §19.6a, owner 2026-12-30) |
@@ -344,6 +393,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | A24 | Markers on the DHU, zoomed in on a mix of cameras (screenshot) | Every camera **with a bearing** shows an arrow pointing the way the data file gives (ONE_WAY single-headed, BOTH double-headed, rotating with the map); cameras **without** a bearing have none |
 | A25 | **One voice** (DESIGN.md §12.3): a guided drive past a camera | The directions and the alerts are the **same voice**, the phone's default TTS voice (change it in Android's text-to-speech settings and both change). Google's own voice is silent: `debug-nav` `Directions start`, then `Directions say kind=prepare … text="In 300 yards, turn …"` and `kind=now`; `alert-debug` `Tts ready … voice=<the phone's default>` and `Tts start GUIDANCE`; no new folder under `Android/data/uk.damiendye.autonav/testdata/voice/` |
 | A26 | **Directions timing**: town (30 mph) and fast road (60–70 mph) turns; a long straight; a reroute; More → Mute; a camera PASSING at a turn; TTS disabled (Android Settings → text-to-speech: no engine, or the engine's app disabled) | Town: "In 300 yards, …" then the instruction about 5 s before the turn; fast road: "In half a mile, …"; a step over 3 km starts with "Continue for N miles"; nothing while rerouting; Mute silences the cameras, not the directions; PASSING is spoken first and the direction straight after (or dropped as stale once past); arrival says "You have arrived". With TTS broken: `Directions fallback sdkVoice reason=` and Google's own voice speaks the directions |
+| A26a | **No speech engine** (DESIGN.md §12.3): turn it off with `adb shell pm disable-user --user 0 com.google.android.tts`, `tools/bench.sh reload`, then pass a camera. Turn it back on with `pm enable` | No crash. The car says "No speech engine on your phone. Alerts will show and beep." once; the phone's Settings has a red **Speech** card. The alert shows and beeps. After turning it on, the voice is back within a minute and the card goes |
 | A27 | **Two alerts at once** (`tools/scenario.sh two-cameras`; DESIGN.md §12.1, §12.3, owner 2026-12-24): one camera's PASSING comes while the next one's 1st or 2nd is being spoken. Repeat with More → Mute, and on a route with a direction being spoken | The passing alert is spoken **at once** (`Tts cutIn … by=PASSING`, then `start PASSING`), and the cut-off alert is said again after it, or `dropped reason=stale`. A DHU screenshot burst shows the passing card first, never covered by the other camera's, then the other card as its words start. Muted: the same order with no speech, the passing card for its full 5 s |
 
 ### 6.4 Map extras
@@ -358,7 +408,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | X7 | **More → GPS**, parked and moving | "Requested 1 Hz" at every speed (`debug-nav` `Location request interval=1000ms min=0`, once at start; the phone's own rate, faster fixes accepted, DESIGN.md §10.2 owner 2026-10-24). "Actual" shows what's delivered (about 5 Hz with `tools/drive.py`'s default `--hz 5`). |
 | X8 | Phone Settings | There is no GPS rate card; the car's More → GPS row shows 1 Hz requested and the actual rate delivered |
 | X9 | Look at the top right of the car map | A dark **Satellite** pill in the corner, and under it a column of round **+**, **−** and **recenter** buttons. Nothing at the bottom right (the host's map strip keeps only Pan, shown for rotary/touchpad cars). |
-| X10 | Tap **Satellite** | The map switches to satellite imagery with road names and the pill says **Map**; tap again to switch back. logcat shows "Tap at x,y". The phone's Settings switch and More → Satellite map follow. |
+| X10 | Tap the map, then the **satellite** button | The map switches to satellite imagery with road names; tap again to switch back. `debug-nav` has `tap … hit=satellite`. The phone's Settings switch and More's first row follow. |
 | X11 | While driving, tap **−** a few times (or pinch out), wait 30 s, then **recenter** | The map stays at your zoom and keeps following the car (it doesn't zoom itself back in); recenter hands the zoom back to the SDK. Debug: `--es zoom -3`, then `--es zoom 0` every few seconds: logcat "Zoom now" stays the same |
 | X12 | Tap the map so the action strip (search, report…) shows | The column isn't covered; it moves down while the strip shows (logcat "Visible area Rect(…)") |
 | X14 | Road map while following, then **+** as far as it goes, then Satellite | Traffic colours (green/amber/red) on the roads at every zoom, and the same roads coloured on both map types; the map stops zooming in at 17 (debug: `adb -e shell am broadcast -a io.autonav.alerts.BENCH -p uk.damiendye.autonav --es zoom 3`, logcat "Zoom now 17.0") |
@@ -436,8 +486,7 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | R2 | Open that report on the phone after disconnecting | The type you picked, position, **Your speed … (not sent)** and direction of travel are those of the moment you tapped |
 | R3 | Phone Settings → Permissions, and Android's own app page | No microphone |
 | R4 | **Undo** within 5 s | The report and its marker are removed |
-| R5 | Tap Report while over Google's limit (higher simulate speed) | At review the speed limit says *from Google* |
-| R6 | Tap Report while a camera alert is showing, under the limit | The limit says *from camera data* |
+| R6 | Capture a camera while a camera alert is showing | The limit says *from camera data* |
 | R7 | Stop the drive / disconnect the DHU | The phone shows "N camera reports to check". Tapping it opens the Reports tab. |
 | R8 | Reports tab, while the DHU is still connected | **Send** is disabled, with the red "Disconnect from Android Auto first…" message |
 | R9 | Disconnect, wait 2 min still. Check one report: type, nudge position, set the limit, rotate the direction and pick One way / Both, type a comment | All edits stick |
@@ -518,7 +567,7 @@ The bench can't produce a real receiver, a real head unit or Android Auto's audi
 | # | Step |
 |---|---|
 | V0 | Install the build (from Play's internal testing track on the owner's phone, DESIGN.md §13.3 "Google Play"; a sideloaded release APK with `-i com.android.vending` only when the build isn't on Play). Settings → Diagnostics → **Clear**, **Drive recording** on. Phone on the dash with a clear view of the sky. Note the phone's clock against the car's. Pick a route with **at least 10 cameras**, including **3 or more ONE_WAY cameras passed in both directions**, and a gentle bend. |
-| V1 | Drive it. At every anomaly (an alert that didn't speak, a marker that vanished, a route that cleared), **say the time aloud** or tap **Report**: Report taps land in the logs as timestamps you can find afterwards. |
+| V1 | Drive it. At every anomaly (an alert that didn't speak, a marker that vanished, a route that cleared), **say the time aloud** or tap the **camera with a plus** and go back without picking a type: the taps land in the logs as timestamps you can find afterwards, and nothing is saved. |
 | V2 | Afterwards, with the car off: Settings → Diagnostics → **Save** both logs and **Save drive recording…**; `adb pull` them from Downloads. Keep them **out of the repo** (they contain your route and PGW camera ids). |
 | V3 | Build a POI CSV of the cameras you passed (from `poi.db`, §3 step 5, "Passing real cameras") and run **G10** with the recording; then read the logs against the table below. |
 

@@ -12,6 +12,7 @@ import io.autonav.alerts.alerts.NavTts
 import io.autonav.alerts.core.alerts.AlertKind
 import io.autonav.alerts.core.alerts.SpeechScheduler.Outcome
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.testing.installSpeechEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -27,7 +28,7 @@ import java.time.Duration
 class AlertCardsTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val looper = shadowOf(Looper.getMainLooper())
-    private val tts = NavTts(app, EventLog(app))
+    private val tts = NavTts(app, EventLog(app)).also { installSpeechEngine(app) }
     private val shown = ArrayList<String>()
     private val cards = AlertCards(tts) { a, ms -> shown += "${a.display} $ms" }
 

@@ -4,7 +4,7 @@ This guide takes you from nothing to a working car screen, with the Mapbox versi
 Please follow the steps in order.
 
 > **Testing for Google Play?** The version on Google Play still uses Google's maps.
-> Its guide is this same page [on the `main` branch](https://github.com/damo2929/AutoNavAlerts/blob/main/docs/INSTALLATION.md).
+> Its guide is [this same page as it was before the change](https://github.com/damo2929/AutoNavAlerts/blob/a844f27/docs/INSTALLATION.md).
 
 There is no ready-made download of the Mapbox version yet.
 You need a computer to build it and put it on the phone.
@@ -36,8 +36,8 @@ The app itself needs nothing from Google.
 On /e/OS it installs, logs in and downloads its cameras.
 Two things to know first:
 
-- The app's voice was silent with /e/OS's own speech engine, eSpeak. That is not fixed yet.
-- The car screen still needs Google's Android Auto app on the phone. That has not been tried on a real phone without Google.
+- /e/OS's own speech engine, eSpeak, sets up its voice the first time the app opens, which takes a few seconds. If Settings still shows a red **Speech** card after that, press **Install the voice**.
+- The car screen still needs Google's Android Auto app, and Android Auto needs three more Google apps. See [section 4](#4-android-auto). It works on an /e/OS 16 emulator. It has not been tried on a real phone without Google.
 
 ## 2. Put the app on the phone
 
@@ -99,6 +99,22 @@ A build installed with a cable needs Android Auto's developer mode:
 The app is not kept in Android Auto's **Customise Launcher** list when installed this way.
 That is expected. It still appears on the car.
 
+### On a phone without Google (/e/OS, microG)
+
+Android Auto won't start until these are installed as well. Get them from your app store (App Lounge on /e/OS):
+
+- **Android Auto**
+- **Google** (the Google app)
+- **Google Maps**
+- **Speech Recognition & Synthesis** (Google's text-to-speech app)
+
+If one is missing, the phone says "Something went wrong. To use Android Auto, first download these apps to your phone".
+AutoNavAlerts itself uses none of them.
+
+To keep /e/OS's own voice, open Android's text-to-speech settings and choose **eSpeak** as the preferred engine.
+
+This was done on an /e/OS 16 emulator with Android Auto 18.3. Please tell us how it goes on a real phone.
+
 ## 5. Add cameras and low bridges
 
 **PocketGPSWorld cameras.** On the **Cameras** tab, enter your PocketGPSWorld username and password, press **Save and test**, then **Sync now**.
@@ -140,7 +156,7 @@ They contain where you drove and which cameras you passed, so please share them 
 **Please never attach them to a public issue.**
 
 1. **Before a test drive:** Settings → **Diagnostics → Show** → **Clear** both logs, and turn **Drive recording** on.
-2. **During the drive:** if something is wrong, note the time once you have stopped, or tap **Report** on the car screen. Each tap leaves a time in the logs.
+2. **During the drive:** if something is wrong, note the time once you have stopped, or tap the **camera with a plus** on the car screen and go back without picking a type. Each tap leaves a time in the logs, and nothing is saved.
 3. **After the drive:** Settings → Diagnostics → **Share** for each log. Send them to the maintainer with a short description, the car and the head unit.
    Settings → **About** shows the exact build. Please include it.
 
@@ -157,7 +173,8 @@ They contain where you drove and which cameras you passed, so please share them 
 | Not in Customise Launcher | Expected for a build installed with a cable | Nothing |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A build signed with a different key is installed | Section 2 |
 | `INSTALL_FAILED_NO_MATCHING_ABIS` | The phone or emulator cannot run 64-bit ARM code | On an emulator, build with `-PbenchX86` |
-| No speech | The voice is off or muted, the volume is down, or the speech engine is eSpeak | Settings → Alerts → **Voice**, the sound button on the car map, the car's volume |
+| A red **Speech** card in Settings, or "No speech engine on your phone" in the car | The phone has no text-to-speech engine, or it has no voice | Press the button on the card: **Install the voice**, or install an engine from your app store and choose it in Android's text-to-speech settings |
+| No speech | The voice is off or muted, the volume is down | Settings → Alerts → **Voice**, the sound button on the car map, the car's volume |
 | No bridge alerts | No vehicle height is set | Settings → **Low bridges** |
 
 ---

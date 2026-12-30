@@ -22,6 +22,13 @@
     <!-- What the car runs on, to turn on EV mode for an electric car (DESIGN.md §10.6b) -->
     <uses-permission android:name="com.google.android.gms.permission.CAR_FUEL" />
 
+    <!-- Android 11 and later hide the phone's speech engines from an app that doesn't ask for them (DESIGN.md §12.3) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="true"

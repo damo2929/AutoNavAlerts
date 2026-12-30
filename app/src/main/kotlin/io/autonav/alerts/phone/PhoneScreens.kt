@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,6 +72,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.autonav.alerts.alerts.NavTts
+import io.autonav.alerts.alerts.SpeechProblem
 import io.autonav.alerts.car.screens.heightUnitName
 import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.ResolvedPoi
@@ -352,6 +355,38 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
             if (typed.isNotBlank()) Btn("Save token", scope, enabled = !checking) { logIn(typed) }
         }
         problem?.let { Err(it) }
+    }
+}
+
+/**
+ * Shown only while the phone can't speak (DESIGN.md §12.3 "No speech engine, or no voice"; docs/SETTINGS.md §1.2): what
+ * is missing and the way to get it. Looked for again whenever the app comes back to the front.
+ */
+@Composable
+private fun SpeechSection(deps: PhoneDeps) {
+    val ctx = LocalContext.current
+    val problem by deps.tts.problem.collectAsState()
+    LifecycleResumeEffect(Unit) { deps.tts.recheck(); onPauseOrDispose { } }
+    // Android has no public name for its speech page; a phone without it gets its main settings.
+    fun open(intent: Intent) = runCatching { ctx.startActivity(intent) }.isSuccess
+    fun openSpeechSettings() { open(Intent("com.android.settings.TTS_SETTINGS")) || open(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+    when (problem) {
+        null -> Unit
+        SpeechProblem.NO_ENGINE -> Section("Speech") {
+            Err("This phone has no text-to-speech engine, so alerts and directions can't be spoken.")
+            Help("Alerts still show and beep. Install a text-to-speech app from your app store, then choose it in Android's text-to-speech settings.")
+            OutlinedButton(onClick = ::openSpeechSettings) { Text("Open text-to-speech settings") }
+        }
+        SpeechProblem.NO_VOICE -> Section("Speech") {
+            Err("This phone's speech engine has no voice installed, so alerts and directions can't be spoken.")
+            Help("Alerts still show and beep. Install the voice, then come back here.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    if (!open(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(deps.tts.voicelessEngine))) openSpeechSettings()
+                }) { Text("Install the voice") }
+                OutlinedButton(onClick = ::openSpeechSettings) { Text("Speech settings") }
+            }
+        }
     }
 }
 
@@ -833,7 +868,12 @@ private fun TemplateField(
     OutlinedTextField(value, onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
         Help("“${rendered.display}”", Modifier.weight(1f))
-        TextButton(onClick = { deps.tts.speak(rendered.spoken, kind.priority, -1, chime = chime && kind.priority >= 100, kind = kind) }) { Text("Test speak") }
+        val ctx = LocalContext.current
+        TextButton(onClick = {
+            val problem = deps.tts.problem.value
+            if (problem == null) deps.tts.speak(rendered.spoken, kind.priority, -1, chime = chime && kind.priority >= 100, kind = kind)
+            else { Toast.makeText(ctx, problem.text, Toast.LENGTH_LONG).show(); deps.tts.recheck() }
+        }) { Text("Test speak") }
     }
 }
 
@@ -1024,7 +1064,7 @@ fun ReportsScreen(activity: Activity, deps: PhoneDeps) {
     Column {
         Text("Camera reports", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Help("Reports made with the Report button in the car wait here. Check each one, then press Send. " +
+            Help("Cameras you captured in the car wait here. Check each one, then press Send. " +
                 "Don't report warning signs or Traffic Master cameras; only report mobiles when a unit is actually there.")
             blocked?.let { Err(it) }
             // Send all: queues every draft and failed report; the worker sends them once the drive is over (DESIGN.md §8.5).
@@ -1033,7 +1073,7 @@ fun ReportsScreen(activity: Activity, deps: PhoneDeps) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        if (reports.isEmpty()) Text("No reports yet. Tap Report on the car screen when you see a camera.", Modifier.padding(16.dp))
+        if (reports.isEmpty()) Text("No reports yet. In the car, tap the camera with a plus, then Fixed, Mobile or Specs.", Modifier.padding(16.dp))
         LazyColumn {
             items(reports, key = { it.id }) { r -> ReportCard(activity, deps, r, blocked) }
         }
@@ -1157,6 +1197,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
     fun set(block: (AppSettings) -> AppSettings) = scope.launch { deps.settings.update(block) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+        SpeechSection(deps)
         SetupSections(activity, deps)
         // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9). Satellite is the same setting as the car's Satellite button.
         Section("Car screen") {

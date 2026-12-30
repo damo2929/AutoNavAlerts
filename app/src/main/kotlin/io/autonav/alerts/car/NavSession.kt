@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
+import androidx.lifecycle.withResumed
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.navigation.NavigationManager
@@ -44,6 +45,7 @@ import io.autonav.alerts.settings.Vehicles
 import io.autonav.alerts.settings.AppSettings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -309,6 +311,12 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
             App.appScope.launch { deps.reports().remindIfDrafts() }
         }.launchIn(lifecycleScope)
+        // No speech engine on the phone, or no voice in it (DESIGN.md §12.3): said once per connection, when there is a screen to show it on.
+        lifecycleScope.launch {
+            lifecycle.withResumed { }
+            val problem = deps.tts().problem.filterNotNull().first()
+            CarToast.makeText(carContext, problem.text, CarToast.LENGTH_LONG).show()
+        }
         // EV mode follows the car's fuel, or the setting's when the car gives none (DESIGN.md §10.6b).
         combine(deps.carData().fuel, deps.settings().settings.map { it.fuelType }.distinctUntilChanged()) { car, _ -> car }.onEach { car ->
             deps.settings().update { CarDataSource.evMode(it, car) }

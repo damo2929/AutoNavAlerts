@@ -37,7 +37,8 @@ AVD=auto-bench
 LOGDIR=${TMPDIR:-/tmp}/autonav-bench
 mkdir -p "$LOGDIR"
 
-serial() { $ADB devices | awk '/^emulator-/{print $1; exit}'; }
+# BENCH_SERIAL=emulator-5562 names the one to use when several run; else the first.
+serial() { [ -n "${BENCH_SERIAL:-}" ] && { echo "$BENCH_SERIAL"; return; }; $ADB devices | awk '/^emulator-/{print $1; exit}'; }
 
 setup() {
   yes | $SM --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true

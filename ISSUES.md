@@ -23,12 +23,13 @@ What is known to be wrong, undecided, unverified or unbuilt, as of 2026-12-30. E
 | B23 | **A low bridge is drawn as a speed sign** when its set has no picture of its own: a 13 ft bridge shows "13" in a red ring | Seen with made-up bridges, 2026-12-27; not checked with a real download, which brings its own icons | DESIGN §6.5, §5.2a |
 | B24 | `SearchAndContactsScreenTest.submitShowsSearchingThenNoResultsForTheText` can fail on a busy machine: the search ends before "Searching…" is read | The test's timing, not the app; passed on every later run | DESIGN §15.1 |
 | B25 | **The copyright row's position is in the installed OV2 camera list twice**, though the importer is meant to skip that row | Seen on 24.101, 2026-12-27; not traced. Possibly real entries PGW puts there; no alert is known from it | DESIGN §5.2, §5.2a |
-| B26 | **No voice on /e/OS**: eSpeak says it has no `en-US`, and the app finds no language to fall back to | Not fixed. To be tried again with the phone in British English, then in `NavTts.pickLanguage` | DESIGN §12.3, §19 |
+| B26 | **No voice on /e/OS**: its speech engine, eSpeak, unpacks its voices the first time it is used, and the app looked once, too early | Fixed 2026-12-30: it looks again after 5 s and speaks. Heard only through the log so far, not by ear or in a car | DESIGN §12.3, §19 |
 | B27 | **A side-road camera within 50 m of the junction can alert early**, if it also faces our way | Kept on purpose: cameras aren't always plotted on their road | DESIGN §19.6a |
 | B28 | **Forget login sits where Save and test was**, with no question first, so a second tap loses the PocketGPSWorld login | Seen 2026-12-30; ask first? | DESIGN §13 |
 | B29 | **A traffic report isn't confirmed.** Mapbox takes it without saying whether it arrived, and an ad blocker or a network that blocks `events.mapbox.com` stops it | The app says "Passed to Mapbox", not "Reported" (2026-12-30) | DESIGN §19.5b |
 | B30 | **Satellite can come up with roads but no pictures**: Mapbox answered 429 "Too Many Requests" to 87 picture requests in two minutes on the bench | Which of its limits this is isn't known; the car screen says nothing when it happens (2026-12-30) | DESIGN §19.5 |
 | B31 | **At a junction the passing alert for a camera just round the corner comes late** (34 m before it at 30 mph, 80 m past a right-angle bend) | The camera only counts once we have turned in; to be measured at a real turning speed | DESIGN §19.6a; TESTING A17 |
+| B32 | **Mapbox's logo is missing on the car map on /e/OS 16**: the "© Mapbox © OpenStreetMap" text shows, with an empty space where the logo goes. It shows on Google's Android 16 | Not looked into. Mapbox's terms require the logo | DESIGN §19.5a |
 
 On `mapbox-navigation`, B1, B5, L1, L2, L5 and L8 are about Google's SDK and no longer apply. B4 and B15 matter only where the OpenStreetMap limits are still used.
 

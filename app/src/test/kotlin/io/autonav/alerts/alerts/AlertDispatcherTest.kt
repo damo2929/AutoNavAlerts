@@ -19,6 +19,7 @@ import io.autonav.alerts.core.alerts.AlertKind
 import io.autonav.alerts.core.alerts.SpeechScheduler.Outcome
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.testing.installSpeechEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -45,7 +46,7 @@ import java.time.Duration
 class AlertDispatcherTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val looper = shadowOf(Looper.getMainLooper())
-    private val tts = NavTts(app, EventLog(app))
+    private val tts = NavTts(app, EventLog(app)).also { installSpeechEngine(app) }
     private val dispatcher = AlertDispatcher(app, tts, IconRepository(app), EventLog(app))
     private val nm = app.getSystemService(NotificationManager::class.java)
     private val shown = ArrayList<Long>()

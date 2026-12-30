@@ -78,7 +78,7 @@ class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEV
         val log by lazy { EventLog(app) }
         val store by lazy { SettingsStore(app) }
         val nav by lazy { MapboxNav(app, store, loc, log) }
-        val tts by lazy { NavTts(app, log) }
+        val tts by lazy { installSpeechEngine(app); NavTts(app, log) }
         val iconRepo by lazy { IconRepository(app) }
         val poiRepo by lazy { PoiRepository(app, db, iconRepo) }
         val placesSearch by lazy { PlacesSearch(store, db, log) }

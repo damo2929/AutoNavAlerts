@@ -4,6 +4,7 @@
 package io.autonav.alerts.alerts
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -28,6 +29,12 @@ import javax.inject.Singleton
 import kotlin.math.max
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+/** Why the phone can't speak, in the words shown in the car and on the phone (DESIGN.md §12.3 "No speech engine, or no voice"). */
+enum class SpeechProblem(val text: String) {
+    NO_ENGINE("No speech engine on your phone. Alerts will show and beep."),
+    NO_VOICE("Your phone's speech engine has no voice. Alerts will show and beep."),
+}
 
 /**
  * Speech on the navigation-guidance channel (DESIGN.md §12.3), the alerts and the directions in
@@ -67,6 +74,25 @@ class NavTts @Inject constructor(
      * back to the Navigation SDK's own voice for the rest of the route (DESIGN.md §12.3); true when ready.
      */
     val healthy: StateFlow<Boolean> = _healthy
+
+    private val _problem = MutableStateFlow<SpeechProblem?>(null)
+    /** What stops the phone speaking, or null when nothing is known to (DESIGN.md §12.3 "No speech engine, or no voice"). */
+    val problem: StateFlow<SpeechProblem?> = _problem
+
+    /** The engine found without a voice, whose own installer the phone app opens; null otherwise. */
+    @Volatile var voicelessEngine: String? = null
+        private set
+
+    /** Looks again now, for when the user may have installed an engine or a voice. Any thread. */
+    fun recheck() {
+        main.post {
+            if (tts != null && !hasEngine()) dropEngine()
+            warmUp()
+        }
+    }
+
+    /** Whether any speech engine is installed and enabled on this phone (DESIGN.md §12.3). */
+    private fun hasEngine(): Boolean = context.packageManager.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0).isNotEmpty()
 
     /** Audio focus and the tone generator's stream. */
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -133,6 +159,12 @@ class NavTts @Inject constructor(
         if (tts != null) return
         main.removeCallbacks(retryInitRunnable)
         initAttempts++
+        if (!hasEngine()) {
+            // Nothing to start: say so, chime for what waits, and look again later (one may be installed meanwhile).
+            initFailed = true
+            cannotSpeak(SpeechProblem.NO_ENGINE)
+            return
+        }
         tts = TextToSpeech(context) { status ->
             main.post {
                 ready = status == TextToSpeech.SUCCESS
@@ -140,18 +172,27 @@ class NavTts @Inject constructor(
                     // Never leave a dead engine in place: shut it down, chime meanwhile, and try again later.
                     dropEngine()
                     _healthy.value = false
-                    val retryMs = RETRY_INIT_MS.getOrElse(initAttempts - 1) { RETRY_INIT_MS.last() }
+                    val retryMs = retryMs()
                     log("init failed status=$status attempt=$initAttempts retry in ${retryMs / 1000} s")
                     main.postDelayed(retryInitRunnable, retryMs)
                     pump()
                     return@post
                 }
-                initFailed = false
-                _healthy.value = true
-                initAttempts = 0
-                engineErrors = 0
                 val engine = tts ?: return@post
                 val lang = pickLanguage(engine)
+                if (lang == null) {
+                    // It would take the words and say nothing (/e/OS's eSpeak before its voices are unpacked).
+                    voicelessEngine = runCatching { engine.defaultEngine }.getOrNull()
+                    dropEngine()
+                    cannotSpeak(SpeechProblem.NO_VOICE)
+                    return@post
+                }
+                initFailed = false
+                _healthy.value = true
+                _problem.value = null
+                voicelessEngine = null
+                initAttempts = 0
+                engineErrors = 0
                 val voice = runCatching { engine.voice?.name }.getOrNull() ?: "-"
                 engine.setAudioAttributes(attrs)
                 engine.setOnUtteranceProgressListener(listener)
@@ -161,8 +202,20 @@ class NavTts @Inject constructor(
         }
     }
 
-    /** The engine's default voice, or the fallbacks of §12.3; returns the language tag used, for the log. */
-    private fun pickLanguage(engine: TextToSpeech): String {
+    /** Nothing can be spoken because of [why]: say so, chime for what waits, and look again later (§12.3). */
+    private fun cannotSpeak(why: SpeechProblem) {
+        if (_problem.value != why) log("cannot speak: $why")
+        _problem.value = why
+        _healthy.value = false
+        main.postDelayed(retryInitRunnable, retryMs())
+        main.post(pumpRunnable)
+    }
+
+    /** How long to wait before the next start, after [initAttempts] of them. */
+    private fun retryMs() = RETRY_INIT_MS.getOrElse(initAttempts - 1) { RETRY_INIT_MS.last() }
+
+    /** The engine's default voice, or the fallbacks of §12.3; returns the language tag used, for the log, or null when it has no voice for any of them. */
+    private fun pickLanguage(engine: TextToSpeech): String? {
         // The phone's default TTS voice, as set in Android's text-to-speech settings (owner, 2026-10-23;
         // DESIGN.md §12.3): nothing is changed unless its language has no voice data; then the phone's
         // own language, then any English.
@@ -178,7 +231,7 @@ class NavTts @Inject constructor(
             }
         }
         log("language ${wanted.toLanguageTag()} unavailable and no fallback (status=$r)")
-        return "none"
+        return null
     }
 
     /** A language status that can be spoken: anything but missing data or unsupported. */
@@ -386,7 +439,7 @@ class NavTts @Inject constructor(
                 beep(300)
                 if (!toastShown) {
                     toastShown = true
-                    runCatching { Toast.makeText(context, "Speech failed: alerts are shown and chimed", Toast.LENGTH_LONG).show() }
+                    runCatching { Toast.makeText(context, _problem.value?.text ?: "Speech failed: alerts are shown and chimed", Toast.LENGTH_LONG).show() }
                 }
                 afterTerminal()
             }

@@ -466,7 +466,10 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Buttons** (DESIGN §8 "Action strip"): one size and shape, day and night, at 800×480, the MG's size and 1080p. Android Auto's own menus and music card stay dark by day whatever the phone or car says.
 - **Capturing a camera** (§8.5): the button, then Fixed, Mobile or Specs; nothing saved without a type. No voice comment, no microphone. Still to press: Undo, and the whole thing at 800×480.
 - **The car's place** (rule 13): kept into a turn (Mapbox's junction framing is off) and while a message of Android Auto's shows.
-- **Next:** the rest of TESTING §6 on Google Android 16, then /e/OS 16, 15 and 14; the no-shake burst after these changes.
+- **Speech** (§12.3): the app says when the phone has no speech engine or no voice, and looks again; that also cured the silence on /e/OS 14, 15 and 16.
+- **Android Auto runs on `eos-a16`** (TESTING §3.2), with the first and second camera alerts shown and spoken by eSpeak. That emulator now needs `-writable-system`; a copy from before is beside it (`eos-a16-backup-2026-12-30`). /e/OS 14 would need the translator from Google's Android 14 image.
+- **Pull request** from `mapbox-navigation` to `main`, to replace the Google version (owner). The two scheduled Google checks in `.github/workflows` still watch Google's SDK.
+- **Next:** the rest of TESTING §6, on /e/OS 16 now it has a car screen; the missing logo (B32); the no-shake burst.
 
 ## 5. Decisions and rules the user has set (don't undo these)
 

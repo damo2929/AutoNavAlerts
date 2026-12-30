@@ -10,10 +10,10 @@ The first POI source is PocketGPSWorld, a UK speed camera database you subscribe
 The app is written in Kotlin.
 It is built on the Mapbox Navigation SDK (software development kit) and the Android for Cars App Library.
 
-> **This is the `mapbox-navigation` branch.**
-> It replaces everything the app took from Google with Mapbox, so that it can run on a phone without Google's services, for example with microG.
-> The version on `main`, and on Google Play, still uses Google's maps.
-> This branch is not finished and has no release yet.
+> **This version uses Mapbox instead of Google.**
+> Everything the app took from Google is gone, so that it can run on a phone without Google's services, for example with microG.
+> The Google version it replaces is at [commit a844f27](https://github.com/damo2929/AutoNavAlerts/tree/a844f27), and is still the one on Google Play.
+> The Mapbox version is not finished and has no release yet.
 
 > **AI-assisted code.**
 > This project is written with the help of Claude, Anthropic's AI assistant, through Claude Code.
@@ -22,7 +22,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 ## What is in this document
 
-1. [Where this branch stands](#1-where-this-branch-stands)
+1. [Where it stands](#1-where-it-stands)
 2. [Which document to read](#2-which-document-to-read)
 3. [What the app does](#3-what-the-app-does)
 4. [Your Mapbox account](#4-your-mapbox-account)
@@ -33,7 +33,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 9. [How the code is laid out](#9-how-the-code-is-laid-out)
 10. [Data and licensing](#10-data-and-licensing)
 
-## 1. Where this branch stands
+## 1. Where it stands
 
 **Working on the bench.** The bench is Android Auto's Desktop Head Unit on a computer, with an emulated phone.
 
@@ -46,12 +46,12 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 - It has **not been driven in a real car**.
 - The full test checklist has not been run on this version.
 - Steering a route around a low bridge has not been proved on a real one. The warning on the route preview has been seen working.
-- On /e/OS (Android without Google, using microG) the app installs, logs in and downloads its cameras. Its **voice was silent** there with the eSpeak speech engine, and that is not fixed.
-- Android Auto has not been tried on a real phone without Google.
+- On /e/OS (Android without Google, using microG) the app installs, logs in and downloads its cameras. Its eSpeak speech engine works after a few seconds' set-up on first use.
+- Android Auto runs on an /e/OS 16 emulator with microG, once the Google app, Maps and speech app it insists on are installed. It has not been tried on a real phone without Google.
 
 **Before anyone else uses it:** Mapbox's terms ask for a separate licence for in-vehicle apps. That question is still open.
 
-The core logic has 514 unit tests. The Android side has 580 more.
+The core logic has 515 unit tests. The Android side has 574 more.
 
 ## 2. Which document to read
 
@@ -66,7 +66,7 @@ The core logic has 514 unit tests. The Android side has 580 more.
 | Change the code | [AGENTS.md](AGENTS.md), then [DESIGN.md](DESIGN.md) |
 
 DESIGN.md is the source of truth for how the app behaves.
-Section 19 covers this branch, and wins over older sections that describe Google.
+Section 19 covers the Mapbox version, and wins over older sections that describe Google.
 Please read it before changing anything, and write design changes there first.
 
 ## 3. What the app does

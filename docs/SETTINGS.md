@@ -64,6 +64,9 @@ Technical detail: DESIGN.md §11.1, §12.3, §8.4a.
 The voice used is the phone's default text-to-speech voice (Android Settings → text-to-speech output).
 Changing it there changes both the alerts and the directions.
 
+If the phone has no text-to-speech engine, or the engine has no voice, a red **Speech** card at the top of Settings says so, and the car says it once when it connects.
+Alerts still show and beep. Press **Install the voice**, or install a text-to-speech app, and the card goes when you come back to the app.
+
 The over-limit setting applies to camera and POI limits, from your imported data.
 
 The lead-time slider changes **when** alerts fire, not **whether** they fire.
