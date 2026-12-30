@@ -36,16 +36,14 @@ import io.autonav.alerts.map.MapSurface
 import io.autonav.alerts.nav.AdaptiveLocationSource
 import io.autonav.alerts.nav.CarDataSource
 import io.autonav.alerts.nav.DirectionsSpeaker
-import io.autonav.alerts.nav.EcoRoutes
 import io.autonav.alerts.nav.GuidanceController
-import io.autonav.alerts.nav.NavigatorHolder
+import io.autonav.alerts.nav.MapboxNav
 import io.autonav.alerts.nav.RouteView
 import io.autonav.alerts.osm.SpeedLimitRepository
 import io.autonav.alerts.places.PlacesSearch
 import io.autonav.alerts.reports.CameraReportRepository
 import io.autonav.alerts.reports.DrivingState
 import io.autonav.alerts.settings.AppSettings
-import io.autonav.alerts.settings.MapsKeyCreator
 import io.autonav.alerts.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -58,7 +56,7 @@ import java.util.concurrent.TimeUnit
  * built by hand over an in-memory Room database (what Hilt would inject), and a [CarScreenHost] the screens take
  * in place of `NavSession`. Templates are then read as values, and every `invalidate()` a screen makes shows up
  * as one more template in [TestAppManager] (hard rule 3 is counted there). Runs on Robolectric's main looper,
- * which the helpers drain; nothing here touches the Navigation SDK or the network. Pins no hard rule itself:
+ * which the helpers drain; nothing here touches Mapbox or the network. Pins no hard rule itself:
  * it is the ground the hard-rule 2 and 3 tests stand on.
  */
 class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEVEL_7) {
@@ -79,25 +77,25 @@ class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEV
     class Deps(private val app: Application, private val db: AppDatabase) : CarDeps {
         val log by lazy { EventLog(app) }
         val store by lazy { SettingsStore(app) }
-        val nav by lazy { NavigatorHolder(app, store) }
-        val tts by lazy { NavTts(app, log) }
+        val nav by lazy { MapboxNav(app, store, loc, log) }
+        val tts by lazy { installSpeechEngine(app); NavTts(app, log) }
         val iconRepo by lazy { IconRepository(app) }
         val poiRepo by lazy { PoiRepository(app, db, iconRepo) }
-        val placesSearch by lazy { PlacesSearch(nav, db, log) }
+        val placesSearch by lazy { PlacesSearch(store, db, log) }
         val contactsSource by lazy { ContactsSource(app, db, placesSearch) }
         val recorder by lazy { DriveRecorder(app, log, store) }
         val car by lazy { CarDataSource(log, recorder) }
         val loc by lazy { AdaptiveLocationSource(app, car, log, recorder) }
         val guide by lazy {
-            GuidanceController(app, nav, loc, store, EcoRoutes(app, store, MapsKeyCreator(app)), log, DirectionsSpeaker(tts, loc, store, log), tts)
+            GuidanceController(app, nav, loc, store, log, DirectionsSpeaker(tts, loc, store, log), tts)
         }
         val dispatch by lazy { AlertDispatcher(app, tts, iconRepo, log) }
         val limits by lazy { SpeedLimitRepository(app) }
-        val coordinator by lazy { AlertCoordinator(loc, poiRepo, store, guide, dispatch, car, log, tts, limits) }
+        val coordinator by lazy { AlertCoordinator(loc, poiRepo, store, guide, dispatch, car, log, tts, limits, nav) }
         val reportRepo by lazy { CameraReportRepository(app, db, poiRepo) }
         val drivingState by lazy { DrivingState(app) }
 
-        override fun navigator() = nav
+        override fun mapbox() = nav
         override fun guidance() = guide
         override fun location() = loc
         override fun alerts() = coordinator
@@ -183,7 +181,7 @@ fun Any.field(name: String): java.lang.reflect.Field {
     error("no field $name on $javaClass")
 }
 
-/** Sets a private field: the screen state a test can't reach through the Navigation SDK or Places. */
+/** Sets a private field: the screen state a test can't reach through Mapbox. */
 fun Any.setPrivate(name: String, value: Any?) = field(name).set(this, value)
 
 /** A private `MutableStateFlow` behind a public `StateFlow`. */

@@ -37,7 +37,8 @@ AVD=auto-bench
 LOGDIR=${TMPDIR:-/tmp}/autonav-bench
 mkdir -p "$LOGDIR"
 
-serial() { $ADB devices | awk '/^emulator-/{print $1; exit}'; }
+# BENCH_SERIAL=emulator-5562 names the one to use when several run; else the first.
+serial() { [ -n "${BENCH_SERIAL:-}" ] && { echo "$BENCH_SERIAL"; return; }; $ADB devices | awk '/^emulator-/{print $1; exit}'; }
 
 setup() {
   yes | $SM --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
@@ -61,11 +62,31 @@ phone() {
   # setsid: fully detached, so closing the terminal or tool that started it doesn't kill it.
   # shellcheck disable=SC2086  # GPU_FLAGS is intentionally word-split
   setsid nohup "$EMU" -avd "$AVD" -cores "$CORES" -gpu "$GPU" $GPU_FLAGS -no-snapshot-save -netdelay none -netspeed full \
+    -timezone Europe/London "$@" \
     >"$LOGDIR/emulator.log" 2>&1 < /dev/null &
   echo "Starting emulator (log: $LOGDIR/emulator.log)…"
-  $ADB wait-for-device
-  until [ "$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 3; done
+  $ADB -e wait-for-device
+  until [ "$($ADB -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 3; done
+  # British English and a UK position (owner, 2026-12-30): the voice, units and searches follow them. The language stays once set.
+  if [ "$#" = 0 ] && [ "$($ADB -s "$(serial)" shell getprop persist.sys.locale | tr -d '\r')" != en-GB ]; then
+    echo "Setting British English (one more start)…"; stop; phone -no-snapshot-load -change-locale en-GB; return
+  fi
+  $ADB -s "$(serial)" emu geo fix -0.1276 51.5072 >/dev/null
+  free_keys
   echo "Emulator booted: $(serial)"
+}
+# The desktop can believe Home is still held after a lost release (2026-12-30). Other windows ignore that, but the emulator gets
+# a stream of Home presses: the app drawer closes, the assistant opens, first setup loops. Tapping Home on the PC clears it;
+# this releases it inside the emulator after a start.
+held_home() { $ADB -s "$(serial)" shell 'for d in /dev/input/event*; do getevent -lp $d 2>/dev/null; done' | grep -q 'KEY_HOME\*'; }
+free_keys() {
+  sleep 2; held_home || return 0
+  local ini port
+  ini=$(ls -t "/run/user/$(id -u)"/avd/running/pid_*.ini 2>/dev/null | head -1); port=$(sed -n 's/^grpc.port=//p' "$ini")
+  # KeyboardEvent { codeType: Evdev, eventType: keyup, keyCode: 102 }, framed for gRPC. The token never goes on a command line.
+  curl -sS -o /dev/null -m 5 --http2-prior-knowledge -H 'content-type: application/grpc' -H 'te: trailers' -K <(printf 'header = "authorization: Bearer %s"\n' "$(sed -n 's/^grpc.token=//p' "$ini")") \
+    --data-binary @<(printf '\0\0\0\0\6\10\1\20\1\30\146') "http://localhost:$port/android.emulation.control.EmulatorController/sendKey" || true
+  sleep 1; if held_home; then echo "Home is still held down: tap Home on the PC keyboard once"; else echo "Released a stuck Home key"; fi
 }
 
 install() {

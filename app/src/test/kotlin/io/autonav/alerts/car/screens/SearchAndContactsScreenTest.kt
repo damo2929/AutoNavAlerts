@@ -94,20 +94,30 @@ class SearchAndContactsScreenTest {
             rig.db.places().insert(place("Office", PlaceKind.FAVOURITE))
         }
         val t = search().template()
-        assertEquals(listOf("Office", "Tesco"), t.itemList!!.rows.map { it.titleText })
-        assertEquals(listOf(R.drawable.ic_action_star, R.drawable.ic_action_recents), t.itemList!!.rows.map { it.iconRes })
+        assertEquals(listOf("Office", "Tesco", "All recents"), t.itemList!!.rows.map { it.titleText })
+        assertEquals(listOf(R.drawable.ic_action_star, R.drawable.ic_action_recents, R.drawable.ic_action_recents), t.itemList!!.rows.map { it.iconRes })
         assertEquals(listOf("Office, Anytown"), t.itemList!!.rows[0].lines)
         assertFalse(t.isShowKeyboardByDefault)
     }
 
-    @Test fun emptySearchShowsAtMostSixPlaces() {
+    /** The keyboard covers the list, so it waits to know there is none. */
+    @Test fun theKeyboardStaysClosedUntilTheRecentsAreRead() {
+        assertFalse((SearchScreen(rig.car, rig.host).onGetTemplate() as SearchTemplate).isShowKeyboardByDefault)
+    }
+
+    @Test fun emptySearchShowsAtMostSixPlacesThenTheWholeList() {
         runBlocking { repeat(9) { rig.db.places().insert(place("P$it", used = it.toLong())) } }
-        assertEquals(6, search().rows().size)
+        val rows = search().rows()
+        assertEquals(7, rows.size)
+        assertEquals("All recents", rows.last().titleText)
+        rows.last().tap()
+        rig.idle()
+        assertEquals("RecentsScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }
 
     @Test fun aRecentInSearchGoesToTheRoutePreview() {
         runBlocking { rig.db.places().insert(place("Tesco")) }
-        search().rows().single().tap()
+        search().rows().first().tap()
         rig.idle()
         assertEquals("RoutePreviewScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }
@@ -122,10 +132,10 @@ class SearchAndContactsScreenTest {
         runBlocking { rig.db.places().insert(place("Tesco")) }
         val s = search()
         val rows = s.rows()
-        assertEquals(listOf("Tesco", "Contacts"), rows.map { it.titleText })
-        assertEquals(listOf("Drive to a contact's address"), rows[1].lines)
-        assertEquals(R.drawable.ic_action_contact, rows[1].iconRes)
-        rows[1].tap()
+        assertEquals(listOf("Tesco", "All recents", "Contacts"), rows.map { it.titleText })
+        assertEquals(listOf("Drive to a contact's address"), rows[2].lines)
+        assertEquals(R.drawable.ic_action_contact, rows[2].iconRes)
+        rows[2].tap()
         rig.idle()
         assertEquals("ContactsScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }

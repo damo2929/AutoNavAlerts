@@ -420,8 +420,60 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Bench notes:** `tools/drive.py` started through `setsid` must be stopped by its own process, not the pid file. On `mg` the More list can open scrolled down, so tap its rows at 1080p. A test needing Android Auto to think it is driving: `dhu "restrict all"`.
 - **Next:** versionCode 6 in the owner's MG: the car in the middle of the map, the last alert finished before the camera, POI layers opening when parked. Then ISSUES B15 to B17 and B21.
 
+## 4p. Branch `mapbox-navigation` (2026-12-30): the port off Google, started
+
+- **Why** (owner): to run on a degoogled phone with microG, using Mapbox's free tier. **Every user logs in to their own Mapbox account and makes their own token** (owner, same day). Design: DESIGN §19. Branched from `fix/limit-announcer-moving-check`, so the B16 fix is in it.
+- **Built and unit-tested** (core 556 with 6 env-gated skips, app 606): our own turn-by-turn model, and the Mapbox login (Settings → Mapbox account). The app still runs on Google; both SDKs are in the build, so the debug APK is 97 MB. Check the release APK against the 50 MB rule at stage 8.
+- **Not tested:** the login screen by eye, and the token check with a real token.
+- **Found:** the Mapbox libraries download with no secret token. AARE (github.com/prototux/AARE) replaces Google's Android Auto app on the phone; not yet tried with our app (§19.8).
+- **Cameras become Mapbox road objects** (owner, same day; §19.6a): Mapbox finds which cameras are ahead on our road, our engine keeps direction, stages, zones and speech. Designed, not built. No real PGW data until a traffic capture shows no position leaving the phone.
+- **Low bridges** (owner, same day): the vehicle height + safety height goes with every Mapbox route request; our own warnings stay (§19.6). Height only. Designed, not built.
+- **Speed limits move to Mapbox and the OpenStreetMap download goes** (owner, same day; §19.6c). Designed, not built; both are logged side by side first, and the owner sees the figures before the old code is deleted.
+- **Mapbox's own cameras beside PocketGPSWorld's** (owner, same day; §19.6d): both on, matched into one camera, PocketGPSWorld's direction always decides. Designed; blocked on access to Mapbox's road camera modules.
+- **A height for each vehicle** (owner, same day; §6.5a): asked on the car screen when a vehicle is new. Built, JVM-tested, not yet seen on a head unit; unknown whether the owner's cars give their make and model.
+- **iGO dropped** (owner, same day; §5.2): OV2 is the only PGW camera download, and an iGO file is refused with its reason.
+- **EV mode from the car** (owner, same day; §10.6b): an electric car turns on Energy-efficient routes once; Settings → Vehicle → Fuel type fills in when the car gives none, and the car wins. Built, JVM-tested; not seen on a head unit, and unknown whether the owner's cars report a fuel. **Charging zones** from PGW designed (§6.6), not built.
+- **Open for the owner:** the Mapbox vehicle licence (§19.3), the wordmark at bottom left (§19.5), avoiding unpaved roads (§19.6).
+- **Stage 2 built** (§19.4): the phone's GPS from Android's `LocationManager`, seen working on the emulator and DHU (1 fix a second, car centred). `play-services-location` is gone. The Mapbox feed (`MapboxLocationFeed`) compiles but nothing uses it until the map stage, and it has no test: Mapbox's classes load native code, so it needs the emulator.
+- **Units by country** (owner, same day; §13.5) and **heights typed in either unit, shown in the driver's own** (§6.5a): built, tested. Seen on the DHU at 1080p with the media card: mph to km/h and back across the Irish border. The new-vehicle question came up and saved a height; not yet looked at in light and dark or at the other sizes.
+- **Next:** the map (stage 4), which needs the owner to log in to Mapbox on the emulator.
+
+**Later the same day: steps 1 to 4 are built** (map, routes and guidance, search, Google out; DESIGN §19.5 to §19.7), with the car screen on Mapbox's own panels (§19.5a). All tests pass.
+
+- **Seen on the head unit:** 800×480 and the MG's size with the music card, free drive, preview, guidance and camera alerts (made-up cameras), light and dark; reroute. 1080p only before the last layout changes.
+- **Not checked yet:**
+  - low bridges on a real route, with heights above and below the bridge's (§19.6)
+  - Android Auto's own turn strip came over our turn banner once, when Search opened during a route at 800×480
+  - arrival, typed search, lanes and satellite on the head unit; the wrong-way, bend, two-cameras and crawl scenarios; the no-shake burst
+  - the release build's size with Mapbox's panels in it, against 50 MB
+- **For the owner to decide:** Mapbox's terms on keeping search results and addresses (recents, §8.2), and its in-vehicle licence before anyone else uses this.
+
+## 4q. Branch `mapbox-navigation`, later on 2026-12-30: cameras on our own road, British English, more test phones
+
+- **Built, tested and seen on the head unit (1080p, light, music card):**
+  - markers no longer vanish on most headings: Mapbox's `coordinateBoundsForRect` is wrong on a turned map (§19.5)
+  - only cameras on the road we are on count, from Mapbox's road ahead; nothing about a camera is sent (§19.6a). `tools/scenario.sh turn-in` passes: silent past the side road, all three alerts once turned in
+  - limit changes from the same road ahead, and the new limit spoken on turning in (§19.6c)
+  - the traffic report button, six rows (§19.5b). **No report has been sent:** never send one from a pretend drive
+  - route options, eleven on two pages (§19.6). The second page and real routes not looked at yet
+- **`wrong-way` had proved nothing:** its two camera files had one name, so the second import removed the one-way camera. Fixed in the script, which now stops if a test camera is missing. **Run again, it passes:** silent against the one-way camera (`reason=direction`), all three alerts the right way.
+- **Low bridges:** 3,975 downloaded. A 2.0 m bridge on the route gave the preview's warning with a 2.00 m vehicle. **A route going round one is not proved yet.**
+- **Test phones** (all English (United Kingdom) only, setup done): `auto-bench` (Google, Android 16, Android Auto 18.3 copied in) and /e/OS on Android 16, 15 and 14. See TESTING §3, §3.1. `tools/bench.sh stop` stops every emulator, not only ours.
+- **Next:** the rest of the scripted drives and TESTING §6 on `auto-bench`; low bridges; then /e/OS 16 (the silent voice, ISSUES B26), 15 and 14.
+
+**Later on 2026-12-30, on the bench only (not in a car):**
+- **Scripted drives on Google Android 16:** `wrong-way`, `bend-camera`, `two-cameras`, `crawl` and `parked-then-go` pass. Run each on an empty camera database: cameras left by an earlier one alert too.
+- **Buttons** (DESIGN §8 "Action strip"): one size and shape, day and night, at 800×480, the MG's size and 1080p. Android Auto's own menus and music card stay dark by day whatever the phone or car says.
+- **Capturing a camera** (§8.5): the button, then Fixed, Mobile or Specs; nothing saved without a type. No voice comment, no microphone. Still to press: Undo, and the whole thing at 800×480.
+- **The car's place** (rule 13): kept into a turn (Mapbox's junction framing is off) and while a message of Android Auto's shows.
+- **Speech** (§12.3): the app says when the phone has no speech engine or no voice, and looks again; that also cured the silence on /e/OS 14, 15 and 16.
+- **Android Auto runs on `eos-a16`** (TESTING §3.2), with the first and second camera alerts shown and spoken by eSpeak. That emulator now needs `-writable-system`; a copy from before is beside it (`eos-a16-backup-2026-12-30`). /e/OS 14 would need the translator from Google's Android 14 image.
+- **Pull request** from `mapbox-navigation` to `main`, to replace the Google version (owner). The two scheduled Google checks in `.github/workflows` still watch Google's SDK.
+- **Next:** the rest of TESTING §6, on /e/OS 16 now it has a car screen; the missing logo (B32); the no-shake burst.
+
 ## 5. Decisions and rules the user has set (don't undo these)
 
+- **British English is a hard requirement for all wording; never an Americanism** (owner, 2026-12-30; DESIGN §1.3). Test phones: English (United Kingdom) only.
 - **Never a built-in or fallback Maps key.** Each user's Maps use is billed to their own Google account; the maintainer never pays for other users.
 - **Maps key: users must not need technical steps.** It has to happen through the API ("Create a key with my Google account"); the guided browser steps are only a fallback. The maintainer does the one-time Google registration.
 - **Signing key is shared through the private repo `damo2929/autonavalerts-signing`**, never this public repo. **The same goes for the Google Play developer account** (owner account, account ID, Console links, tester lists): never in this repo; notes about it live in that private repo's folder (owner, 2026-10-24). **Play rules (DESIGN §13.3 "Google Play"):** app signing key = the shared key, never Google's; automatic protection off (owner); `versionCode` bumped for every Play upload; release bundles carry native debug symbols (NDK pinned in Gradle); the opt-in link is the only Play detail in the public docs.
@@ -433,7 +485,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
   - PGW data is never put in the repo or the app. Each user signs in with their **own** subscription, and the data stays in private storage that is excluded from backup.
   - **No icon credit or licence in the app** (owner, 2026-10-25): our own camera icons are the default and a download's bitmaps are the user's own copy (DESIGN §5.2a). Their artwork still never enters the repo (hard rule 6).
 - **PGW:**
-  - Default download is **TomTom OV2, "UK speed zoned complete" (package 1)**. iGO (package 288) can be chosen on the Cameras tab.
+  - Default download is **TomTom OV2, "UK speed zoned complete" (package 1)**, the only one since iGO was dropped on 2026-12-30.
   - **Every file in a download becomes its own set. Never merge** (see memory `pgw-one-set-per-file`). The same applies to manual zip imports.
   - Sync is automatic: a daily RSS conditional GET, and when a new release appears the app logs in and downloads. A swap is held while you're navigating. Free POI files are loaded by hand only.
 - **Imports:** **no set-name prompt**. Names come from the file names, and icons from matching `.bmp`/`.png` files in the zip.
@@ -486,7 +538,7 @@ tools/check-nav-sdk-features.sh --latest       # optional: Navigation SDK featur
 ```
 Real-data checks use the user's own downloads, which are never committed:
 ```bash
-PGW_OV2_ZIP=/path/to/ov2.zip PGW_ZIP=/path/to/igo.zip ./gradlew :core:test --no-configuration-cache
+PGW_OV2_ZIP=/path/to/ov2.zip PGW_ZIP=/path/to/ov2.zip ./gradlew :core:test --no-configuration-cache
 ```
 Useful logs:
 ```bash

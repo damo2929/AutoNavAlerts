@@ -40,4 +40,26 @@ object BridgeHeight {
     }
 
     private const val ROUNDING_CM = 0.5
+
+    private val TYPED_FEET = Regex("""(\d+)\s*(?:ft|feet|foot|['’′])?\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inch|inches|["”″])?)?""")
+    private val DECIMAL_FEET = Regex("""(\d+\.\d+)\s*(?:ft|feet|foot|['’′])?""")
+    private val METRES = Regex("""(\d+(?:[.,]\d+)?)\s*(m|metres?|meters?|cm)?""")
+
+    /**
+     * A vehicle height typed as one line in the car (§6.5a), in centimetres: "5 4", "5ft 4in", "5'4" or "5.5" (feet)
+     * in imperial, "1.62" or "162" in [metric]; a unit written out wins over the setting. Null when it is no height
+     * between 1 and 6 m. The caller shows the result before saving, so a misreading is seen.
+     */
+    fun typedCm(text: String, metric: Boolean): Int? {
+        val t = text.trim().lowercase()
+        val m = METRES.matchEntire(t)
+        val f = DECIMAL_FEET.matchEntire(t)?.let { it.groupValues[1].toDouble() * 12 }
+            ?: TYPED_FEET.matchEntire(t)?.let { it.groupValues[1].toDouble() * 12 + (it.groupValues[2].toDoubleOrNull() ?: 0.0) }
+        val cm = if (m != null && (metric || m.groupValues[2].isNotEmpty())) {
+            val v = m.groupValues[1].replace(',', '.').toDouble()
+            // A bare number over 6 can only be centimetres.
+            if (m.groupValues[2] == "cm" || (m.groupValues[2].isEmpty() && v > 6)) v else v * 100
+        } else f?.times(2.54)
+        return cm?.let { Math.round(it).toInt() }?.takeIf { it in 100..600 }
+    }
 }

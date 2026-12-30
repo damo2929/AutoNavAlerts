@@ -16,6 +16,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Mapbox's own repository (DESIGN.md §19); only its groups are looked up there.
+        maven("https://api.mapbox.com/downloads/v2/releases/maven") {
+            content { includeGroupByRegex("com\\.mapbox.*") }
+        }
     }
 }
 

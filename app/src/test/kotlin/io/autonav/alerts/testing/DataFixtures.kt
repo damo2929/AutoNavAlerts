@@ -24,8 +24,8 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Made-up data for the data and background tests (DESIGN.md §5.2 "Fixtures", §15.2): files that copy the
- * structure of PocketGPSWorld's downloads (the iGO header, empty fields, Direction=360, the copyright last
- * row; OV2 names with compass, type, id and speed) with invented positions. Hard rule 6 (AGENTS.md §3.1):
+ * structure of PocketGPSWorld's downloads (the copyright last
+ * entry; OV2 names with compass, type, id and speed) with invented positions. Hard rule 6 (AGENTS.md §3.1):
  * no real PocketGPSWorld data is in here or anywhere in the tests. Test thread only.
  */
 object DataFixtures {
@@ -49,7 +49,7 @@ object DataFixtures {
         expiresAt = expiresAt, sourceId = sourceId,
     )
 
-    /** An iGO TXT file as PGW lays it out (§5.2): header, rows, a 360° direction, empty fields, the copyright row. */
+    /** An iGO TXT file, the format the app now refuses (§5.2): header, rows, a 360° direction, empty fields, the copyright row. */
     fun igo(vararg rows: String): String =
         (listOf("X,Y,Type,Speed,DirType,Direction") + rows + "0.70001,51.50001,Copyright Example,,").joinToString("\n") + "\n"
 
@@ -65,6 +65,10 @@ object DataFixtures {
     /** How many POIs [db] holds for a set. */
     fun countIn(db: AppDatabase, setId: Long): Int =
         db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM poi WHERE setId = $setId").use { it.moveToFirst(); it.getInt(0) }
+
+    /** A plain OV2 file of named points, each "name" to (lat to lon). */
+    fun ov2File(vararg pois: Pair<String, Pair<Double, Double>>): ByteArray =
+        pois.map { (n, at) -> ov2Record(at.first, at.second, n) }.reduce { a, b -> a + b }
 
     /** An OV2 file of PGW-style named entries plus the copyright watermark entry the parser skips (§5.2a). */
     fun ov2(vararg entries: Triple<Double, Double, String>): ByteArray =

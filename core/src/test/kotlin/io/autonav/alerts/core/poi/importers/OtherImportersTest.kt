@@ -99,7 +99,6 @@ class OtherImportersTest {
 
     @Test
     fun formatSniffing() {
-        assertEquals(PoiFormat.IGO_TXT, FormatSniffer.detect("cams.txt", "X,Y,Type,Speed,DirType,Direction\n".toByteArray()))
         assertEquals(PoiFormat.KML, FormatSniffer.detect("a.kml", ByteArray(0)))
         assertEquals(PoiFormat.OV2, FormatSniffer.detect("a.OV2", ByteArray(0)))
         assertEquals(PoiFormat.CSV, FormatSniffer.detect("a.csv", "lat,lon".toByteArray()))

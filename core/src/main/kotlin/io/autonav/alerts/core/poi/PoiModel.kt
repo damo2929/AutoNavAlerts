@@ -29,7 +29,7 @@ data class ImportRow(
     val lat: Double,
     val lon: Double,
     val name: String? = null,
-    /** The source's own category key (iGO Type, KML folder, OV2 type word); becomes a `PoiCategory.sourceCode` (§4.1). */
+    /** The source's own category key (KML folder, OV2 type word); becomes a `PoiCategory.sourceCode` (§4.1). */
     val categoryCode: String? = null,
     /** The posted limit in [speedUnit], or null when the source has none or says variable. */
     val speed: Int? = null,

@@ -4,8 +4,6 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Merged in by the Navigation SDK (8.2.0) for Bluetooth-beacon positioning, which is switched off (NavigatorHolder). -->
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -15,14 +13,21 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- Spoken comments for camera reports, from the car's microphone (DESIGN.md §8.5) -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Car App Library: navigation templates and map surface -->
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <!-- The car's own speed from the head unit (DESIGN.md §10.6) -->
     <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
+    <!-- What the car runs on, to turn on EV mode for an electric car (DESIGN.md §10.6b) -->
+    <uses-permission android:name="com.google.android.gms.permission.CAR_FUEL" />
+
+    <!-- Android 11 and later hide the phone's speech engines from an app that doesn't ask for them (DESIGN.md §12.3) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".App"
@@ -68,11 +73,6 @@
                 <data android:scheme="geo" />
             </intent-filter>
         </service>
-
-        <!-- Navigation SDK turn-by-turn feed -->
-        <service
-            android:name=".nav.NavUpdatesService"
-            android:exported="false" />
 
         <!-- The speed-limit download runs as a foreground worker (DESIGN.md §8.4a). -->
         <service

@@ -69,12 +69,12 @@ class CameraLooksTest {
     }
 
     @Test
-    fun typeCodesCoverEveryOv2NameAndIgoNumber() {
+    fun typeCodesCoverEveryOv2Name() {
         mapOf(
-            "GATSO" to CameraType.FIXED, "MONITRON" to CameraType.FIXED, "TRUVELO" to CameraType.FIXED, "1" to CameraType.FIXED,
-            "MOBILE" to CameraType.MOBILE, "5" to CameraType.MOBILE, "SPECS" to CameraType.AVERAGE, "4" to CameraType.AVERAGE,
-            "REDLIGHT" to CameraType.REDLIGHT, "3" to CameraType.REDLIGHT, "REDSPEED" to CameraType.REDLIGHT_SPEED,
-            "11" to CameraType.REDLIGHT_SPEED, "pMOBILE" to CameraType.PENDING, "tGATSO" to CameraType.FIXED, "tSPECS" to CameraType.AVERAGE,
+            "GATSO" to CameraType.FIXED, "MONITRON" to CameraType.FIXED, "TRUVELO" to CameraType.FIXED,
+            "MOBILE" to CameraType.MOBILE, "SPECS" to CameraType.AVERAGE,
+            "REDLIGHT" to CameraType.REDLIGHT, "REDSPEED" to CameraType.REDLIGHT_SPEED,
+            "pMOBILE" to CameraType.PENDING, "tGATSO" to CameraType.FIXED, "tSPECS" to CameraType.AVERAGE,
         ).forEach { (code, type) -> assertEquals(code, type, CameraLooks.typeOfCode(code)) }
         assertNull(CameraLooks.typeOfCode("2"))
         assertNull(CameraLooks.typeOfCode("t"))

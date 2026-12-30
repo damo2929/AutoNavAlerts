@@ -14,6 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.autonav.alerts.core.alerts.AlertKind
 import io.autonav.alerts.core.alerts.SpeechScheduler.Outcome
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.testing.installSpeechEngine
+import io.autonav.alerts.testing.removeSpeechEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -49,6 +51,7 @@ class NavTtsTest {
     private val outcomes = ArrayList<String>()
 
     init {
+        installSpeechEngine(app)
         tts.spokenCallback = { poiId, kind, spoken, _, outcome -> outcomes += "$kind:$poiId:$spoken:$outcome" }
     }
 
@@ -313,5 +316,50 @@ class NavTtsTest {
         looper.idleFor(Duration.ofSeconds(1))
         assertEquals(listOf("Second camera", "Camera now"), shadowEngine().spokenTextList)
         assertEquals(setOf("PASSING:1:false:MUTED", "FIRST:2:false:MUTED"), outcomes.toSet())
+    }
+
+    /** A phone with no speech engine (owner, 2026-12-30): no engine is made, the alert chimes, and it is said plainly. */
+    @Test fun withNoSpeechEngineNothingIsStartedAndItIsSaid() {
+        removeSpeechEngine(app)
+        tts.warmUp()
+        assertEquals(SpeechProblem.NO_ENGINE, tts.problem.value)
+        assertFalse(tts.healthy.value)
+        assertNull("none is made", ShadowTextToSpeech.getLastTextToSpeechInstance())
+        say("Speed camera now", AlertKind.PASSING)
+        looper.idleFor(Duration.ofSeconds(2))
+        assertEquals(SpeechProblem.NO_ENGINE.text, ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf("PASSING:1:false:TTS_ERROR"), outcomes)
+        assertNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
+    }
+
+    /** One installed later is used without a restart. */
+    @Test fun aSpeechEngineInstalledLaterIsUsed() {
+        removeSpeechEngine(app)
+        tts.warmUp()
+        installSpeechEngine(app)
+        looper.idleFor(Duration.ofSeconds(5))
+        initEngine()
+        assertNull(tts.problem.value)
+        assertTrue(tts.healthy.value)
+        say("Speed camera now", AlertKind.PASSING)
+        assertEquals("Speed camera now", shadowEngine().lastSpokenText)
+    }
+
+    /** /e/OS's eSpeak before its voices are unpacked (2026-12-30): it took the words and stayed silent. Now it chimes and says why. */
+    @Test fun anEngineWithoutAVoiceIsNotUsedUntilItHasOne() {
+        ShadowTextToSpeech.reset()
+        tts.warmUp()
+        shadowEngine().onInitListener.onInit(TextToSpeech.SUCCESS)
+        looper.idle()
+        assertEquals(SpeechProblem.NO_VOICE, tts.problem.value)
+        assertFalse(tts.healthy.value)
+        installSpeechEngine(app)
+        tts.recheck()
+        looper.idle()
+        initEngine()
+        assertNull(tts.problem.value)
+        assertTrue(tts.healthy.value)
+        say("Speed camera now", AlertKind.PASSING)
+        assertEquals("Speed camera now", shadowEngine().lastSpokenText)
     }
 }

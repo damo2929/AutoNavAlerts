@@ -9,10 +9,13 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.car.app.hardware.common.CarValue
 import androidx.car.app.hardware.info.CarSensors
+import androidx.car.app.hardware.info.EnergyProfile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.autonav.alerts.diag.DriveRecorder
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.settings.AppSettings
+import io.autonav.alerts.settings.FuelType
 import io.autonav.alerts.settings.SettingsStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +62,66 @@ class CarDataSourceTest {
         val lines = navLines()
         assertTrue(lines.toString(), lines.any { it.endsWith("listening speed") })
         assertTrue(lines.any { it.endsWith("listening location rate=fastest") })
+    }
+
+    @Test fun theCarsNameIsMakeModelAndYearAndNeverLogged() {
+        listen()
+        assertNull(source.model.value)
+        car.sendModel("Example", "Wagon", 2024)
+        assertEquals("Example Wagon 2024", source.model.value)
+        car.sendModel("Example", "Example Wagon", null)
+        assertEquals("the make once", "Example Wagon", source.model.value)
+        car.sendModel(null, null, null)
+        assertEquals("answered, without a name", "", source.model.value)
+        assertTrue(navLines().none { "Wagon" in it })
+        source.stop()
+        assertNull(source.model.value)
+    }
+
+    @Test fun theCarsFuelListBecomesOneFuel() {
+        listen()
+        assertNull("nothing said yet", source.fuel.value)
+        car.sendFuel(null, CarValue.STATUS_UNAVAILABLE)
+        assertNull(source.fuel.value)
+        mapOf(
+            listOf(EnergyProfile.FUEL_TYPE_UNKNOWN) to null,
+            listOf(EnergyProfile.FUEL_TYPE_ELECTRIC) to FuelType.ELECTRIC,
+            listOf(EnergyProfile.FUEL_TYPE_UNLEADED, EnergyProfile.FUEL_TYPE_ELECTRIC) to FuelType.HYBRID,
+            listOf(EnergyProfile.FUEL_TYPE_DIESEL_2) to FuelType.DIESEL,
+            listOf(EnergyProfile.FUEL_TYPE_UNLEADED, EnergyProfile.FUEL_TYPE_E85) to FuelType.PETROL,
+            listOf(EnergyProfile.FUEL_TYPE_LPG) to FuelType.OTHER,
+        ).forEach { (types, fuel) -> car.sendFuel(types); assertEquals("$types", fuel, source.fuel.value) }
+        source.stop()
+        assertNull("the next car has to say so itself", source.fuel.value)
+    }
+
+    @Test fun anElectricCarTurnsEvModeOnOnceAndTheDriverHasTheLastWord() {
+        val on = CarDataSource.evMode(AppSettings(), FuelType.ELECTRIC)
+        assertTrue(on.evEfficientRoutes && on.evSetAuto)
+        val driverOff = on.copy(evEfficientRoutes = false)
+        assertEquals("stays off", driverOff, CarDataSource.evMode(driverOff, FuelType.ELECTRIC))
+        assertEquals("and after another car", driverOff, CarDataSource.evMode(CarDataSource.evMode(driverOff, FuelType.PETROL), FuelType.ELECTRIC))
+        assertEquals("a petrol car undoes what the app did", AppSettings(), CarDataSource.evMode(on, FuelType.PETROL))
+        val driverOn = AppSettings(evEfficientRoutes = true)
+        assertEquals("the driver's own choice", driverOn, CarDataSource.evMode(driverOn, FuelType.PETROL))
+        assertEquals(driverOn, CarDataSource.evMode(driverOn, FuelType.ELECTRIC))
+        assertEquals("no answer from either", on, CarDataSource.evMode(on, null))
+    }
+
+    @Test fun theSettingFillsInAndTheCarOverridesIt() {
+        val electric = AppSettings(fuelType = FuelType.ELECTRIC)
+        assertTrue("a silent car: the setting", CarDataSource.evMode(electric, null).evEfficientRoutes)
+        assertEquals("the car says petrol", electric, CarDataSource.evMode(CarDataSource.evMode(electric, null), FuelType.PETROL))
+        assertTrue("the car says electric", CarDataSource.evMode(AppSettings(fuelType = FuelType.DIESEL), FuelType.ELECTRIC).evEfficientRoutes)
+
+        val picked = CarDataSource.chooseFuel(AppSettings(), FuelType.ELECTRIC, car = null)
+        assertTrue("picked on the phone, at once", picked.evEfficientRoutes)
+        assertFalse("changed to diesel", CarDataSource.chooseFuel(picked, FuelType.DIESEL, car = null).evEfficientRoutes)
+        assertFalse("the connected car still wins", CarDataSource.chooseFuel(AppSettings(), FuelType.ELECTRIC, car = FuelType.PETROL).evEfficientRoutes)
+        val off = picked.copy(evEfficientRoutes = false)
+        assertEquals("the same pick again changes nothing", off, CarDataSource.chooseFuel(off, FuelType.ELECTRIC, car = null))
+        val again = CarDataSource.chooseFuel(CarDataSource.chooseFuel(off, FuelType.PETROL, null), FuelType.ELECTRIC, null)
+        assertTrue("a fresh pick does", again.evEfficientRoutes)
     }
 
     @Test fun nothingIsFreshBeforeTheCarReports() {

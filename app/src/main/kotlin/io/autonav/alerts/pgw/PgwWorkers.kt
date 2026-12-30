@@ -145,10 +145,8 @@ class PgwFeedCheckWorker @AssistedInject constructor(
                 val newest = r.newest
                 settings.updatePgw { it.withLatest(r).copy(lastFeedCheckMs = now, feedEtag = r.etag, feedLastModified = r.lastModified) }
                 // A download is due when the feed is newer than what's installed (a first run counts as newer), or
-                // the user switched package (OV2 ↔ iGO), or the import layout changed and the sets must be rebuilt (§5.2).
-                val wanted = settings.current().pgwDownload.idPackage
-                if (newest != null && (newest.isNewerThan(state.installedVersion) ||
-                        state.installedPackage != wanted || state.installedLayout != PgwSyncWorker.IMPORT_LAYOUT)) {
+                // the import layout changed and the sets must be rebuilt (§5.2).
+                if (newest != null && (newest.isNewerThan(state.installedVersion) || state.installedLayout != PgwSyncWorker.IMPORT_LAYOUT)) {
                     settings.updatePgw { it.copy(pendingVersion = newest.version) }
                     scheduler.queueSync()
                     return Result.success()
@@ -199,14 +197,14 @@ class PgwSyncWorker internal constructor(
         val force = inputData.getBoolean(KEY_FORCE, false)
         val now = System.currentTimeMillis()
         // Sync now: a fresh (unconditional) feed read, then stop if the installed data is already that version
-        // and was built for the chosen package and this import layout (§6.2 "Sync now checks the feed").
+        // and was built with this import layout (§6.2 "Sync now checks the feed").
         if (inputData.getBoolean(KEY_CHECK_FEED, false)) {
             runCatching { client.checkFeed(null, null) }.getOrNull()?.let { r ->
                 if (r is FeedResult.Releases) settings.updatePgw { it.withLatest(r).copy(pendingVersion = r.newest?.version, lastFeedCheckMs = now) }
             }
             val st = settings.currentPgw()
-            val samePackage = st.installedPackage == settings.current().pgwDownload.idPackage && st.installedLayout == IMPORT_LAYOUT
-            if (!force && samePackage && st.installedVersion != null && st.latestVersion != null && st.latestVersion == st.installedVersion) {
+            val sameLayout = st.installedLayout == IMPORT_LAYOUT
+            if (!force && sameLayout && st.installedVersion != null && st.latestVersion != null && st.latestVersion == st.installedVersion) {
                 settings.updatePgw { it.copy(lastResult = "Already up to date (${st.installedVersion})", lastSyncMs = now) }
                 return Result.success()
             }
@@ -220,8 +218,7 @@ class PgwSyncWorker internal constructor(
 
         val zip = File(client.cacheDir(), "pgw-${now}.zip")
         return try {
-            val pkg = settings.current().pgwDownload
-            client.download(zip, pkg)
+            client.download(zip)
             // The installed version comes from Release.txt in the zip, the source of truth (§5.2), with the
             // feed's version as the fallback (§6.2a step 3). ZipFile reads the central directory (§5.2 "Reading the zip").
             val release = ZipFile(zip).use { z ->
@@ -236,7 +233,7 @@ class PgwSyncWorker internal constructor(
                 return Result.failure()
             }
             val summary = settings.currentPgw().latestSummary
-            settings.updatePgw { it.copy(installedVersion = version, installedPackage = pkg.idPackage, installedLayout = IMPORT_LAYOUT, pendingVersion = null, lastResult = "Updated to $version: ${outcome.message}", lastSyncMs = now) }
+            settings.updatePgw { it.copy(installedVersion = version, installedLayout = IMPORT_LAYOUT, pendingVersion = null, lastResult = "Updated to $version: ${outcome.message}", lastSyncMs = now) }
             // §6.1 step 4: a quiet notification with the feed's own summary of the release.
             notify("Camera database updated to $version", listOfNotNull(summary, outcome.message).joinToString(" "))
             Result.success()

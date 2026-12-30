@@ -91,16 +91,17 @@ class ListScreensTest {
         assertEquals("Route options", s.onGetTemplate().headerTitle)
     }
 
-    @Test fun routeOptionsHasTheTwoTogglesWithTheirSavedState() {
-        rig.settings { it.copy(avoidTolls = true, evEfficientRoutes = false) }
+    @Test fun routeOptionsHasAvoidTollsWithItsSavedState() {
+        rig.settings { it.copy(avoidTolls = true) }
         val s = RouteOptionsScreen(rig.car, rig.host)
         rig.start(s)
         awaitLoaded(s)
         val rows = s.onGetTemplate().list.rows
-        assertEquals(listOf("Avoid tolls", "Energy-efficient routes (EV)"), rows.map { it.titleText })
-        assertEquals(listOf("Where there's a way round"), rows[0].lines)
-        assertEquals(listOf("Least energy for an electric car"), rows[1].lines)
-        assertEquals(listOf(true, false), rows.map { it.toggle!!.isChecked })
+        assertEquals(listOf("Avoid tolls", "Avoid motorways", "Avoid ferries", "Avoid tunnels", "Avoid unpaved roads", "More route options"), rows.map { it.titleText })
+        val row = rows[0]
+        assertTrue("the others start off", rows.subList(1, 5).none { it.toggle!!.isChecked })
+        assertEquals(listOf("Where there's a way round"), row.lines)
+        assertTrue(row.toggle!!.isChecked)
         assertTrue("no template actions", (s.onGetTemplate() as ListTemplate).actions.isEmpty())
     }
 
@@ -116,17 +117,24 @@ class ListScreensTest {
     }
 
     @Test fun routeOptionsToggleWritesTheSettingAndShowsWhatWasSaved() {
-        rig.settings { it.copy(avoidTolls = true, evEfficientRoutes = false) }
+        rig.settings { it.copy(avoidTolls = true) }
         val s = RouteOptionsScreen(rig.car, rig.host)
         rig.start(s)
         awaitLoaded(s)
-        s.onGetTemplate().list.rows[1].switch(true)
-        rig.awaitUntil { s.onGetTemplate().list.rows.map { it.toggle!!.isChecked } == listOf(true, true) }
-        assertTrue(runBlocking { rig.deps.store.current() }.evEfficientRoutes)
-        assertEquals(listOf(true, true), s.onGetTemplate().list.rows.map { it.toggle!!.isChecked })
         s.onGetTemplate().list.rows[0].switch(false)
         rig.awaitUntil { !s.onGetTemplate().list.rows[0].toggle!!.isChecked }
         assertFalse(runBlocking { rig.deps.store.current() }.avoidTolls)
+    }
+
+    @Test fun theSecondPageHasTheOtherSixAndSavesThem() {
+        val s = RouteOptionsScreen(rig.car, rig.host, second = true)
+        rig.start(s)
+        awaitLoaded(s)
+        val rows = s.onGetTemplate().list.rows
+        assertEquals(6, rows.size)
+        rows[3].switch(true)
+        rig.awaitUntil { s.onGetTemplate().list.rows[3].toggle!!.isChecked }
+        assertEquals(setOf(io.autonav.alerts.nav.RouteOption.LANES_2), runBlocking { rig.deps.store.current() }.routeOptions)
     }
 
     // --- POI layers (§8) ---------------------------------------------------------------------

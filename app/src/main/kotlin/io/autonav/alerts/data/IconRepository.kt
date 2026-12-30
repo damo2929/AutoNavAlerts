@@ -16,8 +16,6 @@ import android.util.LruCache
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
-import com.google.android.gms.maps.model.BitmapDescriptor
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.R
 import io.autonav.alerts.core.poi.DirectionType
@@ -48,8 +46,8 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
 
     // Rendered bitmaps by "<id>@<px>" and "m:<id>:<speed>:<emphasis>:<px>" (§7.1 "Cache"; 96 rather than the 64 written there).
     private val cache = LruCache<String, Bitmap>(96)
-    /** The arrow descriptors, by direction type, emphasis and size: at most 8, made once (§8.1). */
-    private val arrows = HashMap<String, BitmapDescriptor>()
+    /** The arrow images, by direction type, emphasis and size: at most 8, made once (§8.1). */
+    private val arrows = HashMap<String, Bitmap>()
 
     /** Draws our camera icons (§7.1); stateless apart from its font. */
     private val cameras = CameraIconPainter(context)
@@ -160,9 +158,9 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
      * The direction arrow drawn as a second, flat marker under a camera's icon (DESIGN.md §8.1): a
      * chevron pointing up on a transparent square [sizePx] wide (2.2× the icon, so the head sits
      * outside the icon when the marker is rotated to the camera's bearing); two-headed for BOTH;
-     * dimmed with the emphasis. Pre-rendered and cached by (direction, emphasis, size): ≤ 8 descriptors.
+     * dimmed with the emphasis. Pre-rendered and cached by (direction, emphasis, size): ≤ 8 images.
      */
-    fun arrow(directionType: DirectionType, emphasis: Emphasis, sizePx: Int): BitmapDescriptor {
+    fun arrow(directionType: DirectionType, emphasis: Emphasis, sizePx: Int): Bitmap {
         val key = "$directionType:$emphasis:$sizePx"
         arrows[key]?.let { return it }
         val bmp = createBitmap(sizePx, sizePx)
@@ -184,10 +182,9 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
             c.drawPath(head, ink)
             c.restore()
         }
-        val d = BitmapDescriptorFactory.fromBitmap(bmp)
         if (arrows.size >= 8) arrows.clear()
-        arrows[key] = d
-        return d
+        arrows[key] = bmp
+        return bmp
     }
 
     /** A round-capped stroke of [color] and [width] for the arrow's chevron, dimmed with the [emphasis]. */
@@ -249,9 +246,8 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
         fun isSuppliedIcon(id: String) = isPgwIcon(id) || id.startsWith("user:imp_")
 
         /**
-         * The built-in icon for a PGW category when the download brought no icon of its own (the iGO
-         * package): by iGO type code (§5.2: 1 fixed, 3 red light, 4 average speed, 5 mobile, 11 red light + speed)
-         * or by OV2 type name (§5.2a). Pending mobile sites get the lighter "P" icon whatever the code (§5.2).
+         * The built-in icon for a PGW category when the download brought no icon of its own, by OV2 type name
+         * (§5.2a). Pending mobile sites get the lighter "P" icon whatever the code.
          */
         fun pgwIconFor(code: String, source: PoiSourceType): String {
             // TomTom OV2 type codes carry an optional "t" prefix (= temporary).
@@ -263,14 +259,7 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
                 ov2 == "REDLIGHT" -> CAMERA_REDLIGHT
                 ov2 == "SPECS" -> CAMERA_AVERAGE
                 ov2 == "MOBILE" -> CAMERA_MOBILE
-                // iGO TXT type codes (§5.2)
-                code == "1" -> CAMERA_FIXED
-                code == "3" -> CAMERA_REDLIGHT
-                code == "4" -> CAMERA_AVERAGE
-                code == "5" -> CAMERA_MOBILE
-                // 11 is the OV2 download's REDSPEED (§5.2a); §5.2 shows it as "Fixed camera (type 11)".
-                code == "11" -> CAMERA_REDLIGHT_SPEED
-                // An unknown code becomes a "Type N" category (§5.2) with the fixed-camera icon.
+                // An unknown type gets the fixed-camera icon.
                 else -> CAMERA_FIXED
             }
         }

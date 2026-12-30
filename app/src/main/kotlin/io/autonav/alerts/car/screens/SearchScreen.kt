@@ -62,6 +62,8 @@ class SearchScreen(
     /** Several places matched a contact's address: pick one (§8.3). */
     private var choosing: Pair<ContactAddress, List<SearchHit>>? = initialChoice
     private var recents: List<PlaceEntity> = emptyList()
+    /** [recents] has been read: before that, none doesn't mean there are none. */
+    private var recentsRead = false
     /** A submit is running: the list shows "Searching…" until the results arrive. */
     private var searching = false
     /** The last submitted text, for "No results for …". */
@@ -76,12 +78,12 @@ class SearchScreen(
 
     /** Recents reload each time the screen comes back (a Go on the preview adds one, §8). */
     override fun onResume(owner: LifecycleOwner) {
-        lifecycleScope.launch { recents = deps.places().recents(6); invalidate() }
+        lifecycleScope.launch { recents = deps.places().recents(6); recentsRead = true; invalidate() }
     }
 
     /**
      * The list for the current state, in this order of precedence: a contact's "Which address?"
-     * choice; the empty state (recents, then the Contacts row); "Searching…" while a submit runs;
+     * choice; the empty state (recents, All recents, then the Contacts row); "Searching…" while a submit runs;
      * else contacts above Places results, or "No results for …". Never a silent empty list (§8).
      */
     override fun onGetTemplate(): Template {
@@ -102,6 +104,10 @@ class SearchScreen(
             recents.forEach { p ->
                 val res = if (p.kind == PlaceKind.FAVOURITE) R.drawable.ic_action_star else R.drawable.ic_action_recents
                 list.addItem(CarUi.row(p.name, p.address, image = CarUi.icon(carContext, res)) { go(p.toDestination()) })
+            }
+            // The whole list, with delete (§8.2); the map has no button for it (owner, 2026-12-30).
+            if (!contactsOnly && recents.isNotEmpty()) {
+                list.addItem(CarUi.row(carContext, carContext.getString(R.string.car_all_recents), R.drawable.ic_action_recents) { screenManager.push(RecentsScreen(carContext, session)) })
             }
             if (!contactsOnly && deps.contacts().available) {
                 // Contacts (DESIGN.md §8.3): the list of contacts with an address, recently used first.
@@ -157,7 +163,7 @@ class SearchScreen(
             .setInitialSearchText(query)
             .setSearchHint(carContext.getString(if (contactsOnly) R.string.car_search_contacts_hint else R.string.car_search_hint))
             // The keyboard opens at once only when there's nothing to pick from (no recents) or it's the typed contacts search.
-            .setShowKeyboardByDefault(contactsOnly || (query.isBlank() && recents.isEmpty()))
+            .setShowKeyboardByDefault(contactsOnly || (query.isBlank() && recentsRead && recents.isEmpty()))
             .setItemList(list.build())
             .build()
     }

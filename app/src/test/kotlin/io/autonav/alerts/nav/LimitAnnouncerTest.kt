@@ -52,6 +52,15 @@ class LimitAnnouncerTest {
     }
 
     @Test
+    fun parkedCarNoAnnouncement() {
+        // B16: a parked car (speed 0) with a held heading doesn't announce limit changes.
+        assertFalse(LimitAnnouncer().shouldAnnounce(30, 50.0, lat, lon, 0.0, 0.0))
+        assertFalse(LimitAnnouncer().shouldAnnounce(30, 250.0, lat, lon, 0.0, 90.0))
+        // Once moving, announcements resume.
+        assertTrue(LimitAnnouncer().shouldAnnounce(30, 50.0, lat, lon, 0.1, 0.0))
+    }
+
+    @Test
     fun spokenText() {
         assertEquals("Speed limit changes to thirty ahead", LimitAnnouncer.text(30))
         assertEquals("Speed limit changes to 25 ahead", LimitAnnouncer.text(25))

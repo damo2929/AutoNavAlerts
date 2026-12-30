@@ -13,6 +13,7 @@ import kotlin.math.sin
  * (its own position when the lookahead gives one, else the car's position moved [distanceM] along
  * its heading, matched within [sameChangeM]), and
  * only once the change is within max([minM], speed × [leadS]). Null speed or heading → never.
+ * A parked car (speed 0) → never (B16, 2026-12-27).
  *
  * Owned by `NavSession`, which evaluates the lookahead once a second (never per fix, §8.4a) and,
  * when this says yes, speaks [text] through `NavTts` as `AlertKind.LIMIT_CHANGE` at a camera
@@ -46,6 +47,8 @@ class LimitAnnouncer(
         changeLat: Double = Double.NaN, changeLon: Double = Double.NaN,
     ): Boolean {
         if (headingDeg == null) return false
+        // B16: don't announce while parked (speed 0 with a held heading).
+        if (speedMps <= 0.0) return false
         // Not yet: the change is further than 300 m and more than 12 s away at this speed (§8.4a).
         if (distanceM > maxOf(minM, speedMps * leadS)) return false
         // The change's own position: a projection along the heading moves when the road turns
@@ -56,6 +59,31 @@ class LimitAnnouncer(
         lastMph = newMph
         lastAt = at
         return true
+    }
+
+    /** The limit last shown on the road (display units), and a different one waiting to be steady, with when it came. */
+    private var onRoad: Int? = null
+    private var waiting: Pair<Int, Long>? = null
+    /** The change last announced ahead, in display units, so it isn't said again on reaching it. */
+    private var saidAhead: Int? = null
+
+    /** [limit] (display units) was announced ahead. */
+    fun announcedAhead(limit: Int) { saidAhead = limit }
+
+    /**
+     * True when the road's own [limit] (display units) is new to the driver: they turned onto a road with another one
+     * (DESIGN.md §19.6c). Once it has shown for [steadyMs], moving, and not when it was announced ahead. Never for the
+     * first limit. Call it with every fix; null (none known) changes nothing.
+     */
+    fun turnedInto(limit: Int?, nowMs: Long, speedMps: Double, steadyMs: Long = 2_000): Boolean {
+        if (limit == null) return false
+        if (limit == onRoad) { waiting = null; return false }
+        if (onRoad == null) { onRoad = limit; return false }
+        val w = waiting?.takeIf { it.first == limit } ?: (limit to nowMs).also { waiting = it }
+        if (nowMs - w.second < steadyMs || speedMps <= 0.0) return false
+        onRoad = limit
+        waiting = null
+        return (saidAhead != limit).also { saidAhead = null }
     }
 
     /** Forget the last announcement (a new route, a stop). */
@@ -77,7 +105,13 @@ class LimitAnnouncer(
         }
 
         /** "Speed limit changes to thirty ahead": the usual UK limits as words, others as digits. */
-        fun text(mph: Int): String = "Speed limit changes to ${WORDS[mph] ?: mph.toString()} ahead"
+        fun text(mph: Int, distanceM: Double = Double.MAX_VALUE): String = if (distanceM < HERE_M) turnedInText(mph) else "Speed limit changes to ${WORDS[mph] ?: mph.toString()} ahead"
+
+        /** "Speed limit thirty", on turning onto a road with another limit (§19.6c). */
+        fun turnedInText(limit: Int): String = "Speed limit ${WORDS[limit] ?: limit.toString()}"
+
+        /** Nearer than this a change is here, not ahead (§19.6c). */
+        private const val HERE_M = 30.0
 
         private val WORDS = mapOf(
             10 to "ten", 15 to "fifteen", 20 to "twenty", 30 to "thirty", 40 to "forty", 50 to "fifty",

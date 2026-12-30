@@ -11,6 +11,8 @@ import androidx.car.app.hardware.common.OnCarDataAvailableListener
 import androidx.car.app.hardware.info.CarHardwareLocation
 import androidx.car.app.hardware.info.CarInfo
 import androidx.car.app.hardware.info.CarSensors
+import androidx.car.app.hardware.info.EnergyProfile
+import androidx.car.app.hardware.info.Model
 import androidx.car.app.hardware.info.Speed
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executor
@@ -25,6 +27,8 @@ internal class FakeCar {
     var speed: OnCarDataAvailableListener<Speed>? = null
     var location: OnCarDataAvailableListener<CarHardwareLocation>? = null
     var locationRate: Int? = null
+    var model: OnCarDataAvailableListener<Model>? = null
+    var energy: OnCarDataAvailableListener<EnergyProfile>? = null
     val removed = ArrayList<String>()
     /** The host refuses the speed listener, as it does without the CAR_SPEED permission. */
     var refuseSpeed = false
@@ -48,6 +52,8 @@ internal class FakeCar {
             when (name) {
                 "addSpeedListener" -> { if (refuseSpeed) throw SecurityException("CAR_SPEED not granted"); speed = a[1] as OnCarDataAvailableListener<Speed> }
                 "removeSpeedListener" -> removed += "speed"
+                "fetchModel" -> model = a[1] as OnCarDataAvailableListener<Model>
+                "fetchEnergyProfile" -> energy = a[1] as OnCarDataAvailableListener<EnergyProfile>
             }
         }
 
@@ -68,6 +74,16 @@ internal class FakeCar {
                 .build(),
         )
     }
+
+    /** The car's make, model and year, each left out when null. */
+    fun sendModel(make: String?, name: String?, year: Int?) {
+        fun <T> v(x: T?) = CarValue(x, 0, if (x == null) CarValue.STATUS_UNAVAILABLE else CarValue.STATUS_SUCCESS)
+        model!!.onCarDataAvailable(Model.Builder().setManufacturer(v(make)).setName(v(name)).setYear(v(year)).build())
+    }
+
+    /** What the car runs on (`EnergyProfile.FUEL_TYPE_*`), with [status]. */
+    fun sendFuel(types: List<Int>?, status: Int = CarValue.STATUS_SUCCESS) =
+        energy!!.onCarDataAvailable(EnergyProfile.Builder().setFuelTypes(CarValue(types, 0, status)).build())
 
     /** One car GPS fix with [status]. */
     fun sendLocation(loc: Location, status: Int = CarValue.STATUS_SUCCESS) {

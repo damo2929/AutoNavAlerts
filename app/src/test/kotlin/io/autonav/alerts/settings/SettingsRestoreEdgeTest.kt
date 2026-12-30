@@ -5,7 +5,6 @@ package io.autonav.alerts.settings
 
 import io.autonav.alerts.core.alerts.DistanceMode
 import io.autonav.alerts.core.alerts.Units
-import io.autonav.alerts.core.pgw.PgwDownload
 import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.StageCols
@@ -44,7 +43,8 @@ class SettingsRestoreEdgeTest {
     @Test fun everyEnumValueRestoresByName() {
         for (u in Units.entries) assertEquals(u, SettingsBackup.applySettings(AppSettings(), JSONObject().put("units", u.name)).units)
         for (s in SpeedSource.entries) assertEquals(s, SettingsBackup.applySettings(AppSettings(), JSONObject().put("speedSource", s.name)).speedSource)
-        for (d in PgwDownload.entries) assertEquals(d, SettingsBackup.applySettings(AppSettings(), JSONObject().put("pgwDownload", d.name)).pgwDownload)
+        // The camera download is no longer a choice (§5.2): an old backup's one is ignored.
+        assertEquals(AppSettings(), SettingsBackup.applySettings(AppSettings(), JSONObject("""{"pgwDownload":"IGO"}""")))
         // Names are case-sensitive.
         assertEquals(Units.IMPERIAL, SettingsBackup.applySettings(AppSettings(), JSONObject("""{"units":"metric"}""")).units)
     }

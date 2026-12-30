@@ -23,11 +23,11 @@ Do not rely on a summary of these files from memory or from an earlier session. 
 
 | Topic | Section |
 |---|---|
-| Goals, decisions table, prerequisites (Maps key rules) | §1 |
+| Goals, decisions table, prerequisites | §1 |
 | Architecture, threads, process model; the component diagram and the fix-to-speech sequence | §2 |
 | Package layout: which class does what, `:core` vs `:app` (regenerated from the source tree; keep it in step when adding or renaming a class) | §3 |
 | Room entities, icon/template resolution, grid cells, staging swap | §4 |
-| Importers (iGO, OV2, KML, GPX, CSV, zip) and the PGW file formats | §5 |
+| Importers (OV2, KML, GPX, CSV, zip) and the PGW file formats | §5 |
 | PocketGPSWorld sync, RSS feed, licence handling | §6 |
 | Icons and alert templates | §7 |
 | Car UI: screens, action strip, map buttons, markers, follow watchdog, satellite, contacts, route options, speed panel, OSM limits, camera reports | §8 |
@@ -41,13 +41,14 @@ Do not rely on a summary of these files from memory or from an earlier session. 
 | Testing strategy, diagnostics logs, drive recorder, replay | §15 |
 | Open questions and the first real-car drive bugs | §16 |
 | Not yet built: Home Assistant people finder, EV chargers | §17, §18 |
+| **Mapbox port for degoogled phones (this branch): wins over older sections that describe Google.** Map §19.5, car screen §19.5a, traffic reports §19.5b, routes and route options §19.6, which cameras are on our road §19.6a, speed limits §19.6c, login §19.7a | §19 |
 | Build phases and implementation status | Appendix A, B |
 
 **Diagrams** (Mermaid, rendered by GitHub): components and the alert sequence (§2), the Room entities (§4.1), the staging swap (§4.4), the import pipeline (§5), the PGW sync (§6.1), the car screen graph and the map surface composition (§8), the location feeds (§10), the alert engine's decision per candidate (§11), alert dispatch (§12) and the speech scheduler (§12.3). They are drawn from the code's real class names and call paths; a change to either side updates the diagram.
 
 **In the code:**
 - `core/src/main/kotlin/io/autonav/alerts/core/` is pure JVM logic, unit-tested: geo maths, importers, `AlertEngine`, `FixEstimator`, `SpeechScheduler`, `FollowWatchdog`, `EcoReaskPolicy`, `RoutePolyline`, `LimitIndex`/`LimitLookahead`, `BatchLog`, `DriveLog`.
-- `app/src/main/kotlin/io/autonav/alerts/` is the Android side: `car/` (Car App Library session and screens), `nav/` (Navigation SDK, guidance, location sources), `map/` (surface, markers, speed panel, banner), `alerts/` (coordinator, dispatcher, TTS), `poi/` (Room, importers, PGW), `phone/` (Compose), `diag/` (event logs, drive recorder).
+- `app/src/main/kotlin/io/autonav/alerts/` is the Android side: `car/` (Car App Library session and screens), `nav/` (Mapbox navigation, guidance, the road ahead, location sources), `map/` (surface, markers, speed panel, banner), `alerts/` (coordinator, dispatcher, TTS), `poi/` (Room, importers, PGW), `phone/` (Compose), `diag/` (event logs, drive recorder).
 - `app/src/debug/` holds the bench-only `BenchReceiver`; release builds don't have it.
 - `tools/` has the bench scripts: `bench.sh`, `drive.py`, `scenario.sh`, `scenarios/*.gpx`, `check-nav-sdk-features.sh`.
 - DESIGN.md §3 maps every class to its job. If a class isn't listed there, check whether it should be before adding it.
@@ -61,19 +62,20 @@ DESIGN.md is not documentation of the code. It is the specification the code mus
 ### 3.1 Hard rules (owner-set; never drop, loosen, bypass or default around)
 
 1. **Camera direction** (DESIGN.md §1.3, §11 step 3; CHECKPOINT.md §5). A camera alerts only when it faces the car's direction of travel: its bearing within 45° of the car's heading **or** of the bearing from the car to the camera, and it must still be ahead. ONE_WAY/BOTH semantics are fixed. A camera with a bearing in its data is never treated as "any direction". Opposite-facing cameras are drawn dimmed with their arrow, never hidden, and never alert. The heading must stay reliable (track heading, not a stale GPS bearing). Any change to alerts, importers, reports, zones, heading or markers must keep this and keep its tests passing (`camera_30DegBend_directionPassesViaBearingToCamera`, `oppositeCameraStillRejectedOnABend`, the wrong-way scenario).
-2. **Nothing is shown on the car screen that doesn't work, and no function is shown twice** (§1.3, §8; owner, 2026-10-13). No touch reaches the Navigation SDK's view on Android Auto, so its own ETA card, header, recenter, speedometer, trip bar and limit icon are dead and must be turned off and hidden; ours exist only where they take a tap or show live data. One element per job, so the screen estate is kept: one stop (our Stop X under the turn card; the host's travel-estimate card with Google's X is not sent, owner 2026-10-27), one turn card, which carries the trip's time, distance and arrival, one recenter, one speed/limit display, one alert surface on the map. After any change to the car map or its screens, take a DHU screenshot during guidance (`tools/bench.sh dhu screenshot`) and check it yourself, before reporting done. Don't wait to be told.
+2. **Nothing is shown on the car screen that doesn't work, and no function is shown twice** (§1.3, §8; owner, 2026-10-13). No touch reaches the Navigation SDK's view on Android Auto, so its own ETA card, header, recentre, speedometer, trip bar and limit icon are dead and must be turned off and hidden; ours exist only where they take a tap or show live data. One element per job, so the screen estate is kept: one stop (our Stop X under the turn card; the host's travel-estimate card with Google's X is not sent, owner 2026-10-27), one turn card, which carries the trip's time, distance and arrival, one recentre, one speed/limit display, one alert surface on the map. After any change to the car map or its screens, take a DHU screenshot during guidance (`tools/bench.sh dhu screenshot`) and check it yourself, before reporting done. Don't wait to be told.
 3. **No shake on the car screen** (§1.3, §8; owner, 2026-10-13). A template is re-sent (`invalidate()`) and a view of ours redrawn only when visible content changed, never on a timer with unchanged content: the host animates every refresh, so a 1 Hz re-send of an identical template made the More screen judder. Live rows compare their lines first. Check any screen with a ticker or collector by a burst of DHU screenshots (consecutive frames identical while nothing changes, TESTING.md U2).
-4. **Every on-screen button on the car map is on the right-hand side only** (§8). Satellite pill, zoom, recenter, anything added later: down the right edge under the action strip. Speed panel bottom-right. Nothing of ours on the left, with one exception by the owner (2026-10-27): the Stop X under the turn card. Check every layout change with a DHU screenshot.
-5. **Never a built-in or fallback Maps API key** (§1.4). Each user's Maps use is billed to their own Google account. No manifest key, no `local.properties` key, no SDK call before `applyApiKey()`.
+4. **Every on-screen button on the car map is on the right-hand side only** (§8). Satellite pill, zoom, recentre, anything added later: down the right edge under the action strip. Speed panel bottom-right. Nothing of ours on the left, with one exception by the owner (2026-10-27): the Stop X under the turn card. Check every layout change with a DHU screenshot.
+5. **Never a built-in or fallback map key or token** (§1.4, §19.7a). Each user's map use is billed to their own account: on this branch, their own Mapbox login. No token in the manifest, `local.properties`, a test or a commit (local git hooks refuse one), and nothing of Mapbox's touched before `MapboxNav.applyToken()`.
 6. **PocketGPSWorld data never enters the repo, the app build, tests or fixtures** (§5.2, §6.4). Each user downloads their own watermarked copy with their own login. Fixtures are made up.
 7. **Signing key stays in the private repo** `damo2929/autonavalerts-signing`, never here (§13.3). **The Google Play developer account's details** (owner account, account ID, Console links, tester emails) stay out of this repo too (CHECKPOINT §5; owner, 2026-10-24).
-8. **Review and Send of camera reports happen on the phone only, never in the car or while driving.** One tap captures in the car; no auto-send (§8.5).
+8. **Review and Send of camera reports happen on the phone only, never in the car or while driving.** The car only captures: the button, then Fixed, Mobile or Specs, and without a type nothing is saved (owner, 2026-12-30); no auto-send (§8.5).
 9. **Every file in a PGW or zip download becomes its own set; never merge.** No set-name prompt on import; names from file names, icons from matching `.bmp`/`.png` (§5, §5.2a).
 10. **Kotlin only**; Android Auto and the Navigation SDK through the Car App Library; all car UI from navigation-family templates (§1.3, §8).
 11. **Design first.** Any design change is written into DESIGN.md before the code changes, with the date and "owner" where it was the owner's decision.
 12. **Apache 2.0 with an SPDX header in every source file**; commits by `Damien Dye <damien@damiendye.uk>`, never the croit address.
 13. **The car centres itself in the middle of the map, free drive and with a route, whatever Android Auto reports** (§1.3, §8 "The car centres itself"; owner, 2026-10-27 and 2026-12-24). Never make it depend on the host having sent the map's area, and never let a card or a new screen teach the map panel. **Right-hand drive is the default** (§1.3; owner, 2026-12-26): design, test and bench every layout in RHD first, LHD second. **Every car-screen check is done in light and dark, with and without the music card, in free drive and with a route, at 800×480, the MG's size and 1080p** (§15.3; owner, 2026-12-26). After any change to the map, its padding or the car screens, take DHU screenshots in free drive and guidance, with and without the media panel, and check the arrow sits at the map's middle (TESTING.md U5, U10, U10a, U13, U14, U15, U16).
 14. **Nothing from the owner's drives goes into the repo** (CHECKPOINT §5; owner, 2026-12-26): no logs, positions, places, clock times, trip lengths or stops, in any file, test or commit message. Only what happened within one minute of a camera, as speeds, distances and seconds, never which camera, where or when.
+15. **British English everywhere, never an Americanism** (§1.3; owner, 2026-12-30): what the app shows and says, documents, comments, commit messages and release notes. Yards, not feet, for road distances. Names from libraries stay as they are. `BritishEnglishTest` checks the app; check the rest yourself before you commit.
 
 ### 3.2 Other fixed behaviours to preserve
 

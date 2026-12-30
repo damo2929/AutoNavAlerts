@@ -44,8 +44,13 @@ android {
         buildConfigField("String", "GIT_COMMIT", "\"${commit.get()}${dirty.get()}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 64-bit ARM only, debug too (owner, 2026-12-24; DESIGN.md §14): the Navigation SDK's copies for PC emulators
-        // and 32-bit phones were 33 MB. The x86_64 bench emulator runs the arm64 code through its translator.
+        // and 32-bit phones were 33 MB. The x86_64 Google bench emulator runs the arm64 code through its translator.
         ndk { abiFilters += "arm64-v8a" }
+        // Emulators without that translator, such as /e/OS: `-PbenchX86` makes a PC-only test build (DESIGN.md §15.3a). Never a release.
+        if (providers.gradleProperty("benchX86").isPresent) {
+            require(gradle.startParameter.taskNames.none { it.contains("release", ignoreCase = true) || it.contains("bundle", ignoreCase = true) }) { "benchX86 is for debug builds only" }
+            ndk { abiFilters.clear(); abiFilters += "x86_64" }
+        }
     }
 
     signingConfigs {
@@ -119,6 +124,11 @@ java {
     }
 }
 
+// No Google Play services (DESIGN.md §19.2): the app must run without them. Mapbox's one use of them, Cronet, has a stand-in of its own.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms")
+}
+
 dependencies {
     implementation(project(":core"))
 
@@ -126,20 +136,12 @@ dependencies {
 
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.projected)
-    implementation(libs.google.navigation)
-    implementation(libs.play.services.location)
-    implementation(libs.play.services.auth)
-    // The Navigation SDK bundles its own Maps classes; Places must not pull in play-services-maps.
-    implementation(libs.google.places) {
-        exclude(group = "com.google.android.gms", module = "play-services-maps")
-    }
-
-    // Security fixes in libraries Google's bring in, raised to the patched versions (libs.versions.toml).
-    constraints {
-        implementation(libs.guava)
-        implementation(libs.protobuf.javalite)
-    }
-
+    implementation(libs.mapbox.navigation)
+    implementation(libs.mapbox.navigation.maps)
+    implementation(libs.mapbox.navigation.tripdata)
+    implementation(libs.mapbox.navigation.components)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

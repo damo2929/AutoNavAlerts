@@ -25,7 +25,7 @@ Realism (all off by default; a clean centreline at a steady rate is the one thin
   --noise 6                  position wander of ~6 m that drifts slowly (AR(1), α 0.9), not white jitter
   --speed-noise 5            the reported speed varies by ±5 %
   --dropout 3,45             no fixes for 3 s every 45 s (a tunnel, a bridge)
-  --rate-jitter              irregular fix spacing (±40 % around --hz), as the fused provider delivers it
+  --rate-jitter              irregular fix spacing (±40 % around --hz), as a real phone delivers it
   --hold 60                  sit at the start point for 60 s before moving (a parked car; add --noise for parked wander)
   --stop-at "lon,lat" --for 30   stop at that point on the route for 30 s, then carry on
   --crawl-mph 3 --from "lon,lat" --to "lon,lat"   crawl at 3 mph between those points, --mph elsewhere

@@ -7,7 +7,7 @@ import androidx.car.app.navigation.model.Maneuver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sdk
+import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
  * The rest of the Navigation SDK → Car App Library manoeuvre table (DESIGN.md §8 "Navigating", §12.4) that

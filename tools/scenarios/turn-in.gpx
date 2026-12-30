@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="bench-test">
+  <!-- tools/scenario.sh turn-in (TESTING.md A17a). One invented ONE_WAY camera 460 m down the B6014 Morton Road,
+       facing traffic from the A61 (course 121): silent from the A61, all three alerts once turned in. -->
+  <wpt lat="53.14298" lon="-1.40888"><name>Test camera 40</name><course>121</course><type>Fixed</type></wpt>
+</gpx>

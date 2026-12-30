@@ -114,8 +114,8 @@ class ContactsSource @Inject constructor(
     }
 
     /**
-     * Where [a] is (§8.3 "Geocoding"): from the cache if found in the last 90 days, else by Places Text Search on the
-     * formatted address with a 50 km bias around [near]. `ContactMatch.choose` takes the result whose address has
+     * Where [a] is (§8.3 "Geocoding"): from the cache if found in the last 90 days, else by Mapbox geocoding of the
+     * formatted address, nearest [near] first. `ContactMatch.choose` takes the result whose address has
      * the same UK postcode, or the only result; several results without a postcode match are handed back to
      * choose from, and none gives [Located.NotFound]. A chosen result is cached.
      */
@@ -125,7 +125,7 @@ class ContactsSource @Inject constructor(
         dao.get(key)?.takeIf { System.currentTimeMillis() - it.updatedAt < CACHE_MS }?.let {
             return Located.Found(Destination(a.title, it.lat, it.lon, it.placeId), it.formattedAddress ?: a.address)
         }
-        val results = places.textSearch(a.address, near).filter { it.lat != null && it.lon != null }
+        val results = places.geocode(a.address, near).filter { it.lat != null && it.lon != null }
         val pick = ContactMatch.choose(a.address, results) { it.subtitle }
             ?: return if (results.isEmpty()) Located.NotFound else Located.Choose(results)
         remember(a, pick)

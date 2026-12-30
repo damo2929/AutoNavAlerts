@@ -6,7 +6,6 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.autonav.alerts.core.pgw.PgwDownload
 import io.autonav.alerts.core.pgw.PgwSubmission
 import io.autonav.alerts.core.poi.DirectionType
 import io.autonav.alerts.settings.AppSettings
@@ -124,7 +123,7 @@ class PgwClientTest {
         site.zip = DataFixtures.padding(80_000)
         val dest = File(client.cacheDir(), "pgw-test.zip")
 
-        val out = client.download(dest, PgwDownload.TOMTOM_OV2)
+        val out = client.download(dest)
 
         assertEquals(dest, out)
         assertArrayEquals(site.zip, dest.readBytes())
@@ -135,33 +134,26 @@ class PgwClientTest {
         dest.delete()
     }
 
-    @Test fun theIgoPackageAsksForItsOwnPackageId() = runBlocking<Unit> {
-        site.zip = DataFixtures.padding(60_000)
-        client.download(File(client.cacheDir(), "igo.zip"), PgwDownload.IGO)
-        val post = site.requests.single { it.method == "POST" && it.path == "/modules.php?name=Cameras" }.body
-        assertTrue(post, post.contains("idPackage=288") && post.contains("System=iGO"))
-    }
-
     @Test fun downloadFailuresAreTheKindsTheSyncActsOn() = runBlocking<Unit> {
         val dest = File(client.cacheDir(), "x.zip")
         site.downloadPage = FakePgwSite.DownloadPage.NO_LINK
         assertEquals("No download link: is your subscription active?",
-            thrown<PgwSubscriptionException> { runBlocking { client.download(dest, PgwDownload.DEFAULT) } }.message)
+            thrown<PgwSubscriptionException> { runBlocking { client.download(dest) } }.message)
 
         site.downloadPage = FakePgwSite.DownloadPage.LOGGED_OUT
-        assertEquals("Logged out while downloading", thrown<PgwAuthException> { runBlocking { client.download(dest, PgwDownload.DEFAULT) } }.message)
+        assertEquals("Logged out while downloading", thrown<PgwAuthException> { runBlocking { client.download(dest) } }.message)
 
         site.downloadPage = FakePgwSite.DownloadPage.LINK
         site.zipType = "text/html"
         site.zip = DataFixtures.padding()
-        assertEquals("Download wasn't a zip (text/html)", thrown<PgwParseException> { runBlocking { client.download(dest, PgwDownload.DEFAULT) } }.message)
+        assertEquals("Download wasn't a zip (text/html)", thrown<PgwParseException> { runBlocking { client.download(dest) } }.message)
 
         site.zipType = "application/zip"
         site.zip = ByteArray(1_000)
-        assertEquals("Download too small (1000 bytes)", thrown<PgwParseException> { runBlocking { client.download(dest, PgwDownload.DEFAULT) } }.message)
+        assertEquals("Download too small (1000 bytes)", thrown<PgwParseException> { runBlocking { client.download(dest) } }.message)
 
         site.zipCode = 500
-        assertEquals("Download HTTP 500", thrown<IOException> { runBlocking { client.download(dest, PgwDownload.DEFAULT) } }.message)
+        assertEquals("Download HTTP 500", thrown<IOException> { runBlocking { client.download(dest) } }.message)
     }
 
     @Test fun theFeedIsAConditionalGetAndTheNewestReleaseWins() = runBlocking<Unit> {

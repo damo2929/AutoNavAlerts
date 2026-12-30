@@ -27,7 +27,6 @@ import io.autonav.alerts.R
 import io.autonav.alerts.car.CarScreenHost
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.Destination
-import io.autonav.alerts.nav.RouteOption
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -58,11 +57,9 @@ import kotlin.math.roundToInt
 class RoutePreviewScreen(
     carContext: CarContext,
     private val session: CarScreenHost,
-    private val destination: Destination,
+    private var destination: Destination,
 ) : Screen(carContext), DefaultLifecycleObserver {
     private val deps get() = session.deps
-    /** The SDK's route (time, distance, traffic delay), or null when none was found. */
-    private var route: RouteOption? = null
     /** Why the destination couldn't be set, shown in place of the preview. */
     private var error: String? = null
     private var loading = true
@@ -74,8 +71,9 @@ class RoutePreviewScreen(
         // The route is asked for at once, while the host shows the loading preview; Back during this
         // still reaches onDestroy, which clears a route that finishes afterwards (§8, code review 2026-10-23).
         lifecycleScope.launch {
+            // Named first, so the arrival message and the recent say where it is too (§8.2).
+            destination = deps.places().named(destination)
             error = deps.guidance().setDestination(destination)
-            route = deps.guidance().currentRoute()
             loading = false
             invalidate()
             checkBridges()
@@ -94,13 +92,13 @@ class RoutePreviewScreen(
         if (line != bridgeLine) { bridgeLine = line; invalidate() }
     }
 
-    /** On screen: the watchdog and the zoom lock stand down for the SDK's route overview (§8). */
+    /** On screen: the map shows the whole route (§19.5). */
     override fun onStart(owner: LifecycleOwner) {
         session.surface.previewShowing = true
         showing = this
     }
 
-    /** Hidden (another screen over it, or leaving): the watchdog and the lock come back. */
+    /** Hidden (another screen over it, or leaving): the map follows the car again. */
     override fun onStop(owner: LifecycleOwner) {
         session.surface.previewShowing = false
         if (showing === this) showing = null
@@ -117,46 +115,33 @@ class RoutePreviewScreen(
 
     /**
      * The error message, the loading preview, "Couldn't find a route there", or the preview with
-     * one row (the SDK's route) or the fastest / energy-efficient pair (§8.3a) and Go.
+     * a row for each route (§8.3a) and Go.
      */
     override fun onGetTemplate(): Template {
         error?.let { return message(it) }
         val b = RoutePreviewNavigationTemplate.Builder().setHeader(CarUi.header(destination.title))
         if (loading) return b.setLoading(true).build()
-        val r = route ?: return message("Couldn't find a route there")
-        val items = ItemList.Builder()
         val choices = deps.guidance().choices.value
-        if (choices.isEmpty()) {
-            // One SDK route. The note says why there's no energy-efficient one when that was asked for
-            // ("Fastest route (energy-efficient routing isn't available: …)", §8.3a "never a dead end").
-            val note = deps.guidance().routeNote.value?.let { " · $it" }.orEmpty()
-            items.addItem(routeRow(r.seconds, r.meters, trafficText(r.delaySeverity) + note, second = bridgeLine))
-            items.setOnSelectedListener { }
-            items.setSelectedIndex(0)
-        } else {
-            // Fastest, energy-efficient and Google's alternatives (DESIGN.md §8.3a): the driver picks; the map shows the selected one.
-            // Android Auto allows no button on a route row, so the one Go names the selected route
-            // and the rows say which is selected (DESIGN.md §8.3a).
-            val sel = deps.guidance().selected.value.coerceIn(0, choices.size - 1)
-            choices.forEachIndexed { i, c ->
-                // A green tick on the selected route, an empty circle on the other: clear before Go.
-                val icon = if (choices.size == 1) null else routeIcon(selected = i == sel)
-                // The card's width is the host's; keep the text short so it wraps less: the route's
-                // name goes on the title line beside the time, the traffic on the line below.
-                // The selected route's low bridges, if any, take the queue line: only its geometry is known (§6.5).
-                val second = if (i == sel) bridgeLine ?: routeQueue(c.route) else routeQueue(c.route)
-                items.addItem(routeRow(c.route.seconds, c.route.meters, routeTraffic(c.route), icon, title = " · ${c.label}", second = second))
-            }
-            items.setSelectedIndex(sel)
-            items.setOnSelectedListener { i ->
-                lifecycleScope.launch {
-                    if (!deps.guidance().select(i)) {
-                        androidx.car.app.CarToast.makeText(carContext, "Couldn't switch to that route", androidx.car.app.CarToast.LENGTH_SHORT).show()
-                    }
-                    invalidate()
-                    checkBridges()
-                }
-            }
+        if (choices.isEmpty()) return message("Couldn't find a route there")
+        val items = ItemList.Builder()
+        // The fastest and the alternatives (DESIGN.md §8.3a, §19.6): the driver picks; the map shows the selected one first.
+        // Android Auto allows no button on a route row, so the one Go names the selected route
+        // and the rows say which is selected (DESIGN.md §8.3a).
+        val sel = deps.guidance().selected.value.coerceIn(0, choices.size - 1)
+        choices.forEachIndexed { i, c ->
+            // A green tick on the selected route, an empty circle on the other: clear before Go.
+            val icon = if (choices.size == 1) null else routeIcon(selected = i == sel)
+            // The card's width is the host's; keep the text short so it wraps less: the route's
+            // name goes on the title line beside the time, the traffic on the line below.
+            // On the selected route, what the driver should know first: no way round the low bridges, and which there are (§6.5, §19.6).
+            val warning = if (i == sel) listOfNotNull(deps.guidance().routeNote.value, bridgeLine).joinToString(" · ").ifEmpty { null } else null
+            items.addItem(routeRow(c.route.seconds, c.route.meters, routeTraffic(c.route), icon, title = " · ${c.label}", second = warning ?: routeQueue(c.route)))
+        }
+        items.setSelectedIndex(sel)
+        items.setOnSelectedListener { i ->
+            if (!deps.guidance().select(i)) CarToast.makeText(carContext, "Couldn't switch to that route", CarToast.LENGTH_SHORT).show()
+            invalidate()
+            lifecycleScope.launch { checkBridges() }
         }
         b.setItemList(items.build())
         b.setNavigateAction(
@@ -210,24 +195,17 @@ class RoutePreviewScreen(
     }
 
     /** First line after the distance: " · heavy traffic +12 min", so the routes can be compared (DESIGN.md §8.3a). */
-    private fun routeTraffic(r: io.autonav.alerts.nav.EcoRoutes.Route): String = trafficLine(r.traffic, r.delayMinutes)
+    private fun routeTraffic(r: io.autonav.alerts.nav.RouteInfo): String = trafficLine(r.traffic, r.delayMinutes)
 
     /**
-     * Second line: how far to the first queue Google projects for when you get there, and about
+     * Second line: how far to the first queue, and about
      * when ("Queue in 12 mi · ~20 min"), or "No queues expected" (DESIGN.md §8.3a).
      */
-    private fun routeQueue(r: io.autonav.alerts.nav.EcoRoutes.Route): String? {
+    private fun routeQueue(r: io.autonav.alerts.nav.RouteInfo): String? {
         val m = r.firstJamMeters
-        if (m == null) return if (r.traffic != io.autonav.alerts.nav.EcoRoutes.Traffic.UNKNOWN) "No queues expected" else null
+        if (m == null) return if (r.traffic != io.autonav.alerts.nav.RouteInfo.Traffic.UNKNOWN) "No queues expected" else null
         val mins = maxOf(r.minutesToFirstJam ?: 0, 1)
         return "Queue in ${CarUi.formatDistance(m, session.imperial)} · ~$mins min"
-    }
-
-    // The single SDK route keeps the SDK's own traffic level (§8.3a); only heavy and medium are worth a word.
-    private fun trafficText(severity: Int): String = when (severity) {
-        com.google.android.libraries.navigation.TimeAndDistance.DELAY_HEAVY -> " · heavy traffic"
-        com.google.android.libraries.navigation.TimeAndDistance.DELAY_MEDIUM -> " · some traffic"
-        else -> ""
     }
 
     /**
@@ -236,7 +214,7 @@ class RoutePreviewScreen(
      * 2026-11-01: a Go 0.2 s after the destination started guidance with no route under it).
      */
     fun go(): Boolean {
-        if (loading || route == null) return false
+        if (loading || deps.guidance().choices.value.isEmpty()) return false
         start(simulate = false)
         return true
     }
@@ -256,7 +234,7 @@ class RoutePreviewScreen(
                 App.appScope.async { runCatching { deps.places().remember(destination, destination.address) } }.await()
                 deps.eventLog().record(EventLog.Channel.NAV, "Guidance", "Places remember \"${destination.title}\"")
             }
-            // Only on a route the SDK confirmed (DESIGN.md §9.3); otherwise say so and stay on the preview (hard rule 2).
+            // Only on a route that was found (DESIGN.md §9.3); otherwise say so and stay on the preview (hard rule 2).
             if (!deps.guidance().startGuidance(simulate)) {
                 started = false
                 CarToast.makeText(carContext, carContext.getString(R.string.car_route_not_ready), CarToast.LENGTH_LONG).show()
@@ -268,7 +246,7 @@ class RoutePreviewScreen(
 
     companion object {
         /**
-         * The low-bridge line for the route now set in the SDK (DESIGN.md §6.5 "Warned on the route preview"), or null
+         * The low-bridge line for the route now shown (DESIGN.md §6.5 "Warned on the route preview"), or null
          * with none, no vehicle height or no route: the bridges that alert for the vehicle within 30 m of the route.
          * Shared by the preview and the reroute check in `NavSession`. Any thread; the maths runs on Default.
          */
@@ -277,9 +255,9 @@ class RoutePreviewScreen(
             val bridges = deps.pois().alertingBridges(s.vehicleHeightCm.takeIf { it > 0 }, s.bridgeMarginCm)
             if (bridges.isEmpty()) return null
             return withContext(kotlinx.coroutines.Dispatchers.Default) {
-                val points = deps.guidance().routePointsNow().map { io.autonav.alerts.core.geo.LatLngPoint(it.latitude, it.longitude) }
+                val points = deps.guidance().routePointsNow()
                 io.autonav.alerts.core.nav.RouteBridges.onRoute(points, bridges)?.let {
-                    BridgeWarning(it.count to it.lowestCm, bridgeLineText(it, s.units), bridgeLineText(it, s.units, spoken = true))
+                    BridgeWarning(it.count to it.lowestCm, bridgeLineText(it, s.units, s.heightIn), bridgeLineText(it, s.units, s.heightIn, spoken = true))
                 }
             }
         }
@@ -292,14 +270,15 @@ class RoutePreviewScreen(
 
         /**
          * The preview's low-bridge line (DESIGN.md §6.5): "Low bridge 6ft 3in in 3.2 mi", "3 low bridges, first in
-         * 3.2 mi, lowest 6ft 3in", or without a height when none is known; in the user's [units]. [spoken] gives it in
+         * 3.2 mi, lowest 6ft 3in", or without a height when none is known; the distance in [units], the height in [heightIn]. [spoken] gives it in
          * words for the reroute speech: "3 low bridges, the first in 3 miles, lowest 6 feet 3 inches".
          */
         internal fun bridgeLineText(
-            on: io.autonav.alerts.core.nav.RouteBridges.OnRoute, units: io.autonav.alerts.core.alerts.Units, spoken: Boolean = false,
+            on: io.autonav.alerts.core.nav.RouteBridges.OnRoute, units: io.autonav.alerts.core.alerts.Units,
+            heightIn: io.autonav.alerts.core.alerts.Units = units, spoken: Boolean = false,
         ): String {
             val imperial = units == io.autonav.alerts.core.alerts.Units.IMPERIAL
-            val h = on.lowestCm?.let { if (spoken) spokenHeight(it, imperial) else io.autonav.alerts.phone.heightText(it, units) }
+            val h = on.lowestCm?.let { if (spoken) spokenHeight(it, heightIn == io.autonav.alerts.core.alerts.Units.IMPERIAL) else io.autonav.alerts.phone.heightText(it, heightIn) }
             val d = if (spoken) io.autonav.alerts.core.alerts.AlertTemplateRenderer(units).spokenDistance(on.firstAlongM)
                 else CarUi.formatDistance(on.firstAlongM.roundToInt(), imperial)
             return when {
@@ -321,8 +300,8 @@ class RoutePreviewScreen(
             private set
 
         /** " · light traffic", " · heavy traffic +12 min" (the delay only when there is one), nothing when the traffic is unknown (§8.3a). */
-        internal fun trafficLine(traffic: io.autonav.alerts.nav.EcoRoutes.Traffic, delayMinutes: Int): String {
-            if (traffic == io.autonav.alerts.nav.EcoRoutes.Traffic.UNKNOWN) return ""
+        internal fun trafficLine(traffic: io.autonav.alerts.nav.RouteInfo.Traffic, delayMinutes: Int): String {
+            if (traffic == io.autonav.alerts.nav.RouteInfo.Traffic.UNKNOWN) return ""
             return " · ${traffic.name.lowercase()} traffic" + if (delayMinutes > 0) " +$delayMinutes min" else ""
         }
     }

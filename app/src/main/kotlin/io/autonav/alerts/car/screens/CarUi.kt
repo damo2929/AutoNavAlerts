@@ -126,6 +126,19 @@ object CarUi {
         Action.Builder().setIcon(icon(ctx, res)).apply { title?.let { setTitle(it) } }
             .apply { if (persistent) setFlags(Action.FLAG_IS_PERSISTENT) }.setOnClickListener(onClick).build()
 
+    /**
+     * An icon button in our own colours for day or night (DESIGN.md §8 "Action strip"): the host's stay dark by day with
+     * some of its themes. It takes a colour on one button of a strip only, the primary one. Persistent, as for [action].
+     */
+    fun dayNightAction(ctx: CarContext, @DrawableRes res: Int, onClick: () -> Unit): Action {
+        val look = io.autonav.alerts.map.MapboxPanels.context(ctx, 1f, ctx.isDarkMode)
+        fun colour(@androidx.annotation.ColorRes id: Int) = look.getColor(id).let { androidx.car.app.model.CarColor.createCustom(it, it) }
+        return Action.Builder()
+            .setIcon(CarIcon.Builder(IconCompat.createWithResource(ctx, res)).setTint(colour(com.mapbox.navigation.ui.components.R.color.colorOnSurface)).build())
+            .setBackgroundColor(colour(com.mapbox.navigation.ui.components.R.color.colorSurface))
+            .setFlags(Action.FLAG_IS_PERSISTENT or Action.FLAG_PRIMARY).setOnClickListener(onClick).build()
+    }
+
     /** How many rows the host lets a list show (6 if it won't say). */
     fun listLimit(ctx: CarContext): Int = runCatching {
         ctx.getCarService(androidx.car.app.constraints.ConstraintManager::class.java)

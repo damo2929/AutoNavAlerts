@@ -6,13 +6,12 @@ package io.autonav.alerts.nav
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.core.alerts.Fix
 import io.autonav.alerts.core.diag.DriveLog
@@ -117,7 +116,7 @@ object EstimateMapper {
 }
 
 /**
- * The raw location feed for the alert engine: the phone's fused location at the phone's own rate,
+ * The raw location feed for the alert engine: the phone's GPS at the phone's own rate,
  * the car's GPS while fresh, and the Navigation SDK's simulator on the bench, turned into the
  * engine's [Fix] by the core [FixEstimator] (DESIGN.md §10.1, §10.2, §10.6a, §10.7). Every
  * `Location` that reaches this class goes to the [DriveRecorder] (used or not); the feeds' state
@@ -143,7 +142,8 @@ class AdaptiveLocationSource @Inject constructor(
     private val eventLog: EventLog,
     private val driveRecorder: DriveRecorder,
 ) {
-    private val client = LocationServices.getFusedLocationProviderClient(context)
+    /** Android's own GPS, not Google's fused provider, so it works with microG or neither (§19.4). */
+    private val manager = context.getSystemService(LocationManager::class.java)
     private var thread: HandlerThread? = null
     /** The core heading and speed maths (§10.2, §10.6a); reset on every handover and simulation flip. */
     private val estimator = FixEstimator()
@@ -189,14 +189,17 @@ class AdaptiveLocationSource @Inject constructor(
     private val _stats = MutableStateFlow(LocationStats(GPS_HZ, 0.0, 0.0))
     val stats: StateFlow<LocationStats> = _stats
 
-    /** The fused provider's callback: runs on the `adaptive-location` thread's looper. Internal so the JVM tests can deliver phone fixes (§15.1). */
-    internal val callback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) {
+    /** The phone's GPS: runs on the `adaptive-location` thread. Internal so the JVM tests can deliver phone fixes (§15.1). */
+    internal val listener = object : LocationListener {
+        override fun onLocationChanged(loc: Location) {
             // Real GPS is recorded but not used during a simulated drive, nor while the car's GPS is the
             // live feed and fresh: the phone is only a backup (DESIGN.md §10.7).
             val unused = simulated || (usingCarLocation && carData.carLocationFresh())
-            for (loc in result.locations) if (unused) record(loc, LocationSource.PHONE, used = false, estimate = null) else onLocation(loc, LocationSource.PHONE)
+            if (unused) record(loc, LocationSource.PHONE, used = false, estimate = null) else onLocation(loc, LocationSource.PHONE)
         }
+
+        override fun onProviderDisabled(provider: String) = navLog("gps provider off")
+        override fun onProviderEnabled(provider: String) = navLog("gps provider on")
     }
 
     /**
@@ -264,7 +267,7 @@ class AdaptiveLocationSource @Inject constructor(
         carData.onLocation = null
         usingCarLocation = false
         phoneRequested = false
-        client.removeLocationUpdates(callback)
+        manager.removeUpdates(listener)
         thread?.quitSafely()
         thread = null
     }
@@ -279,10 +282,9 @@ class AdaptiveLocationSource @Inject constructor(
         if (phoneRequested) return
         phoneRequested = true
         val req = phoneRequest()
-        val interval = req.intervalMillis
-        client.removeLocationUpdates(callback)
-        runCatching { client.requestLocationUpdates(req, callback, looper) }.onFailure { navLog("request failed: ${it.message}") }
-        navLog("request interval=${interval}ms min=0")
+        val handler = Handler(looper)
+        runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, req, { handler.post(it) }, listener) }.onFailure { navLog("request failed: ${it.message}") }
+        navLog("request interval=${req.intervalMillis}ms min=0")
     }
 
     /** Forgets the track (handover, simulation on/off) and says so (§10.6a, §15.5). */
@@ -420,10 +422,11 @@ class AdaptiveLocationSource @Inject constructor(
          * GPS rate, which still refreshes the car map promptly after a restart; the phone's own rate, never
          * forced, and any faster fix the phone already delivers is taken rather than dropped.
          */
-        internal fun phoneRequest(): LocationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L / GPS_HZ)
+        internal fun phoneRequest(): LocationRequest = LocationRequest.Builder(1000L / GPS_HZ)
+            .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
             .setMinUpdateIntervalMillis(0)
+            .setMinUpdateDistanceMeters(0f)
             .setMaxUpdateDelayMillis(0)
-            .setWaitForAccurateLocation(false)
             .build()
 
         /** The natural GPS rate asked for; faster fixes the phone offers are accepted (DESIGN.md §10.2). */

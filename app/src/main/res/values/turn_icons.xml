@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Damien Dye
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- The speed within the limit and over it; lighter in the dark (values-night). -->
+    <color name="speed_ok">#FF181A1C</color>
+    <color name="speed_over">#BE3C30</color>
+    <!-- The number in the limit's sign, white with a red ring by day and night as at the roadside. -->
+    <color name="sign_number">#FF181A1C</color>
+    <!-- Mapbox's turn and lane pictures on Android Auto's turn card (DESIGN.md §19.5a): white, the ways not taken faint. -->
+    <style name="TurnIcons" parent="">
+        <item name="maneuverTurnIconColor">#FFFFFFFF</item>
+        <item name="maneuverTurnIconShadowColor">#66FFFFFF</item>
+    </style>
+    <!-- Mapbox's views on the car map (§19.5a): their own styles, light or dark by the car. -->
+    <style name="MapboxPanels" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

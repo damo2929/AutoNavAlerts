@@ -20,7 +20,6 @@ import io.autonav.alerts.core.contacts.ContactMatch
 import io.autonav.alerts.data.AppDatabase
 import io.autonav.alerts.data.ContactGeocodeEntity
 import io.autonav.alerts.diag.EventLog
-import io.autonav.alerts.nav.NavigatorHolder
 import io.autonav.alerts.places.PlacesSearch
 import io.autonav.alerts.places.SearchHit
 import io.autonav.alerts.settings.SettingsStore
@@ -69,7 +68,7 @@ class ContactsSourceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).allowMainThreadQueries().build()
     private val eventLog = EventLog(app)
-    private val places = PlacesSearch(NavigatorHolder(app, SettingsStore(app)), db, eventLog)
+    private val places = PlacesSearch(SettingsStore(app), db, eventLog)
     private val contacts = ContactsSource(app, db, places)
 
     init {

@@ -27,6 +27,9 @@ import io.autonav.alerts.data.PlaceKind
 import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.settings.AppSettings
+import io.autonav.alerts.nav.RouteOption
+import io.autonav.alerts.nav.routeChoices
+import io.autonav.alerts.nav.withRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,9 +41,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * More: POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
+ * More: satellite or map view, POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
  * with six the host slides the whole list on every live change, with five it only fades the change
- * (owner, bench, 2026-10-27 and 2026-12-24); Recents and Satellite are on the map screen. The GPS
+ * (owner, bench, 2026-10-27 and 2026-12-24); Recents are in Search. The GPS
  * and Alerts rows are live: a once-a-second ticker checks their text while the screen is visible and
  * re-sends the template **only when a line has changed** (the row titles don't change, so each
  * refresh is a host "refresh", not a new template). Re-sending an identical template made the host
@@ -63,7 +66,8 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         // Follows the settings, so a change made elsewhere (the map's pill, the phone) shows here,
         // and only a change re-sends the template (no shake, DESIGN.md §8).
         session.deps.settings().settings.onEach { s ->
-            val changed = s.mutedUntilMs != mutedUntil || (s.satelliteMap != satellite && !CarUi.surfaceTakesTaps(carContext))
+            // Mute is not here where the map has its own button for it.
+            val changed = s.satelliteMap != satellite || (!CarUi.surfaceTakesTaps(carContext) && s.mutedUntilMs != mutedUntil)
             mutedUntil = s.mutedUntilMs
             satellite = s.satelliteMap
             if (!changed) return@onEach
@@ -90,7 +94,7 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
 
     /** The lines that can change while the screen is open: mute state, the Alerts row, the GPS row. */
     private fun liveTexts(): List<String> {
-        val muted = mutedUntil > System.currentTimeMillis()
+        val muted = !CarUi.surfaceTakesTaps(carContext) && mutedUntil > System.currentTimeMillis()
         val stats = session.deps.location().stats.value
         val alerts = session.deps.alerts()
         // Speeds in the display units, like the speed panel (DESIGN.md §8.4).
@@ -116,31 +120,34 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         val muted = mutedUntil > System.currentTimeMillis()
         val live = liveTexts().also { liveKey = it }
         val list = ItemList.Builder()
-            .addItem(CarUi.parkedRow(carContext, "POI layers", R.drawable.ic_action_layers, "Only while parked") { screenManager.push(PoiLayersScreen(carContext, session)) })
-            .addItem(CarUi.row(carContext, live[0], if (muted) R.drawable.ic_action_volume_on else R.drawable.ic_action_volume_off) {
+            // Here as well as on the map, whose button shows only after a tap (owner, 2026-12-30, §8).
+            .addItem(CarUi.row(carContext, if (satellite) "Change to map view" else "Change to satellite view", R.drawable.ic_action_satellite) {
+                val on = !satellite
                 lifecycleScope.launch {
-                    // Mute silences speech only for 30 min; banners and cards still show (§12.3).
-                    val until = if (muted) 0L else System.currentTimeMillis() + 30 * 60_000L
-                    session.deps.settings().update { it.copy(mutedUntilMs = until) }
-                    mutedUntil = until
-                    invalidate()
+                    session.deps.settings().update { it.copy(satelliteMap = on) }
+                    screenManager.pop()
                 }
             })
-            .addItem(CarUi.row(carContext, "Route options", R.drawable.ic_action_navigate, "Avoid tolls, energy-efficient EV routes") {
+            .addItem(CarUi.parkedRow(carContext, "POI layers", R.drawable.ic_action_layers, "Only while parked") { screenManager.push(PoiLayersScreen(carContext, session)) })
+            .apply {
+                // The map's own sound button does this job where it takes taps (hard rule 2, §19.5a).
+                if (!CarUi.surfaceTakesTaps(carContext)) addItem(CarUi.row(carContext, live[0], if (muted) R.drawable.ic_action_volume_on else R.drawable.ic_action_volume_off) {
+                    lifecycleScope.launch {
+                        // Mute silences speech only for 30 min; banners and cards still show (§12.3).
+                        val until = if (muted) 0L else System.currentTimeMillis() + 30 * 60_000L
+                        session.deps.settings().update { it.copy(mutedUntilMs = until) }
+                        mutedUntil = until
+                        invalidate()
+                    }
+                })
+            }
+            .addItem(CarUi.row(carContext, "Route options", R.drawable.ic_action_navigate, "What to avoid") {
                 screenManager.push(RouteOptionsScreen(carContext, session))
             })
             .addItem(CarUi.row(carContext, "Alerts", R.drawable.ic_action_volume_on, live[1], live[2]) {
                 screenManager.push(AlertsRecordsScreen(carContext, session.deps.tts()))
             })
             .addItem(CarUi.row("GPS", live[3], live[4]))
-        // The map's own pill does this job where it takes taps (hard rule 2).
-        if (!CarUi.surfaceTakesTaps(carContext)) {
-            list.addItem(CarUi.row("Satellite map", image = CarUi.icon(carContext, R.drawable.ic_action_layers), toggle = Toggle.Builder { on ->
-                // Kept here at once: the next template must not show the old state (it snapped back).
-                satellite = on
-                lifecycleScope.launch { session.deps.settings().update { it.copy(satelliteMap = on) } }
-            }.setChecked(satellite).build()))
-        }
         return CarUi.list(CarUi.header("More"), list.build())
     }
 }
@@ -191,13 +198,13 @@ abstract class LoadingListScreen<T : Any>(carContext: CarContext, reloadOnResume
 }
 
 /**
- * Avoid tolls and energy-efficient EV routes (DESIGN.md §8.3a); used from the next route. Pushed
- * from More; a `ListTemplate` with a toggle per option. The same two settings as the phone's
- * Settings → Routing, so both always agree. Main thread; the settings update suspends on its own
+ * What a route avoids and allows (DESIGN.md §19.6 "route options"), a toggle each; used from the next route. Pushed from
+ * More, and its last row opens the [second] page: a head unit shows six rows at most while driving. The same settings as
+ * the phone's Settings → Routing, so they always agree. Main thread; the settings update suspends on its own
  * dispatcher. Re-sent only after a load or a change (hard rule 3).
  */
-class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenHost) : LoadingListScreen<AppSettings>(carContext) {
-    override val title = "Route options"
+class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenHost, private val second: Boolean = false) : LoadingListScreen<AppSettings>(carContext) {
+    override val title = if (second) "More route options" else "Route options"
 
     init {
         reload()
@@ -205,12 +212,14 @@ class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenH
 
     override suspend fun load(): AppSettings = session.deps.settings().current()
 
-    /** The two toggles. */
     override fun ItemList.Builder.addRows(items: AppSettings) {
-        addItem(CarUi.row("Avoid tolls", "Where there's a way round", toggle = Toggle.Builder { on -> update { it.copy(avoidTolls = on) } }.setChecked(items.avoidTolls).build()))
-        addItem(CarUi.row("Energy-efficient routes (EV)", "Least energy for an electric car",
-            toggle = Toggle.Builder { on -> update { it.copy(evEfficientRoutes = on) } }.setChecked(items.evEfficientRoutes).build()))
+        (if (second) RouteOption.SECOND_PAGE else RouteOption.FIRST_PAGE).forEach { o ->
+            addItem(CarUi.row(o.title, o.detail, toggle = Toggle.Builder { on -> update { it.withRoute(o, on) } }.setChecked(o in items.routeChoices).build()))
+        }
     }
+
+    override fun lastRow(items: AppSettings): Row? =
+        if (second) null else CarUi.row("More route options", "Borders, cash tolls and car-share lanes") { screenManager.push(RouteOptionsScreen(carContext, session, second = true)) }
 
     // Written to the store first, then read back, so the toggle shows what was actually saved.
     private fun update(change: (AppSettings) -> AppSettings) {
@@ -244,13 +253,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     init {
         reload()
-        // Posted, not run at once (lifecycleScope is Main.immediate): with the car already moving it would run
-        // before the push, and there would be no page to remove yet.
-        lifecycleScope.launch(Dispatchers.Main) {
-            session.deps.alerts().lastFix.first { it != null && it.speedMps > MOVING_MPS }
-            CarToast.makeText(carContext, "POI layers can only be changed while parked", CarToast.LENGTH_SHORT).show()
-            screenManager.remove(this@PoiLayersScreen)
-        }
+        closeOnMoving(session, "POI layers can only be changed while parked")
     }
 
     override suspend fun load(): List<PoiSetEntity> {
@@ -291,8 +294,6 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     private companion object {
         const val ICON_DP = 48
-        /** Above this the car is moving (the engine's own "stopped" mark, DESIGN.md §11). */
-        const val MOVING_MPS = 1.0
         val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_BRIDGE)
     }
 }
@@ -341,7 +342,7 @@ class AlertsRecordsScreen(carContext: CarContext, private val tts: NavTts) : Loa
 /**
  * Recents and favourites, with delete on the car screen (DESIGN.md §8.2); reloaded whenever it comes back on top.
  *
- * Pushed from Home's strip (free drive only) and from More; a `ListTemplate`. From car API 6 a
+ * Pushed from Search's "All recents"; a `ListTemplate`. From car API 6 a
  * row carries its own delete action and a tap navigates; below that a tap opens
  * [PlaceDetailScreen], which has Navigate and Remove. Favourites can't be removed here (§8.2:
  * Unfavourite or the phone app). Main thread; the place repository does its Room work on its

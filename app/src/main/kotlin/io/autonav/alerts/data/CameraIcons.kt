@@ -76,7 +76,7 @@ object CameraLooks {
      * The look for [iconId], or null when the icon is not one of ours to draw: a user-picked image, a zip
      * import's icon, a non-camera built-in, or a download bitmap while [ours] is off (the "From the
      * download" setting). [categoryCode] is the POI's category source code (an OV2 type name such as
-     * "GATSO" or "tSPECS", or an iGO type number); [speed] the POI's limit, already in the units shown.
+     * "GATSO" or "tSPECS"); [speed] the POI's limit, already in the units shown.
      */
     fun of(iconId: String, categoryCode: String?, speed: Int?, ours: Boolean): CameraLook? {
         val temporary = categoryCode != null && categoryCode.length > 1 && categoryCode[0] == 't' && categoryCode[1].isUpperCase()
@@ -97,15 +97,15 @@ object CameraLooks {
         return CameraLook(type, limit, temporary)
     }
 
-    /** An OV2 type name (any case, optional `t` prefix) or an iGO type number → the camera type; null if unknown. */
+    /** An OV2 type name (any case, optional `t` prefix) → the camera type; null if unknown. */
     fun typeOfCode(code: String): CameraType? {
         val c = if (code.length > 1 && code[0] == 't' && code[1].isUpperCase()) code.substring(1) else code
         return when (c.lowercase()) {
-            "gatso", "monitron", "truvelo", "1" -> CameraType.FIXED
-            "mobile", "5" -> CameraType.MOBILE
-            "specs", "4" -> CameraType.AVERAGE
-            "redlight", "3" -> CameraType.REDLIGHT
-            "redspeed", "11" -> CameraType.REDLIGHT_SPEED
+            "gatso", "monitron", "truvelo" -> CameraType.FIXED
+            "mobile" -> CameraType.MOBILE
+            "specs" -> CameraType.AVERAGE
+            "redlight" -> CameraType.REDLIGHT
+            "redspeed" -> CameraType.REDLIGHT_SPEED
             "pmobile" -> CameraType.PENDING
             else -> null
         }

@@ -3,7 +3,7 @@
 
 package io.autonav.alerts.car.screens
 
-import io.autonav.alerts.nav.EcoRoutes.Traffic
+import io.autonav.alerts.nav.RouteInfo.Traffic
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

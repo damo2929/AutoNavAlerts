@@ -19,15 +19,12 @@ class CarPlaceTest {
         Screen(1816, 1056, 1f, 12, 12), Screen(1816, 1056, 1f, 12, 636),
     )
 
-    @Test fun bothCamerasDrawTheCarAtTheOneSpot() {
+    @Test fun theCarIsInTheMiddleOfThePadding() {
         for (s in screens) {
             val p = s.place()
-            val free = p.padding(guiding = false)
-            val guided = p.padding(guiding = true)
-            // Free drive: the middle of the padding. Guidance: 70 dp above its bottom.
-            assertEquals("free ${s.h}", p.y.toFloat(), (free.top + s.h - free.bottom) / 2f, 1f)
-            assertEquals("guided ${s.h}", p.y.toFloat(), s.h - guided.bottom - 70 * s.d, 1f)
-            for (pad in listOf(free, guided)) assertEquals(p.x, (pad.left + s.w - pad.right) / 2f, 0.5f)
+            val pad = p.padding()
+            assertEquals("${s.h}", p.y.toFloat(), (pad.top + s.h - pad.bottom) / 2f, 1f)
+            assertEquals(p.x, (pad.left + s.w - pad.right) / 2f, 0.5f)
         }
     }
 
@@ -38,7 +35,7 @@ class CarPlaceTest {
         assertEquals(564, p.y)
     }
 
-    @Test fun everyScreenSizeHasOneSpotInBothModes() {
+    @Test fun everyScreenSizeHasOneSpot() {
         // Small to 1080p, the largest taken (owner), wide and upright, at every density a car sends (owner, 2026-12-26: "any screen size"),
         // with our map as the whole screen, its left part and its right part.
         val sizes = listOf(800 to 480, 1280 to 720, 1920 to 720, 1920 to 1080, 720 to 1280, 1080 to 1920)
@@ -48,11 +45,10 @@ class CarPlaceTest {
             for ((left, right) in listOf(12 to 12, 12 to w / 2, w / 2 to 12)) {
                 val p = Screen(w, h, d, left, right).place()
                 val at = "$w×$h @$d $left,$right"
-                val free = p.padding(false); val guided = p.padding(true)
+                val free = p.padding()
                 assertEquals(at, p.y.toFloat(), (free.top + h - free.bottom) / 2f, 1f)
-                assertEquals(at, p.y.toFloat(), h - guided.bottom - 70 * d, 1f)
                 assertEquals(at, (left + w - right) / 2f, p.x, 0f)
-                assertTrue(at, p.y > 88 * d && p.y < h && guided.top < h - guided.bottom && free.top < h - free.bottom)
+                assertTrue(at, p.y > 88 * d && p.y < h && free.top < h - free.bottom)
             }
         }
     }
@@ -62,8 +58,7 @@ class CarPlaceTest {
         val p = CarPlace.of(800, 480, 8, 8, 88, 96 + 64 + 8, 1f)
         assertEquals(288, p.y)
         assertTrue("clear of the banner", p.y + 24 <= 320)
-        assertEquals(288f, (p.padding(false).top + 480 - p.padding(false).bottom) / 2f, 1f)
-        assertEquals(288f, 480f - p.padding(true).bottom - 70, 1f)
+        assertEquals(288f, (p.padding().top + 480 - p.padding().bottom) / 2f, 1f)
     }
 
     @Test fun theAlertBannerNeverCoversTheCar() {

@@ -110,7 +110,7 @@ class PhoneHelpersTest {
         assertEquals(
             listOf(
                 Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
-                Manifest.permission.RECORD_AUDIO, PermState.CAR_SPEED, Manifest.permission.READ_CONTACTS,
+                PermState.CAR_SPEED, PermState.CAR_FUEL, Manifest.permission.READ_CONTACTS,
             ),
             PERMS.map { it.permission },
         )
@@ -124,7 +124,7 @@ class PhoneHelpersTest {
         // Fine location brings coarse; background location and contacts are asked for on their own.
         assertEquals(
             listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
-                Manifest.permission.RECORD_AUDIO, PermState.CAR_SPEED),
+                PermState.CAR_SPEED, PermState.CAR_FUEL),
             none.missingForeground(),
         )
         assertFalse(none.background)
@@ -133,8 +133,8 @@ class PhoneHelpersTest {
         assertTrue(all.missingForeground().isEmpty())
         assertTrue(all.background)
         // Only what's still missing is asked for.
-        val mostly = PermState(PERMS.associateWith { it.permission != Manifest.permission.RECORD_AUDIO })
-        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), mostly.missingForeground())
+        val mostly = PermState(PERMS.associateWith { it.permission != PermState.CAR_SPEED })
+        assertEquals(listOf(PermState.CAR_SPEED), mostly.missingForeground())
         assertTrue(mostly.granted(PERMS.first()))
     }
 

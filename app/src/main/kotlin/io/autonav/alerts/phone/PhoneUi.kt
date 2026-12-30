@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,10 +116,10 @@ internal fun Fold(title: String, summary: String, content: @Composable () -> Uni
     }
 }
 
-/** One row of `FilterChip`s, one per option, with the [selected] one filled; the shape of every either-or setting on the phone. */
+/** A row of `FilterChip`s that wraps when the phone is too narrow, one per option, with the [selected] one filled; the shape of every either-or setting on the phone. */
 @Composable
 internal fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T, spacing: Dp = 8.dp, onSelect: (T) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing)) {
         options.forEach { (value, label) -> FilterChip(selected == value, { onSelect(value) }, label = { Text(label) }) }
     }
 }

@@ -11,7 +11,7 @@ import org.junit.Test
 /**
  * The pure parts of [IconRepository] (DESIGN.md §7.1, §5.2, §5.2a): which icon ids count as camera icons
  * (drawn alone, never with a limit badge; owner 2026-10-23), which came with a download, the built-in pack in
- * picker order, and the built-in icon a PGW category gets by iGO code or OV2 type name.
+ * picker order, and the built-in icon a PGW category gets by OV2 type name.
  */
 class IconIdsTest {
     @Test fun builtInPackIsInPickerOrder() {
@@ -51,16 +51,8 @@ class IconIdsTest {
         }
     }
 
-    @Test fun igoTypeCodesPickTheirCamera() {
-        val pgw = PoiSourceType.PGW
-        assertEquals(IconRepository.CAMERA_FIXED, IconRepository.pgwIconFor("1", pgw))
-        assertEquals(IconRepository.CAMERA_REDLIGHT, IconRepository.pgwIconFor("3", pgw))
-        assertEquals(IconRepository.CAMERA_AVERAGE, IconRepository.pgwIconFor("4", pgw))
-        assertEquals(IconRepository.CAMERA_MOBILE, IconRepository.pgwIconFor("5", pgw))
-        assertEquals(IconRepository.CAMERA_REDLIGHT_SPEED, IconRepository.pgwIconFor("11", pgw))
-        // An unknown code becomes a "Type N" category with the fixed-camera icon (§5.2).
-        assertEquals(IconRepository.CAMERA_FIXED, IconRepository.pgwIconFor("2", pgw))
-        assertEquals(IconRepository.CAMERA_FIXED, IconRepository.pgwIconFor("", pgw))
+    @Test fun anUnknownCodeGetsTheFixedCamera() {
+        for (code in listOf("1", "LASER", "")) assertEquals(code, IconRepository.CAMERA_FIXED, IconRepository.pgwIconFor(code, PoiSourceType.PGW))
     }
 
     @Test fun ov2TypeNamesPickTheirCameraWithOrWithoutTheTemporaryPrefix() {

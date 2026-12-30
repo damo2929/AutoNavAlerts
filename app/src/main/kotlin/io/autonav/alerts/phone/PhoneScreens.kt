@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,12 +72,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.CommonStatusCodes
-import com.google.android.gms.common.api.Scope
-import com.google.android.libraries.navigation.NavigationApi
+import io.autonav.alerts.alerts.NavTts
+import io.autonav.alerts.alerts.SpeechProblem
+import io.autonav.alerts.car.screens.heightUnitName
 import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.ResolvedPoi
 import io.autonav.alerts.core.alerts.AlertKind
@@ -95,16 +93,19 @@ import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.ReportKind
 import io.autonav.alerts.data.ReportStatus
-import io.autonav.alerts.reports.Transcriber
 import io.autonav.alerts.data.StageCols
 import io.autonav.alerts.diag.DiagFiles
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.pgw.ReportSubmitWorker
 import io.autonav.alerts.reports.CameraReportRepository
+import io.autonav.alerts.nav.CarDataSource
+import io.autonav.alerts.settings.HeightUnits
+import io.autonav.alerts.settings.Vehicles
+import io.autonav.alerts.settings.FuelType
 import io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MAX_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MIN_ALERT_LEAD_SECONDS
-import io.autonav.alerts.settings.MapsKeyCreator
+import io.autonav.alerts.settings.MapboxAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,7 +113,6 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
-import io.autonav.alerts.core.pgw.PgwDownload
 import io.autonav.alerts.core.poi.DirectionType
 import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.settings.AppSettings
@@ -120,10 +120,12 @@ import io.autonav.alerts.settings.CameraIconStyle
 import io.autonav.alerts.settings.PgwState
 import io.autonav.alerts.settings.SettingsBackup
 import io.autonav.alerts.settings.SpeedSource
+import io.autonav.alerts.nav.routeChoices
+import io.autonav.alerts.nav.withRoute
 
 // The phone app's screens (DESIGN.md §13; every setting in docs/SETTINGS.md), hosted one per tab
 // by MainActivity, plus the cards and dialogs they use. Camera reports are reviewed and sent from
-// here only, never in the car (AGENTS.md §3.1 rule 8). The Maps key is the user's own, saved by
+// here only, never in the car (AGENTS.md §3.1 rule 8). The Mapbox token is the user's own, saved by
 // the setup sections; there is no built-in or fallback key (rule 5; DESIGN.md §1.4).
 //
 // The composables in the order they appear on the phone (tab, then top to bottom):
@@ -160,35 +162,24 @@ import io.autonav.alerts.settings.SpeedSource
 // --- Setup -------------------------------------------------------------------------------------
 
 /**
- * The setup steps (Maps key, permissions, navigation terms, Android Auto), shown at the top of the
- * Settings tab (DESIGN.md §13 item 1; docs/SETTINGS.md §2). Emits its sections into the caller's
- * scrolling column. Once setup is complete (key saved, foreground permissions and background
- * location granted, terms accepted) the four sections fold into one "Setup" row with Show.
+ * The setup steps (Mapbox account, permissions, Android Auto), shown at the top of the Settings tab (DESIGN.md §13
+ * item 1, §19.7a; docs/SETTINGS.md §2). Emits its sections into the caller's scrolling column. Once setup is complete
+ * the sections fold into one "Setup" row with Show.
  *
- * Upholds AGENTS.md §3.1 rule 5: the key is the user's own, pasted or created in their account,
- * with no fallback; and the only Navigation SDK call here (the terms dialog) is disabled until a
- * key is saved, so nothing reaches the SDK before `applyApiKey()` (DESIGN.md §1.4).
+ * Upholds AGENTS.md §3.1 rule 5: the account is the user's own, with no fallback.
  *
- * State: `refresh` re-reads the key, terms and permission state after each result and whenever
- * the Activity resumes (the user may have changed things in Android settings).
+ * State: `refresh` re-reads the account and permission state after each result and whenever the Activity resumes (the
+ * user may have changed things in Android settings).
  */
 @Composable
 private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
-    var keyText by remember { mutableStateOf("") }
-    var hasKey by remember { mutableStateOf(false) }
-    var termsOk by remember { mutableStateOf(false) }
-    var termsAcceptedAt by remember { mutableStateOf<Long?>(null) }
-    var termsMessage by remember { mutableStateOf<String?>(null) }
+    var loggedIn by remember { mutableStateOf(false) }
     var askedOnce by remember { mutableStateOf(false) }
     LaunchedEffect(refresh) {
-        hasKey = deps.settings.mapsApiKey() != null
-        // An acceptance the SDK already remembers is copied into our own record, so it sticks.
-        if (deps.navigator.sdkTermsAccepted()) deps.navigator.recordTermsAccepted()
-        termsOk = deps.navigator.termsAccepted()
-        termsAcceptedAt = deps.settings.navTermsAcceptedAt()
+        loggedIn = deps.settings.mapboxToken() != null
     }
     // Refresh statuses when returning from the permission dialog or system Settings.
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
@@ -198,30 +189,16 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
 
     // Re-read on every result and whenever the app comes back to the front (e.g. from Settings).
     val st = remember(refresh) { PermState.read(ctx) }
-    // Setup done: the four sections fold into one row, so the settings start at the top (DESIGN.md §13 item 1).
-    val complete = hasKey && termsOk && st.missingForeground().isEmpty() && st.background
+    // Setup done: the sections fold into one row, so the settings start at the top (DESIGN.md §13 item 1).
+    val complete = loggedIn && st.missingForeground().isEmpty() && st.background
     var showSetup by remember { mutableStateOf(false) }
     if (complete) Section("Setup") {
-        ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Maps key saved, permissions allowed, navigation terms accepted.", Modifier.weight(1f)) }
+        ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Logged in to Mapbox, permissions allowed.", Modifier.weight(1f)) }
     }
     if (complete && !showSetup) return
 
-    // Step 0 (DESIGN.md §13 item 1): the user's own key, or nothing. No built-in or fallback key exists (AGENTS.md §3.1 rule 5; DESIGN.md §1.4).
-    Section("Google Maps API key") {
-        if (hasKey) Ok("✓ Your key is saved.")
-        else Err("No key yet: the map, search and navigation won't work until you add one.")
-        CreateKeyWithGoogle(activity, deps, onCreated = { refresh++ })
-        HorizontalDivider()
-        Help("Or paste a key you already have. It needs the Navigation SDK, Maps SDK for Android and Places API (New); the Routes API adds other routes and energy-efficient ones.")
-        OutlinedTextField(keyText, { keyText = it }, label = { Text("API key") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Save stores the key Keystore-encrypted; keyChanged() makes the SDK and Places re-apply it on next use (DESIGN.md §1.4).
-            Btn("Save key", scope, enabled = keyText.isNotBlank()) { deps.saveKey(keyText); keyText = ""; refresh++ }
-            // Remove leaves the app with no key at all: map, search and navigation stop until one is added again (rule 5).
-            if (hasKey) Btn("Remove", scope, outlined = true) { deps.saveKey(null); refresh++ }
-        }
-    }
+    // Step 0 (DESIGN.md §13 item 1): the user's own account, or nothing (AGENTS.md §3.1 rule 5).
+    MapboxAccountSection(activity, deps, onChanged = { refresh++ })
 
     // Steps 1 to 3 (DESIGN.md §13 item 1; docs/SETTINGS.md §2 "Permissions"): foreground grants in one request, background location after.
     Section("Permissions") {
@@ -247,31 +224,7 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         Help("\"All the time\" keeps camera alerts working while another app (like music) fills the car screen.")
     }
 
-    // Step 4 (DESIGN.md §13 item 1). The dialog is a Navigation SDK call, so the button stays disabled until a key is saved: no SDK call before applyApiKey() (DESIGN.md §1.4; AGENTS.md §3.1 rule 5).
-    Section("Navigation terms") {
-        if (termsOk) {
-            Ok("✓ Accepted" + (termsAcceptedAt?.let { " on " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "") +
-                ". You won't be asked again.")
-        } else {
-            Text("Google's navigation terms must be accepted on the phone before using the car screen.")
-            termsMessage?.let { Err(it) }
-            if (!hasKey) Help("Add your Google Maps API key above first.")
-            Button(enabled = hasKey, onClick = {
-                termsMessage = null
-                runCatching {
-                    NavigationApi.showTermsAndConditionsDialog(activity, "AutoNavAlerts") { accepted ->
-                        if (accepted) {
-                            // Record it ourselves too, so it's a one-time step.
-                            scope.launch { deps.navigator.recordTermsAccepted(); refresh++ }
-                            termsOk = true
-                        } else termsMessage = "You declined the terms. Navigation can't start until they're accepted."
-                    }
-                }.onFailure { termsMessage = "Couldn't open the terms: ${it.message}" }
-            }) { Text("Review and accept") }
-        }
-    }
-
-    // Step 5 (DESIGN.md §13 item 1): developer mode and Unknown sources are only for sideloaded developer builds; a Play install needs neither.
+    // Step 4 (DESIGN.md §13 item 1): developer mode and Unknown sources are only for sideloaded developer builds; a Play install needs neither.
     Section("Android Auto") {
         Text("Installed from Google Play? There is nothing to turn on: pick AutoNavAlerts as your navigation app on the car screen. " +
             "A sideloaded developer build also needs Android Auto's developer mode (tap the version number repeatedly) " +
@@ -293,7 +246,7 @@ private fun CarConnectionSection() {
         "Installed from Google Play (the internal-testing link): nothing to turn on in Android Auto.",
         "Sideloaded developer build only: in Android Auto settings tap Version about 10 times for developer mode, then ⋮ → Developer settings → tick Unknown sources.",
         "Android Auto → Customise Launcher → make sure AutoNavAlerts is ticked (a sideloaded build is not kept in this list; that doesn't stop it appearing on the car).",
-        "Open AutoNavAlerts on the phone once: Maps key saved, permissions allowed, navigation terms accepted.",
+        "Open AutoNavAlerts on the phone once: logged in to Mapbox, permissions allowed.",
         "Connect to the car: a data cable for a wired car, or Bluetooth and Wi-Fi on for wireless. Open the car's app grid and pick AutoNavAlerts.",
         "Not there? Android Auto only picks up a newly installed or updated app when it next connects: disconnect and reconnect once.",
         "Still missing: Android settings → Apps → Android Auto → Force stop, then reconnect.",
@@ -312,127 +265,6 @@ private fun CarConnectionSection() {
 }
 
 /**
- * "Create a key with my Google account" (DESIGN.md §13.1): asks for the cloud-platform scope with a
- * Google account on the phone, then [MapsKeyCreator] makes the project, links billing, turns the APIs
- * on and creates a restricted key. The access token is only kept in memory while this screen is open.
- */
-@Composable
-private fun CreateKeyWithGoogle(activity: Activity, deps: PhoneDeps, onCreated: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val auth = remember { Identity.getAuthorizationClient(activity) }
-    var confirm by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf<String?>(null) }
-    var done by remember { mutableStateOf<String?>(null) }
-    var stop by remember { mutableStateOf<MapsKeyCreator.Stop?>(null) }
-    var token by remember { mutableStateOf<String?>(null) }
-
-    // Runs DESIGN.md §13.1 steps 1 to 5 with the token; [billing] is the account the user picked when they had several. Each step is safe to repeat, so Try again carries on.
-    fun createWith(accessToken: String, billing: String? = null) {
-        token = accessToken
-        busy = true; stop = null; done = null
-        scope.launch {
-            try {
-                val c = deps.keyCreator.create(accessToken, billing) { progress = it }
-                deps.saveKey(c.key)
-                done = "✓ Key created in your Google Cloud project ${c.projectId} and saved."
-                onCreated()
-            } catch (e: MapsKeyCreator.Stop) {
-                stop = e
-            } catch (e: Exception) {
-                stop = MapsKeyCreator.Stop.Refused("Couldn't create the key: ${e.message ?: e.javaClass.simpleName}", null)
-            } finally {
-                busy = false; progress = null
-            }
-        }
-    }
-
-    // Maps a Google Identity failure to the message and buttons DESIGN.md §13.1 "Errors" asks for.
-    fun signInProblem(e: Exception): MapsKeyCreator.Stop {
-        val code = (e as? ApiException)?.statusCode
-        // An unregistered app comes back as DEVELOPER_ERROR, or as INTERNAL_ERROR with UNREGISTERED_ON_API_CONSOLE.
-        val unregistered = code == CommonStatusCodes.DEVELOPER_ERROR || e.message.orEmpty().contains("UNREGISTERED", ignoreCase = true)
-        return when {
-            unregistered -> MapsKeyCreator.Stop.NotSetUp()
-            code == CommonStatusCodes.CANCELED -> MapsKeyCreator.Stop.Refused("Google sign-in was cancelled.", null)
-            else -> MapsKeyCreator.Stop.Refused("Google sign-in failed${code?.let { " (code $it)" } ?: ""}: ${e.message.orEmpty()}", null)
-        }
-    }
-
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        runCatching { auth.getAuthorizationResultFromIntent(result.data) }
-            .onSuccess { r ->
-                val t = r.accessToken
-                if (t != null) createWith(t) else stop = MapsKeyCreator.Stop.Refused("Google didn't return access.", null)
-            }
-            .onFailure { stop = signInProblem(it as? Exception ?: Exception(it)) }
-    }
-
-    fun signIn() {
-        stop = null
-        // The scope on its own (DESIGN.md §13.1): with the default "include granted scopes" Google merged
-        // this app's older grants into the request and refused it ("Incremental auth is not allowed").
-        val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(MapsKeyCreator.SCOPE)))
-            .setOptOutIncludingGrantedScopes(true)
-            .build()
-        auth.authorize(request)
-            .addOnSuccessListener { r ->
-                val pending = r.pendingIntent
-                if (r.hasResolution() && pending != null) launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-                else r.accessToken?.let { createWith(it) }
-            }
-            .addOnFailureListener { stop = signInProblem(it) }
-    }
-
-    Help("Let the app make your own key in your own Google Cloud account, using a Google account on this phone.")
-    // An unregistered app disables the button for the rest of the visit: pressing again only showed the account picker and failed the same way (DESIGN.md §13.1 Errors).
-    Button(enabled = !busy && stop !is MapsKeyCreator.Stop.NotSetUp, onClick = { confirm = true }) {
-        Text(if (busy) "Creating key…" else "Create a key with my Google account")
-    }
-    progress?.let { Help(it) }
-    done?.let { Ok(it) }
-    stop?.let { s ->
-        Err(s.message.orEmpty())
-        when (s) {
-            is MapsKeyCreator.Stop.ChooseBilling -> s.accounts.forEach { a ->
-                OutlinedButton(onClick = { token?.let { createWith(it, a.name) } ?: signIn() }) { Text(a.displayName) }
-            }
-            is MapsKeyCreator.Stop.NoBilling -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.BILLING_CREATE_URL) }) { Text("Add billing account") }
-                Button(onClick = { signIn() }) { Text("Try again") }
-            }
-            is MapsKeyCreator.Stop.NotSetUp -> Unit // the guided steps below open instead
-            is MapsKeyCreator.Stop.Refused -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                s.consoleUrl?.let { url ->
-                    OutlinedButton(onClick = { activity.openUrl(url) }) { Text("Open in Google Cloud") }
-                }
-                Button(onClick = { signIn() }) { Text("Try again") }
-            }
-        }
-    }
-
-    // The guided set-up (DESIGN.md §13.2) opens by itself when sign-in isn't registered; otherwise it's collapsed under a toggle.
-    var guided by remember { mutableStateOf(false) }
-    LaunchedEffect(stop) { if (stop is MapsKeyCreator.Stop.NotSetUp) guided = true }
-    TextButton(onClick = { guided = !guided }) {
-        Text((if (guided) "▲ " else "▼ ") + "Set it up yourself in Google Cloud (step by step)")
-    }
-    if (guided) GuidedKeySetup(activity, deps, onSaved = { done = "✓ Key saved."; stop = null; onCreated() })
-
-    // Says what will be made in the user's Google Cloud, and that Google may charge, before anything starts (DESIGN.md §13.1).
-    if (confirm) ConfirmDialog("Create your Maps key?", "Continue", onConfirm = { confirm = false; signIn() }, onDismiss = { confirm = false }) {
-        Text("After you choose a Google account, the app will, in that account's Google Cloud:\n\n" +
-            "• create a project called \"AutoNavAlerts\" (or reuse it)\n" +
-            "• link it to your billing account\n" +
-            "• turn on the Navigation SDK, Maps SDK for Android, Places API (New) and Routes API\n" +
-            "• create a key that only this app can use\n\n" +
-            "Google Maps needs a billing account, and Google may charge for use beyond its free allowance. " +
-            "Only the key is kept on this phone, never your Google sign-in.")
-    }
-}
-
-/**
  * One line of the Permissions card (docs/SETTINGS.md §2): its [label], the [permission] whose grant it shows, the first
  * Android that has it ([minSdk]; older ones count it as granted) and what Allow [asks] for (fine location brings coarse).
  */
@@ -446,8 +278,8 @@ internal val PERMS = listOf(
     Perm("Location (needed)", Manifest.permission.ACCESS_FINE_LOCATION, asks = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
     BACKGROUND,
     Perm("Notifications (needed for alerts behind other apps)", Manifest.permission.POST_NOTIFICATIONS, minSdk = 33),
-    Perm("Microphone (spoken report comments)", Manifest.permission.RECORD_AUDIO),
     Perm("Car speed (speed panel uses the car's own speed)", PermState.CAR_SPEED),
+    Perm("Car fuel type (turns on EV mode in an electric car)", PermState.CAR_FUEL),
     CONTACTS,
 )
 
@@ -466,8 +298,100 @@ internal class PermState(private val ok: Map<Perm, Boolean>) {
 
         /** Android Auto's runtime permission for the car's speed (CarInfo speed listener). */
         const val CAR_SPEED = "com.google.android.gms.permission.CAR_SPEED"
+        /** Android Auto's runtime permission for the car's fuel type (DESIGN.md §10.6b). */
+        const val CAR_FUEL = "com.google.android.gms.permission.CAR_FUEL"
     }
 }
+
+/**
+ * The user's own Mapbox account (DESIGN.md §19.7a): log in on Mapbox's page in the browser, copy a public token,
+ * paste it here. The token is checked before it is saved, and the account that pays is shown. The
+ * clipboard is read only when Paste is pressed.
+ */
+@Composable
+private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableStateOf(0) }
+    var loggedIn by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf<String?>(null) }
+    var typed by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    LaunchedEffect(refresh) {
+        loggedIn = deps.settings.mapboxToken() != null
+        account = deps.settings.mapboxAccount()
+    }
+    suspend fun logIn(token: String) {
+        checking = true
+        problem = (deps.mapbox.logIn(token) as? MapboxAccount.Result.Refused)?.reason
+        checking = false
+        if (problem == null) { typed = ""; deps.mapboxNav.accountChanged(); onChanged() }
+        refresh++
+    }
+
+    Section("Mapbox account") {
+        if (loggedIn) {
+            Ok(account?.let { "✓ Billed to the Mapbox account $it." } ?: "✓ Your Mapbox token is saved.")
+            Btn("Log out", scope, outlined = true) { deps.mapbox.logOut(); deps.mapboxNav.accountChanged(); problem = null; refresh++; onChanged() }
+            Help("This removes the token from this phone. To delete the token itself, use Mapbox's site.")
+            // Mapbox's terms: whoever uses the app can turn its usage statistics off (DESIGN.md §19.5).
+            var telemetry by remember { mutableStateOf(com.mapbox.common.TelemetryUtils.getEventsCollectionState()) }
+            SwitchRow("Share usage statistics with Mapbox", telemetry) { v -> telemetry = v; com.mapbox.common.TelemetryUtils.setEventsCollectionState(v, null) }
+        } else {
+            Err("Not logged in yet.")
+            Help("Maps, search and routes are billed to your own Mapbox account. Each month has a free amount. " +
+                "Mapbox has no spending limit, so check your use on its site.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { activity.openUrl(MapboxAccount.LOGIN_URL) }) { Text("Log in to Mapbox") }
+                OutlinedButton(onClick = { activity.openUrl(MapboxAccount.SIGN_UP_URL) }) { Text("Create an account") }
+            }
+            Help("After logging in, create a token called AutoNavAlerts and copy it. If Mapbox won't let you create one, copy your default public token.")
+            Btn(if (checking) "Checking…" else "Paste token", scope, enabled = !checking) {
+                val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+                logIn(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty())
+            }
+            OutlinedTextField(typed, { typed = it }, label = { Text("Or type the token") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
+            if (typed.isNotBlank()) Btn("Save token", scope, enabled = !checking) { logIn(typed) }
+        }
+        problem?.let { Err(it) }
+    }
+}
+
+/**
+ * Shown only while the phone can't speak (DESIGN.md §12.3 "No speech engine, or no voice"; docs/SETTINGS.md §1.2): what
+ * is missing and the way to get it. Looked for again whenever the app comes back to the front.
+ */
+@Composable
+private fun SpeechSection(deps: PhoneDeps) {
+    val ctx = LocalContext.current
+    val problem by deps.tts.problem.collectAsState()
+    LifecycleResumeEffect(Unit) { deps.tts.recheck(); onPauseOrDispose { } }
+    // Android has no public name for its speech page; a phone without it gets its main settings.
+    fun open(intent: Intent) = runCatching { ctx.startActivity(intent) }.isSuccess
+    fun openSpeechSettings() { open(Intent("com.android.settings.TTS_SETTINGS")) || open(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+    when (problem) {
+        null -> Unit
+        SpeechProblem.NO_ENGINE -> Section("Speech") {
+            Err("This phone has no text-to-speech engine, so alerts and directions can't be spoken.")
+            Help("Alerts still show and beep. Install a text-to-speech app from your app store, then choose it in Android's text-to-speech settings.")
+            OutlinedButton(onClick = ::openSpeechSettings) { Text("Open text-to-speech settings") }
+        }
+        SpeechProblem.NO_VOICE -> Section("Speech") {
+            Err("This phone's speech engine has no voice installed, so alerts and directions can't be spoken.")
+            Help("Alerts still show and beep. Install the voice, then come back here.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    if (!open(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(deps.tts.voicelessEngine))) openSpeechSettings()
+                }) { Text("Install the voice") }
+                OutlinedButton(onClick = ::openSpeechSettings) { Text("Speech settings") }
+            }
+        }
+    }
+}
+
+/** For a password or a token: the dots hide it only in the field, so the keyboard is told too, or it suggests and learns it (§13). */
+private val SECRET_KEYS = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
 
 /** One ✓ / ✗ line in the Permissions section (docs/SETTINGS.md §2 "Permission lines"). */
 @Composable
@@ -475,72 +399,10 @@ private fun PermLine(label: String, ok: Boolean) {
     Text((if (ok) "✓ " else "✗ ") + label, color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
 }
 
-/** Saves (or with null removes) the Maps key and tells the Navigation SDK, the one way a key changes from the phone (DESIGN.md §1.4 "Changing the key"). */
-private suspend fun PhoneDeps.saveKey(key: String?) {
-    settings.setMapsApiKey(key)
-    navigator.keyChanged()
-}
-
 /** Opens this app's page in Android settings, for when Android has stopped showing the permission prompt. */
 private fun openAppSettings(ctx: Context) {
     ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
-/**
- * The guided set-up (DESIGN.md §13.2): the user does each step in Google Cloud in their browser,
- * signed in to their own account, then pastes the key. Needs no registration of this app.
- */
-@Composable
-private fun GuidedKeySetup(activity: Activity, deps: PhoneDeps, onSaved: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val sha1 = remember { deps.keyCreator.signingSha1() }
-    var pasteMessage by remember { mutableStateOf<String?>(null) }
-    fun copy(label: String, text: String) =
-        activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
-
-    @Composable
-    fun Step(n: Int, text: String, buttons: @Composable () -> Unit) {
-        Text("$n. $text", style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-    }
-    // The usual step: one Open button for its Console page.
-    @Composable
-    fun Step(n: Int, text: String, url: String) = Step(n, text) { OutlinedButton(onClick = { activity.openUrl(url) }) { Text("Open") } }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Help("Each Open button shows the page in your browser, signed in to your Google account. Do the steps in order: " +
-            "Google Cloud applies each page to the project you created in step 1.")
-        Step(1, "Create a project, for example \"AutoNavAlerts\".", MapsKeyCreator.CONSOLE_PROJECT_CREATE)
-        Step(2, "Link a billing account to it (add one first if you have none). Google Maps needs billing.", MapsKeyCreator.CONSOLE_BILLING)
-        Step(3, "Turn on these APIs: press Enable on each page. The Routes API is optional: it adds other routes to the preview, and energy-efficient ones.") {
-            OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_NAVIGATION) }) { Text("Navigation SDK") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_MAPS_ANDROID) }) { Text("Maps SDK for Android") }
-            OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_PLACES) }) { Text("Places API (New)") }
-        }
-        OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_ROUTES) }) { Text("Routes API") }
-        Step(4, "Create credentials → API key. Then edit the key: under Application restrictions pick Android apps and add this " +
-            "app's package name and SHA-1; under API restrictions pick the APIs from step 3.", MapsKeyCreator.CREDENTIALS_URL)
-        Help("Package: ${activity.packageName}")
-        // The SHA-1 of the certificate this APK is signed with, read from PackageManager, so the key's restriction matches this build (DESIGN.md §13.3).
-        Help("SHA-1: $sha1")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { copy("Package name", activity.packageName) }) { Text("Copy package") }
-            OutlinedButton(onClick = { copy("SHA-1", sha1) }) { Text("Copy SHA-1") }
-        }
-        // Only a string shaped like a Google key (AIza + 35 characters) is saved (DESIGN.md §13.2 step 5).
-        Step(5, "Copy the key in Google Cloud, then come back here.") {
-            Button(onClick = {
-                val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
-                val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString()?.trim().orEmpty()
-                if (MapsKeyCreator.looksLikeKey(text)) scope.launch { deps.saveKey(text); pasteMessage = null; onSaved() }
-                else pasteMessage = "The clipboard doesn't hold a Google API key (they start with \"AIza\"). Copy the key in Google Cloud first."
-            }) { Text("Paste key from clipboard") }
-        }
-        pasteMessage?.let { Err(it) }
-    }
 }
 
 // --- POI sets ----------------------------------------------------------------------------------
@@ -583,7 +445,7 @@ fun PoiSetsScreen(deps: PhoneDeps) {
 
 /**
  * The Bridges tab (DESIGN.md §6.5; docs/SETTINGS.md): PocketGPSWorld's low bridges, one set per signed height. Shows
- * the vehicle the alerts are judged against (set in Settings → Vehicle and low bridges), the installed and site
+ * the vehicle the alerts are judged against (set in Settings → Low bridges), the installed and site
  * versions with the last result, the **Download low bridges** button (skips when already up to date; refused while
  * navigating, by `PgwBridgeWorker`) and the bridge sets lowest first, each a [SetCard] like the other tabs. Uses the
  * camera login from the Cameras tab (hard rule 6: the member's own; the data stays on this phone).
@@ -605,8 +467,9 @@ fun BridgesScreen(deps: PhoneDeps) {
             item {
                 Text("Low bridges", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
                 Section("Your vehicle") {
-                    if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Vehicle and low bridges.", color = MaterialTheme.colorScheme.primary)
-                    else Text("${heightText(vehicle, settings.units)} + ${marginText(settings.bridgeMarginCm, settings.units)} safety height")
+                    if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
+                    else Text("${heightText(vehicle, settings.heightIn)} + ${marginText(settings.bridgeMarginCm, settings.heightIn)} safety height")
+                    if (vehicle != null && settings.vehicles.needsHeight) Help("Your last vehicle is new. Check its height in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge heights alert for your vehicle; the rest show on the map only.")
                 }
                 Section("PocketGPSWorld") {
@@ -655,7 +518,7 @@ internal fun heightCmFromMetres(metres: String): Int? =
     metres.trim().replace(',', '.').toDoubleOrNull()?.let { (it * 100).roundToInt() }?.takeIf { it in 1..600 }
 
 /**
- * Settings → Vehicle and low bridges (DESIGN.md §6.5; docs/SETTINGS.md): the vehicle height in the user's units
+ * Settings → Low bridges (DESIGN.md §6.5; docs/SETTINGS.md): the vehicle height in the user's units
  * (feet and inches, or metres; Clear sets none, so no bridge alerts), the safety height slider (0 to 1 m), and
  * **Force re-download low bridges** (whatever the site's version; refused while navigating by `PgwBridgeWorker`).
  */
@@ -664,16 +527,24 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
     var hasLogin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { hasLogin = deps.settings.pgwCredentials() != null }
     val current = s.vehicleHeightCm.takeIf { it > 0 }
+    // The unit the height is typed in, which may not be the one it is shown in (DESIGN.md §6.5a).
+    val shown = s.heightIn
+    var units by remember(shown) { mutableStateOf(shown) }
     // The fields start from the saved height and are applied with Save, so half-typed numbers never alert.
-    var feet by remember(current, s.units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() / 12).toString() } ?: "") }
-    var inches by remember(current, s.units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() % 12).toString() } ?: "") }
-    var metres by remember(current, s.units) { mutableStateOf(current?.let { "%.2f".format(java.util.Locale.ROOT, it / 100.0) } ?: "") }
-    val typed = if (s.units == Units.METRIC) heightCmFromMetres(metres) else heightCmFromFeet(feet, inches)
+    var feet by remember(current, units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() / 12).toString() } ?: "") }
+    var inches by remember(current, units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() % 12).toString() } ?: "") }
+    var metres by remember(current, units) { mutableStateOf(current?.let { "%.2f".format(java.util.Locale.ROOT, it / 100.0) } ?: "") }
+    val typed = if (units == Units.METRIC) heightCmFromMetres(metres) else heightCmFromFeet(feet, inches)
     // What the last Save or Clear did, so a press always shows its result (owner, 2026-11-01: "why can't I save the height?").
     var saved by remember { mutableStateOf<String?>(null) }
-    Text(if (current != null) "Vehicle height: ${heightText(current, s.units)}" else "Vehicle height: not set (no low-bridge alerts)")
+    // The height belongs to the vehicle last connected (DESIGN.md §6.5a).
+    s.vehicles.current?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+    Text(if (current != null) "Vehicle height: ${heightText(current, shown)}" else "Vehicle height: not set (no low-bridge alerts)")
+    if (s.vehicles.needsHeight) Help("This is a new vehicle. Check the height and press Save.", color = MaterialTheme.colorScheme.primary)
+    Text("Type it in", style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(Units.entries.map { it to heightUnitName(it) }, units) { units = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s.units == Units.METRIC) {
+        if (units == Units.METRIC) {
             OutlinedTextField(metres, { metres = it }, label = { Text("Metres") }, singleLine = true, modifier = Modifier.weight(1f),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
         } else {
@@ -685,15 +556,19 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(enabled = typed != null, onClick = {
-            typed?.let { cm -> set { it.copy(vehicleHeightCm = cm) }; saved = "Saved: ${heightText(cm, s.units)}" }
+            typed?.let { cm -> set { Vehicles.withHeight(it, cm) }; saved = "Saved: ${heightText(cm, shown)}" }
         }) { Text("Save") }
-        OutlinedButton(enabled = current != null, onClick = { set { it.copy(vehicleHeightCm = 0) }; saved = "Cleared: no low-bridge alerts" }) { Text("Clear") }
+        OutlinedButton(enabled = current != null, onClick = { set { Vehicles.withHeight(it, 0) }; saved = "Cleared: no low-bridge alerts" }) { Text("Clear") }
     }
     when {
         saved != null -> Ok(saved!!)
         typed == null && (feet.isNotBlank() || inches.isNotBlank() || metres.isNotBlank()) -> Help("Type a height up to 6 m (19ft 8in).", color = MaterialTheme.colorScheme.error)
     }
-    Text("Safety height: ${marginText(s.bridgeMarginCm, s.units)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+    // The conversion is shown while typing, before Save.
+    if (saved == null && units != shown) typed?.let { Help("= ${heightText(it, shown)}") }
+    Text("Show heights in", style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(HeightUnits.entries.map { it to it.label }, s.heightUnits) { u -> set { it.copy(heightUnits = u) } }
+    Text("Safety height: ${marginText(s.bridgeMarginCm, shown)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
     androidx.compose.material3.Slider(
         value = s.bridgeMarginCm.toFloat(),
         onValueChange = { v -> set { it.copy(bridgeMarginCm = v.roundToInt()) } },
@@ -993,7 +868,12 @@ private fun TemplateField(
     OutlinedTextField(value, onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
         Help("“${rendered.display}”", Modifier.weight(1f))
-        TextButton(onClick = { deps.tts.speak(rendered.spoken, kind.priority, -1, chime = chime && kind.priority >= 100, kind = kind) }) { Text("Test speak") }
+        val ctx = LocalContext.current
+        TextButton(onClick = {
+            val problem = deps.tts.problem.value
+            if (problem == null) deps.tts.speak(rendered.spoken, kind.priority, -1, chime = chime && kind.priority >= 100, kind = kind)
+            else { Toast.makeText(ctx, problem.text, Toast.LENGTH_LONG).show(); deps.tts.recheck() }
+        }) { Text("Test speak") }
     }
 }
 
@@ -1002,7 +882,7 @@ private fun TemplateField(
 /**
  * The Cameras tab (DESIGN.md §13 item 8, §6; docs/SETTINGS.md §4): the PocketGPSWorld login (the
  * user's own; the download stays on this phone, AGENTS.md §3.1 rule 6), the download format
- * (OV2 or iGO), the database state with Sync now / Force re-download / auto-update / Wi-Fi only,
+ * the database state with Sync now / Force re-download / auto-update / Wi-Fi only,
  * the camera sets grouped by type ([CameraSets]), and the manual download page. Tapping a set
  * swaps the tab for [SetEditor].
  */
@@ -1032,7 +912,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
                 if (hasLogin) Text("Login saved.") else {
                     OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!hasLogin) Btn("Save and test", scope, enabled = user.isNotBlank() && pass.isNotBlank()) {
@@ -1057,17 +937,6 @@ fun CameraDbScreen(deps: PhoneDeps) {
                     }
                 }
                 status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
-            }
-            // DESIGN.md §5.2a: switching formats replaces the sets on the next sync, so the per-set icon and alert choices are lost.
-            Section("Download format") {
-                ChoiceChips(PgwDownload.entries.map { it to (it.label + if (it == PgwDownload.DEFAULT) " (recommended)" else "") }, settings.pgwDownload) { d ->
-                    scope.launch { deps.settings.update { it.copy(pgwDownload = d) } }
-                }
-                Help(settings.pgwDownload.detail)
-                if (state.installedPackage != null && state.installedPackage != settings.pgwDownload.idPackage) {
-                    Help("Press Sync now to switch to ${settings.pgwDownload.label}. Your camera sets will be replaced; " +
-                        "icon and alert choices made for the old format's sets are reset.", color = MaterialTheme.colorScheme.primary)
-                }
             }
             Section("Database") {
                 Help("Sync now downloads only a newer release. Cameras never change while you are navigating.")
@@ -1096,7 +965,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
             CameraSets(deps, cameraGroups(sets), list.message, onEdit = { list.editing = it }, onDelete = { list.confirmDelete = it })
             // The same import as the POIs tab, any format and any source; the sets come here as cameras (DESIGN.md §13 item 8).
             Section("Manual import") {
-                Help("Import camera files from anywhere: OV2, iGO, KML, GPX, CSV or a zip of them. Each file becomes its own camera set.")
+                Help("Import camera files from anywhere: OV2, KML, GPX, CSV or a zip of them. Each file becomes its own camera set.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { cameraPicker.launch(arrayOf("*/*")) }) { Text("Import file") }
                     OutlinedButton(onClick = { ctx.openUrl(PgwConfig.BASE + PgwConfig.CAMERAS_PATH) }) { Text("Open download page") }
@@ -1195,7 +1064,7 @@ fun ReportsScreen(activity: Activity, deps: PhoneDeps) {
     Column {
         Text("Camera reports", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Help("Reports made with the Report button in the car wait here. Check each one, then press Send. " +
+            Help("Cameras you captured in the car wait here. Check each one, then press Send. " +
                 "Don't report warning signs or Traffic Master cameras; only report mobiles when a unit is actually there.")
             blocked?.let { Err(it) }
             // Send all: queues every draft and failed report; the worker sends them once the drive is over (DESIGN.md §8.5).
@@ -1204,7 +1073,7 @@ fun ReportsScreen(activity: Activity, deps: PhoneDeps) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        if (reports.isEmpty()) Text("No reports yet. Tap Report on the car screen when you see a camera.", Modifier.padding(16.dp))
+        if (reports.isEmpty()) Text("No reports yet. In the car, tap the camera with a plus, then Fixed, Mobile or Specs.", Modifier.padding(16.dp))
         LazyColumn {
             items(reports, key = { it.id }) { r -> ReportCard(activity, deps, r, blocked) }
         }
@@ -1213,10 +1082,10 @@ fun ReportsScreen(activity: Activity, deps: PhoneDeps) {
 
 /**
  * One report (DESIGN.md §8.5 "Review on the phone"; docs/SETTINGS.md §5): the header with its
- * status, then, while it is a draft or failed, the editable review: type chips (pre-filled from
- * the spoken comment), position with 10 m nudges and Show on map, speed limit with its source,
- * direction of travel (±5°, ±45°, Reverse; One way / Both ways), the comment with Play recording
- * and retry transcription, then Send / Save / Discard / Browser. Chip and nudge edits are saved
+ * status, then, while it is a draft or failed, the editable review: type chips, your speed at
+ * the tap (§8.5: shown, never sent), position with 10 m nudges and Show on map, speed limit with its source,
+ * direction of travel (±5°, ±45°, Reverse; One way / Both ways), a typed comment,
+ * then Send / Save / Discard / Browser. Chip and nudge edits are saved
  * at once through [CameraReportRepository.saveReview]; the comment text waits for Save or Send.
  * Send is disabled while [blocked] is set (AGENTS.md §3.1 rule 8).
  */
@@ -1236,7 +1105,12 @@ private fun ReportCard(activity: Activity, deps: PhoneDeps, initial: CameraRepor
                 " · " + r.status.name.lowercase() + (r.lastError?.let { " · $it" } ?: ""))
             if (!editable) return@Column
 
-            // Type (guessed from the spoken comment; confirm here)
+            // Shown to help place the camera; it is not in what is sent.
+            r.speedMps?.let {
+                val mph = it / io.autonav.alerts.core.geo.Geo.MPS_PER_MPH
+                Text("Your speed: " + (if (units == Units.IMPERIAL) "%.0f mph".format(mph) else "%.0f km/h".format(mph * io.autonav.alerts.core.geo.Geo.KMH_PER_MPH)) + " (not sent)", style = MaterialTheme.typography.labelLarge)
+            }
+
             Text("Type", style = MaterialTheme.typography.labelLarge)
             listOf(
                 ReportKind.MOBILE_SEEN to "Mobile", ReportKind.NEW_FIXED to "Fixed", ReportKind.NEW_AVERAGE to "Average",
@@ -1281,16 +1155,8 @@ private fun ReportCard(activity: Activity, deps: PhoneDeps, initial: CameraRepor
                 save(r.copy(directionType = it))
             }
 
-            // Comment (speech-to-text from the car, editable)
             OutlinedTextField(r.comment.orEmpty(), { r = r.copy(comment = it) }, label = { Text("Comment") },
-                modifier = Modifier.fillMaxWidth(), supportingText = { Text(TRANSCRIPTION_TEXT[r.transcription] ?: "Optional") })
-            r.audioPath?.let { path ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { Transcriber.play(java.io.File(path)) }) { Text("Play recording") }
-                    if (r.transcription == "FAILED") Btn("Try transcribing again", scope, outlined = true) { deps.reports.transcribe(r.id) }
-                }
-            }
-
+                modifier = Modifier.fillMaxWidth(), supportingText = { Text("Optional") })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Send", scope, enabled = blocked == null) { deps.reports.queueForSending(r); ReportSubmitWorker.enqueue(activity) }
                 Btn("Save", scope, outlined = true) { deps.reports.saveReview(r) }
@@ -1313,12 +1179,6 @@ internal fun compass(deg: Int): String = listOf("N", "NE", "E", "SE", "S", "SW",
 /** Where a report's speed limit came from, as the review card says it (DESIGN.md §8.5 "with its source shown"). */
 private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.GOOGLE to "from Google", LimitSource.CAMERA to "from camera data", LimitSource.USER to "set by you", LimitSource.NONE to "unknown")
 
-/** The comment field's help by the transcription state (§8.5 "Speech to text"); any other state (no recording) reads "Optional". */
-private val TRANSCRIPTION_TEXT = mapOf(
-    "PENDING" to "Turning your recording into text…", "FAILED" to "Couldn't transcribe the recording. Play it and type the comment.",
-    "DONE" to "From your spoken comment; edit if needed.",
-)
-
 // --- Settings ----------------------------------------------------------------------------------
 
 /**
@@ -1337,10 +1197,16 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
     fun set(block: (AppSettings) -> AppSettings) = scope.launch { deps.settings.update(block) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+        SpeechSection(deps)
         SetupSections(activity, deps)
         // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9). Satellite is the same setting as the car's Satellite button.
         Section("Car screen") {
-            ChoiceChips(listOf(Units.IMPERIAL to "mph, miles, yards", Units.METRIC to "km/h, km, m"), s.units) { u -> set { it.copy(units = u) } }
+            Text("Units", style = MaterialTheme.typography.titleSmall)
+            // Null is "by country" (DESIGN.md §13.5): the car session sets the units from its position.
+            ChoiceChips(listOf(null to "By country", Units.IMPERIAL to "mph, miles", Units.METRIC to "km/h, km"), if (s.unitsAuto) null else s.units) { u ->
+                set { it.copy(units = u ?: it.units, unitsAuto = u == null) }
+            }
+            if (s.unitsAuto) Help("Now ${if (s.units == Units.IMPERIAL) "mph and miles" else "km/h and km"}. Changes when you drive into another country in Europe.")
             SwitchRow("Show speed and limit on the map", s.speedPanelOn) { v -> set { it.copy(speedPanelOn = v) } }
             SwitchRow("Satellite map in the car", s.satelliteMap) { v -> set { it.copy(satelliteMap = v) } }
             // docs/SETTINGS.md §1.4; DESIGN.md §7.1.
@@ -1357,10 +1223,18 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             OverLimitSlider(s.overspeedPct) { p -> set { it.copy(overspeedPct = p) } }
             AlertLeadSlider(s.alertLeadSeconds, s.units) { n -> set { it.copy(alertLeadSeconds = n) } }
             SwitchRow("Announce speed limit changes ahead", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
-            Help("Spoken once per change. Needs the OpenStreetMap limits downloaded and shown (below).")
+            Help("Spoken once per change, and when you turn onto a road with another limit.")
+        }
+        // DESIGN.md §10.6b; docs/SETTINGS.md §1.2a. The car's own answer beats the setting.
+        Section("Vehicle") {
+            val carFuel by deps.carData.fuel.collectAsState()
+            Text("Fuel type", style = MaterialTheme.typography.titleSmall)
+            ChoiceChips(FuelType.entries.map { it to it.label }, s.fuelType) { f -> set { CarDataSource.chooseFuel(it, f, deps.carData.fuel.value) } }
+            Help(carFuel?.let { "Your car says ${it.label}, so that is used." }
+                ?: "Used when your car doesn't say. Energy-efficient routes aren't offered yet.")
         }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
-        Section("Vehicle and low bridges") { VehicleSection(deps, s) { b -> set(b) } }
+        Section("Low bridges") { VehicleSection(deps, s) { b -> set(b) } }
         // docs/SETTINGS.md §1.3; DESIGN.md §10.6, §10.7.
         Section("Speed and location source") {
             ChoiceChips(listOf(SpeedSource.CAR_WHEN_AVAILABLE to "Car when available", SpeedSource.PHONE_GPS to "Phone only"), s.speedSource) { v ->
@@ -1370,9 +1244,9 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         }
         // docs/SETTINGS.md §1.4b; DESIGN.md §8.3a.
         Section("Routing") {
-            SwitchRow("Avoid tolls", s.avoidTolls) { v -> set { it.copy(avoidTolls = v) } }
-            SwitchRow("Energy-efficient routes (EV)", s.evEfficientRoutes) { v -> set { it.copy(evEfficientRoutes = v) } }
-            Help("With EV routes on, the preview offers Fastest and Energy-efficient (Routes API on your key) and you pick before Go.")
+            io.autonav.alerts.nav.RouteOption.entries.forEach { o ->
+                SwitchRow(o.title, o in s.routeChoices) { v -> set { it.withRoute(o, v) } }
+            }
         }
         // docs/SETTINGS.md §1.4a; DESIGN.md §8.4a.
         Section("Speed limits (OpenStreetMap)") { OsmLimitsSection(activity, deps, s) { b -> set(b) } }
@@ -1384,8 +1258,8 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.7; DESIGN.md §13.4. The file holds the key and PGW password in plain text, so the card warns before the button.
         Section("Backup") {
             val saver = rememberSaveTo("application/json", "Settings backup saved", "Couldn't save the backup") { uri -> deps.backup.writeTo(activity, uri) }
-            Help("Settings, your Maps key, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
-            Help("The file holds your key and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
+            Help("Settings, your Mapbox token, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
+            Help("The file holds your token and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
             Button(onClick = { saver.launch(SettingsBackup.fileName()) }) { Text("Save settings backup…") }
 
             // Restore: read and check the file, show what's in it, then apply on confirm (DESIGN.md §13.4).
@@ -1408,9 +1282,9 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                     preview = null
                     scope.launch {
                         restoreMessage = runCatching { deps.backup.restore(text) }.fold({ r ->
-                            // A restored key is applied the same way as a pasted one (DESIGN.md §1.4, §13.4 step 4).
-                            if (r.mapsKey) deps.navigator.keyChanged()
-                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Maps key".takeIf { r.mapsKey }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
+                            // A restored token is applied the same way as a pasted one (DESIGN.md §13.4 step 4, §19.7a).
+                            if (r.mapbox) deps.mapboxNav.accountChanged()
+                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Mapbox login".takeIf { r.mapbox }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
                             "Restored " + parts.joinToString(", ").replace(Regex(", ([^,]+)$"), " and $1") + "." +
                                 (if (r.setsNotFound > 0) " ${r.setsNotFound} sets weren't found: download the cameras first, then restore again." else "")
                         }, { "Couldn't restore: ${it.message}" })
@@ -1418,11 +1292,11 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                 }) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Backup made ${p.createdAt?.take(16)?.replace('T', ' ') ?: "(no date)"}" + (p.appVersion?.let { " by version $it" } ?: ""))
-                        Text("Maps API key: " + if (p.hasMapsKey) "included" else "not included")
+                        Text("Mapbox token: " + if (p.hasMapbox) "included" else "not included")
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
                         Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
                         // Terms are never restored: Google's terms are accepted per install (DESIGN.md §13.4 step 4).
-                        Help("This replaces your current settings. Navigation terms still need accepting on this phone.")
+                        Help("This replaces your current settings.")
                     }
                 }
             }
@@ -1456,7 +1330,7 @@ private fun OsmLimitsSection(
     var stats by remember { mutableStateOf<io.autonav.alerts.osm.SpeedLimitRepository.Stats?>(null) }
     LaunchedEffect(progress?.finished) { stats = io { deps.speedLimits.stats() } }
 
-    Help("Fills the speed panel's limit (grey dot) when Google hasn't given one. Downloaded once; nothing is looked up while driving.")
+    Help("Fills the speed panel's limit where Mapbox has none. Downloaded once; nothing is looked up while driving.")
     SwitchRow("Show OpenStreetMap limits", s.osmLimitsOn) { v -> set { it.copy(osmLimitsOn = v) } }
     val p = progress
     if (p != null && !p.finished) {

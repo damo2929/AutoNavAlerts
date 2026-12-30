@@ -8,7 +8,6 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.BuildConfig
 import io.autonav.alerts.core.pgw.PgwConfig
-import io.autonav.alerts.core.pgw.PgwDownload
 import io.autonav.alerts.core.pgw.PgwPages
 import io.autonav.alerts.core.pgw.PgwRelease
 import io.autonav.alerts.core.pgw.PgwSubmission
@@ -131,16 +130,16 @@ class PgwClient internal constructor(
     }
 
     /**
-     * Requests the chosen package (iGO by type, or TomTom OV2 speed-zoned, §5.2 and §5.2a) and downloads the zip
+     * Requests the camera package (TomTom OV2 speed-zoned, §5.2a) and downloads the zip
      * to [dest] (DESIGN.md §6.1 steps 2.2–2.4): one POST that makes the site generate the user's watermarked zip
      * and returns its temp link, then one GET streamed to disk. Checks: the reply is a zip and over 50 KB. The
      * caller deletes the file after import (§6.1 "The zip is deleted after import"). Throws [PgwSubscriptionException]
      * when logged in but offered no link, [PgwAuthException] when the session was lost, [PgwParseException] for a bad reply.
      */
-    suspend fun download(dest: File, pkg: PgwDownload): File = withContext(Dispatchers.IO) {
+    suspend fun download(dest: File): File = withContext(Dispatchers.IO) {
         ensureLoggedIn()
         // System and voicePack only fill the site's package list, but the browser sends them, so we do too (§6.1 step 2.2).
-        val body = formBody(PgwConfig.downloadForm(pkg.idPackage), "System" to pkg.system, "voicePack" to "noVoice")
+        val body = formBody(PgwConfig.downloadForm(), "System" to PgwConfig.PACKAGE_SYSTEM, "voicePack" to "noVoice")
         val html = post(base + PgwConfig.CAMERAS_PATH, body).use { it.body.string() }
         // No link while logged in means no active subscription (§6.2a "Expired subscription"); logged out means the session died.
         // The link is absolute on PgwConfig.BASE; re-rooted on [base], which is the same string in the app.
