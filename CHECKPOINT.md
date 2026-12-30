@@ -7,8 +7,8 @@
 ## 1. Where things stand
 
 - **`main` is the Mapbox version.** The owner merged pull request #6 from `mapbox-navigation` on 2026-12-30 (`16a2937`). The Google version it replaced is at `a844f27`; the branch `Old_Googlemaps_SDK_version_runs` (`a844f27`) keeps it.
-- **After that merge**, on `mapbox-navigation`: the logo fix, the map coming back in the live or last direction instead of turning from north (traced, fixed and filmed on `eos-a16`), all nine md files brought in line with this version (§3), and the md check for the git hooks (AGENTS §3.4). It goes to `main` by a new pull request, which is the owner's to merge.
-- **Tests:** 515 in `:core` (5 skipped, they need real files) and 574 in `:app`, all passing.
+- **After that merge**, on `mapbox-navigation`: the logo fix, the map coming back in the live or last direction instead of turning from north (traced, fixed and filmed on `eos-a16`), all the md files brought in line with this version (§3), the md check for the git hooks (AGENTS §3.4), the UK as the map's opening view, bridge heights spoken in words, and `docs/MANUAL.md` with its pictures. It goes to `main` by a new pull request, which is the owner's to merge.
+- **Tests:** 516 in `:core` (5 skipped, they need real files) and 574 in `:app`, all passing.
 - **Released:** only the Google version, 0.1.0-2026-12-27, versionCode 6, on Google Play internal testing and GitHub Releases. The Mapbox version has none. Its release build was 49.3 MB on 2026-12-30, just under the 50 MB rule.
 - **Never tried:** a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
@@ -20,12 +20,13 @@
 
 ## 3. The documents: what is true and what isn't
 
-All nine were gone through on 2026-12-30, against the code. **How sure that is:** `tools/check-docs.py` checks the class names in code marks, the source files in DESIGN §3, the links and the § numbers. The words were only read by eye, so a wrong sentence can still be there: DESIGN §4 to §8 had stale class names after being called done, and only the check found them.
+The nine before the manual were gone through on 2026-12-30, against the code. **How sure that is:** `tools/check-docs.py` checks the class names in code marks, the source files in DESIGN §3, the links and the § numbers. The words were only read by eye, so a wrong sentence can still be there: DESIGN §4 to §8 had stale class names after being called done, and only the check found them.
 
 | File | State |
 |---|---|
 | `DESIGN.md` | §1 to §9, §10 to §19 and the appendices rewritten or corrected. Google's parts are out, and linked at `a844f27` where they explain something. §19.10 is the table of what is built |
 | `TESTING.md` | §6 rewritten row by row for this version. **Most rows have not been run**: §4 below says which have |
+| `docs/MANUAL.md` | New, 2026-12-30. Its pictures are in `docs/images/manual`, taken on `eos-a16` with made-up cameras and bridges. No satellite picture: Mapbox refused the photos (ISSUES B30) |
 | `AGENTS.md` | Rules and pointers name what exists now. New §3.4: the md check |
 | `ISSUES.md` | Rewritten. New: D12 (when the speed turns red), B35 |
 | `docs/SETTINGS.md`, `docs/INSTALLATION.md`, `README.md` | Read line by line. SETTINGS had five wrong statements, among them a microphone and four tabs |

@@ -4,7 +4,10 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-30 (not released yet)
 
-- **Mapbox's logo stays in view** when the music card opens beside the map (DESIGN §19.5).
+- **There is a manual** with pictures of every main screen: [docs/MANUAL.md](docs/MANUAL.md).
+- **Mapbox's logo stays in view** when the music card opens beside the map, and when you come back from a list (DESIGN §19.5).
+- **Bridge heights are spoken properly**: "12 foot 9 inches" or "3.9 metres", not "12 ft 9 in" or "3.9 m" (DESIGN §7.2).
+- **The map opens over the UK** until the first GPS position, not over Africa (DESIGN §19.5).
 - **The map comes back facing the way you are going** when you close a list, or the last way when you are parked. It used to come back facing north and turn round for about 3 seconds (DESIGN §19.5).
 - **Android Auto works on /e/OS 16**, on an emulator so far. It needs three Google apps installed beside it (docs/INSTALLATION.md section 4).
 - **The voice works on /e/OS**: the app gave up before /e/OS's speech engine had set up its voice (DESIGN §12.3).

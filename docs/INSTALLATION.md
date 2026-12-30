@@ -9,6 +9,7 @@ Please follow the steps in order.
 There is no ready-made download of the Mapbox version yet.
 You need a computer to build it and put it on the phone.
 
+How to use the app, with pictures, is in [MANUAL.md](MANUAL.md).
 Every setting is explained in [SETTINGS.md](SETTINGS.md).
 
 ## What is in this document

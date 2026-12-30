@@ -65,7 +65,8 @@ class AlertTemplateRenderer(private val units: Units = Units.IMPERIAL) {
             }
             text.trim().takeIf { it.isNotEmpty() }
         }
-        return clauses.joinToString(", ").replace(Regex("""\s+"""), " ").trim()
+        val text = clauses.joinToString(", ").replace(Regex("""\s+"""), " ").trim()
+        return if (spoken) heightsInWords(text) else text
     }
 
     private fun shortSpeedUnits() = if (units == Units.IMPERIAL) "mph" else "km/h"
@@ -101,6 +102,23 @@ class AlertTemplateRenderer(private val units: Units = Units.IMPERIAL) {
 
     companion object {
         private val PLACEHOLDER = Regex("""\{(\w+)\}""")
+        private val HEIGHT = Regex("""(?:\s+-\s+)?\b(\d+)\s?ft(?:\s?(\d+)\s?in)?\b""", RegexOption.IGNORE_CASE)
+
+        private val METRES = Regex("""(?:\s+-\s+)?\b(\d+(?:\.\d+)?)\s?m\b""")
+
+        /** Heights in [text] as they are said (§7.2, owner 2026-12-30): "Bridge - 12ft 9in" is "Bridge 12 foot 9 inches", "3.9m" is "3.9 metres". */
+        fun heightsInWords(text: String): String = HEIGHT.replace(text) { m ->
+            (if (m.value.first().isDigit()) "" else " ") + spokenFeet(m.groupValues[1].toInt(), m.groupValues[2].toIntOrNull() ?: 0)
+        }.let { t ->
+            METRES.replace(t) { m ->
+                val n = m.groupValues[1]
+                (if (m.value.first().isDigit()) "" else " ") + "$n metre" + if (n == "1") "" else "s"
+            }
+        }
+
+        /** "12 foot 9 inches", "6 foot 1 inch", "13 foot": how a height is said in Britain. */
+        fun spokenFeet(ft: Int, inches: Int): String =
+            "$ft foot" + if (inches > 0) " $inches inch${if (inches > 1) "es" else ""}" else ""
 
         // The default templates of §7.2: one per stage, and the three zone texts of §11 step 8.
         const val DEFAULT_FIRST = "{category} ahead, {speed} limit"

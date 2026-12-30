@@ -20,6 +20,10 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 > A person reviews, tests and is responsible for the code.
 > Commits with AI-generated changes carry a `Co-Authored-By: Claude` line.
 
+![The car screen on a route, with the next turn, the speed limit, the trip and a camera alert](docs/images/manual/car-05-route-day.jpg)
+
+*The car screen on a route. The cameras in the picture are made up. **[The manual](docs/MANUAL.md) has pictures of every main screen.***
+
 ## What is in this document
 
 1. [Where it stands](#1-where-it-stands)
@@ -51,12 +55,13 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 **Before anyone else uses it:** Mapbox's terms ask for a separate licence for in-vehicle apps. That question is still open.
 
-The core logic has 515 unit tests. The Android side has 574 more.
+The core logic has 516 unit tests. The Android side has 574 more.
 
 ## 2. Which document to read
 
 | You want to | Read |
 |---|---|
+| See every screen and learn to use the app | [docs/MANUAL.md](docs/MANUAL.md) |
 | Install this version | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
 | Understand every setting | [docs/SETTINGS.md](docs/SETTINGS.md) |
 | Know what changed, by day | [CHANGELOG.md](CHANGELOG.md) |

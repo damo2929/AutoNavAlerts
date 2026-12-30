@@ -51,4 +51,16 @@ class AlertTemplateRendererTest {
         val out = r.render("{category} now", TemplateValues(setName = "My POIs"))
         assertEquals("My POIs now", out.display)
     }
+
+    @Test
+    fun bridgeHeightsAreSaidInWords() {
+        val out = r.render("{category} now", TemplateValues(setName = "Bridge - 12ft 9in"))
+        assertEquals("Bridge - 12ft 9in now", out.display)
+        assertEquals("Bridge 12 foot 9 inches now", out.spoken)
+        assertEquals("Bridge 13 foot, 200 yards", r.render("{category}, {distance}", TemplateValues(setName = "Bridge - 13ft", distanceM = 183.0)).spoken)
+        assertEquals("Bridge 6 foot 1 inch ahead", AlertTemplateRenderer.heightsInWords("Bridge - 6ft 1in ahead"))
+        assertEquals("Bridge 3.9 metres now", r.render("{category} now", TemplateValues(setName = "Bridge - 3.9m")).spoken)
+        assertEquals("Bridge 4 metres, M1 at 30 mph", AlertTemplateRenderer.heightsInWords("Bridge - 4 m, M1 at 30 mph"))
+        assertEquals("Lift 20 in 5 miles", AlertTemplateRenderer.heightsInWords("Lift 20 in 5 miles"))
+    }
 }

@@ -11,6 +11,7 @@ This file is for AI agents and anyone else picking the project up cold. It says 
 | [TESTING.md](TESTING.md) | The bench: Desktop Head Unit, emulator, `tools/drive.py`, scenarios, the debug broadcast hooks, the full checklist (§6) and the real-car protocol (§6.12) | Before testing or claiming something works |
 | [docs/SETTINGS.md](docs/SETTINGS.md) | Every user-facing setting explained | When touching settings, the phone UI or the backup file |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | The tester's guide: the Play internal-testing link (the adb route only for developers), phone setup, Android Auto, the car, sending logs | When the install, setup or Android Auto steps change, or a tester reports a setup problem |
+| [docs/MANUAL.md](docs/MANUAL.md) | Every main screen in pictures, for the user. Pictures only with made-up cameras and bridges | When a screen changes: take its picture again |
 | [README.md](README.md) | The public overview, build steps, licensing | For orientation and when user-facing behaviour changes |
 | [CHANGELOG.md](CHANGELOG.md) | What changed for the user, by day, with the DESIGN.md section for each | When reporting a change; add a line for anything the user will notice |
 | [ISSUES.md](ISSUES.md) | Outstanding bugs, decisions waiting on the owner, what isn't verified yet, what isn't built | When picking the next thing up, and to move an item out when it's done |
@@ -106,10 +107,10 @@ DESIGN.md is not documentation of the code. It is the specification the code mus
 ### 3.4 The md check on every commit (owner, 2026-12-30: "add a precommit hook to git that requires you to check the MD files are updated properly")
 `tools/check-docs.py`, called by the local `pre-commit` and `commit-msg` hooks. Run it by hand at any time.
 - **It refuses a commit** when a source file is missing from DESIGN.md §3 or one listed there is gone; when a md file names, in `code marks`, something that is nowhere in the code; or when a link or a DESIGN.md section it points at isn't there. A right name that isn't in our code (a library's, something planned) goes in `tools/docs-known-names.txt` with the reason.
-- **Any change to the app, `:core`, `tools/` or the build** needs two lines at the end of its commit message, naming all nine md files between them:
+- **Any change to the app, `:core`, `tools/` or the build** needs two lines at the end of its commit message, naming all ten md files between them:
   ```
   Docs-updated: DESIGN, CHANGELOG
-  Docs-unchanged: AGENTS, CHECKPOINT, INSTALLATION, ISSUES, README, SETTINGS, TESTING
+  Docs-unchanged: AGENTS, CHECKPOINT, INSTALLATION, ISSUES, MANUAL, README, SETTINGS, TESTING
   ```
   Without them the commit is refused, with a list of where each changed file is named. **Read those places before writing a file under "unchanged"**: the hook can't tell whether the words are right.
 - Never go round it with `--no-verify`.

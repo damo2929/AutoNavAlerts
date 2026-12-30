@@ -185,8 +185,8 @@ class RoutePreviewScreenTest {
         assertEquals("2 low bridges, first in 150 yd", RoutePreviewScreen.bridgeLineText(on(2, null, 140.0), imperial))
         assertEquals("Low bridge in 5.1 km", RoutePreviewScreen.bridgeLineText(on(1, null, 5100.0), metric))
         // Spoken on a reroute: in words.
-        assertEquals("3 low bridges, the first in 3 miles, lowest 6 feet 3 inches",
+        assertEquals("3 low bridges, the first in 3 miles, lowest 6 foot 3 inches",
             RoutePreviewScreen.bridgeLineText(on(3, 191, miles3), imperial, spoken = true))
-        assertEquals("Low bridge, 13 feet, in half a mile", RoutePreviewScreen.bridgeLineText(on(1, 396, 800.0), imperial, spoken = true))
+        assertEquals("Low bridge, 13 foot, in half a mile", RoutePreviewScreen.bridgeLineText(on(1, 396, 800.0), imperial, spoken = true))
     }
 }
