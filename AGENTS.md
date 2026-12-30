@@ -27,7 +27,7 @@ Do not rely on a summary of these files from memory or from an earlier session. 
 | Architecture, threads, process model; the component diagram and the fix-to-speech sequence | §2 |
 | Package layout: which class does what, `:core` vs `:app` (regenerated from the source tree; keep it in step when adding or renaming a class) | §3 |
 | Room entities, icon/template resolution, grid cells, staging swap | §4 |
-| Importers (iGO, OV2, KML, GPX, CSV, zip) and the PGW file formats | §5 |
+| Importers (OV2, KML, GPX, CSV, zip) and the PGW file formats | §5 |
 | PocketGPSWorld sync, RSS feed, licence handling | §6 |
 | Icons and alert templates | §7 |
 | Car UI: screens, action strip, map buttons, markers, follow watchdog, satellite, contacts, route options, speed panel, OSM limits, camera reports | §8 |
@@ -41,6 +41,7 @@ Do not rely on a summary of these files from memory or from an earlier session. 
 | Testing strategy, diagnostics logs, drive recorder, replay | §15 |
 | Open questions and the first real-car drive bugs | §16 |
 | Not yet built: Home Assistant people finder, EV chargers | §17, §18 |
+| Mapbox port for degoogled phones (branch `mapbox-navigation` only) | §19 |
 | Build phases and implementation status | Appendix A, B |
 
 **Diagrams** (Mermaid, rendered by GitHub): components and the alert sequence (§2), the Room entities (§4.1), the staging swap (§4.4), the import pipeline (§5), the PGW sync (§6.1), the car screen graph and the map surface composition (§8), the location feeds (§10), the alert engine's decision per candidate (§11), alert dispatch (§12) and the speech scheduler (§12.3). They are drawn from the code's real class names and call paths; a change to either side updates the diagram.

@@ -70,7 +70,7 @@ class LeadSliderResolveTest {
 
     @Test fun resolveAppliesTheSliderToTheEnginePoi() {
         val set = PoiSetEntity(
-            id = 3, name = "Gatso 30", source = PoiSourceType.FILE, format = "igo:gatso30",
+            id = 3, name = "Gatso 30", source = PoiSourceType.FILE, format = "OV2:gatso_30",
             defaultIconId = "builtin:camera_fixed", firstTemplate = "{category}", secondTemplate = "{category}", passingTemplate = "{category}",
             firstAlert = StageCols(true, DistanceMode.TIME, 242, 30), secondAlert = StageCols(true, DistanceMode.TIME, 142, 7),
             lastUpdated = 0L,

@@ -160,10 +160,14 @@ class PhoneDeps @Inject constructor(
     val driving: io.autonav.alerts.reports.DrivingState,
     /** Create a key with my Google account, and the signing SHA-1 for the guided set-up (DESIGN.md §13.1, §13.2). */
     val keyCreator: io.autonav.alerts.settings.MapsKeyCreator,
+    /** The user's own Mapbox account: the token check, log in and log out (DESIGN.md §19.7a). */
+    val mapbox: io.autonav.alerts.settings.MapboxAccount,
     /** The settings backup file: save, preview and restore (DESIGN.md §13.4). */
     val backup: io.autonav.alerts.settings.SettingsBackup,
     /** Contacts' addresses, for Clear contact locations (DESIGN.md §8.3). */
     val contacts: io.autonav.alerts.contacts.ContactsSource,
+    /** The connected car's own fuel type, shown beside the setting it overrides (DESIGN.md §10.6b). */
+    val carData: io.autonav.alerts.nav.CarDataSource,
     /** The OpenStreetMap limits download and its state (DESIGN.md §8.4a). */
     val speedLimits: io.autonav.alerts.osm.SpeedLimitRepository,
     /** The two debug logs shown, saved and shared under Diagnostics (DESIGN.md §15.5). */

@@ -151,7 +151,7 @@ From then on the app checks their feed daily and downloads new releases itself.
 Your login and the data stay on your phone. They are never shared.
 
 **Your own POI files.** On the **POIs** tab, press **Import file**.
-iGO TXT, TomTom OV2, KML, GPX or CSV, zipped or not.
+TomTom OV2, KML, GPX or CSV, zipped or not.
 Icons in a zip are picked up automatically.
 
 **Speed limits (optional).** Settings → **Speed limits (OpenStreetMap)** → **Download**.

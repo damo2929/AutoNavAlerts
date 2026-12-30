@@ -101,9 +101,13 @@ import io.autonav.alerts.diag.DiagFiles
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.pgw.ReportSubmitWorker
 import io.autonav.alerts.reports.CameraReportRepository
+import io.autonav.alerts.nav.CarDataSource
+import io.autonav.alerts.settings.Vehicles
+import io.autonav.alerts.settings.FuelType
 import io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MAX_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MIN_ALERT_LEAD_SECONDS
+import io.autonav.alerts.settings.MapboxAccount
 import io.autonav.alerts.settings.MapsKeyCreator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -112,7 +116,6 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
-import io.autonav.alerts.core.pgw.PgwDownload
 import io.autonav.alerts.core.poi.DirectionType
 import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.settings.AppSettings
@@ -205,6 +208,8 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Maps key saved, permissions allowed, navigation terms accepted.", Modifier.weight(1f)) }
     }
     if (complete && !showSetup) return
+
+    MapboxAccountSection(activity, deps)
 
     // Step 0 (DESIGN.md §13 item 1): the user's own key, or nothing. No built-in or fallback key exists (AGENTS.md §3.1 rule 5; DESIGN.md §1.4).
     Section("Google Maps API key") {
@@ -448,6 +453,7 @@ internal val PERMS = listOf(
     Perm("Notifications (needed for alerts behind other apps)", Manifest.permission.POST_NOTIFICATIONS, minSdk = 33),
     Perm("Microphone (spoken report comments)", Manifest.permission.RECORD_AUDIO),
     Perm("Car speed (speed panel uses the car's own speed)", PermState.CAR_SPEED),
+    Perm("Car fuel type (turns on EV mode in an electric car)", PermState.CAR_FUEL),
     CONTACTS,
 )
 
@@ -466,6 +472,60 @@ internal class PermState(private val ok: Map<Perm, Boolean>) {
 
         /** Android Auto's runtime permission for the car's speed (CarInfo speed listener). */
         const val CAR_SPEED = "com.google.android.gms.permission.CAR_SPEED"
+        /** Android Auto's runtime permission for the car's fuel type (DESIGN.md §10.6b). */
+        const val CAR_FUEL = "com.google.android.gms.permission.CAR_FUEL"
+    }
+}
+
+/**
+ * The user's own Mapbox account (DESIGN.md §19.7a): log in on Mapbox's page in the browser, copy a public token,
+ * paste it here. The token is checked before it is saved, and the account that pays is shown. The
+ * clipboard is read only when Paste is pressed.
+ */
+@Composable
+private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps) {
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableStateOf(0) }
+    var loggedIn by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf<String?>(null) }
+    var typed by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    LaunchedEffect(refresh) {
+        loggedIn = deps.settings.mapboxToken() != null
+        account = deps.settings.mapboxAccount()
+    }
+    suspend fun logIn(token: String) {
+        checking = true
+        problem = (deps.mapbox.logIn(token) as? MapboxAccount.Result.Refused)?.reason
+        checking = false
+        if (problem == null) typed = ""
+        refresh++
+    }
+
+    Section("Mapbox account") {
+        if (loggedIn) {
+            Ok(account?.let { "✓ Billed to the Mapbox account $it." } ?: "✓ Your Mapbox token is saved.")
+            Btn("Log out", scope, outlined = true) { deps.mapbox.logOut(); problem = null; refresh++ }
+            Help("This removes the token from this phone. To delete the token itself, use Mapbox's site.")
+        } else {
+            Err("Not logged in yet.")
+            Help("Maps, search and routes are billed to your own Mapbox account. Each month has a free amount. " +
+                "Mapbox has no spending limit, so check your use on its site.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { activity.openUrl(MapboxAccount.LOGIN_URL) }) { Text("Log in to Mapbox") }
+                OutlinedButton(onClick = { activity.openUrl(MapboxAccount.SIGN_UP_URL) }) { Text("Create an account") }
+            }
+            Help("After logging in, create a token called AutoNavAlerts and copy it. If Mapbox won't let you create one, copy your default public token.")
+            Btn(if (checking) "Checking…" else "Paste token", scope, enabled = !checking) {
+                val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+                logIn(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty())
+            }
+            OutlinedTextField(typed, { typed = it }, label = { Text("Or type the token") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            if (typed.isNotBlank()) Btn("Save token", scope, enabled = !checking) { logIn(typed) }
+        }
+        problem?.let { Err(it) }
     }
 }
 
@@ -583,7 +643,7 @@ fun PoiSetsScreen(deps: PhoneDeps) {
 
 /**
  * The Bridges tab (DESIGN.md §6.5; docs/SETTINGS.md): PocketGPSWorld's low bridges, one set per signed height. Shows
- * the vehicle the alerts are judged against (set in Settings → Vehicle and low bridges), the installed and site
+ * the vehicle the alerts are judged against (set in Settings → Low bridges), the installed and site
  * versions with the last result, the **Download low bridges** button (skips when already up to date; refused while
  * navigating, by `PgwBridgeWorker`) and the bridge sets lowest first, each a [SetCard] like the other tabs. Uses the
  * camera login from the Cameras tab (hard rule 6: the member's own; the data stays on this phone).
@@ -605,8 +665,9 @@ fun BridgesScreen(deps: PhoneDeps) {
             item {
                 Text("Low bridges", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
                 Section("Your vehicle") {
-                    if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Vehicle and low bridges.", color = MaterialTheme.colorScheme.primary)
+                    if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     else Text("${heightText(vehicle, settings.units)} + ${marginText(settings.bridgeMarginCm, settings.units)} safety height")
+                    if (vehicle != null && settings.vehicles.needsHeight) Help("Your last vehicle is new. Check its height in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge heights alert for your vehicle; the rest show on the map only.")
                 }
                 Section("PocketGPSWorld") {
@@ -655,7 +716,7 @@ internal fun heightCmFromMetres(metres: String): Int? =
     metres.trim().replace(',', '.').toDoubleOrNull()?.let { (it * 100).roundToInt() }?.takeIf { it in 1..600 }
 
 /**
- * Settings → Vehicle and low bridges (DESIGN.md §6.5; docs/SETTINGS.md): the vehicle height in the user's units
+ * Settings → Low bridges (DESIGN.md §6.5; docs/SETTINGS.md): the vehicle height in the user's units
  * (feet and inches, or metres; Clear sets none, so no bridge alerts), the safety height slider (0 to 1 m), and
  * **Force re-download low bridges** (whatever the site's version; refused while navigating by `PgwBridgeWorker`).
  */
@@ -671,7 +732,10 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
     val typed = if (s.units == Units.METRIC) heightCmFromMetres(metres) else heightCmFromFeet(feet, inches)
     // What the last Save or Clear did, so a press always shows its result (owner, 2026-11-01: "why can't I save the height?").
     var saved by remember { mutableStateOf<String?>(null) }
+    // The height belongs to the vehicle last connected (DESIGN.md §6.5a).
+    s.vehicles.current?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
     Text(if (current != null) "Vehicle height: ${heightText(current, s.units)}" else "Vehicle height: not set (no low-bridge alerts)")
+    if (s.vehicles.needsHeight) Help("This is a new vehicle. Check the height and press Save.", color = MaterialTheme.colorScheme.primary)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (s.units == Units.METRIC) {
             OutlinedTextField(metres, { metres = it }, label = { Text("Metres") }, singleLine = true, modifier = Modifier.weight(1f),
@@ -685,9 +749,9 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(enabled = typed != null, onClick = {
-            typed?.let { cm -> set { it.copy(vehicleHeightCm = cm) }; saved = "Saved: ${heightText(cm, s.units)}" }
+            typed?.let { cm -> set { Vehicles.withHeight(it, cm) }; saved = "Saved: ${heightText(cm, s.units)}" }
         }) { Text("Save") }
-        OutlinedButton(enabled = current != null, onClick = { set { it.copy(vehicleHeightCm = 0) }; saved = "Cleared: no low-bridge alerts" }) { Text("Clear") }
+        OutlinedButton(enabled = current != null, onClick = { set { Vehicles.withHeight(it, 0) }; saved = "Cleared: no low-bridge alerts" }) { Text("Clear") }
     }
     when {
         saved != null -> Ok(saved!!)
@@ -1002,7 +1066,7 @@ private fun TemplateField(
 /**
  * The Cameras tab (DESIGN.md §13 item 8, §6; docs/SETTINGS.md §4): the PocketGPSWorld login (the
  * user's own; the download stays on this phone, AGENTS.md §3.1 rule 6), the download format
- * (OV2 or iGO), the database state with Sync now / Force re-download / auto-update / Wi-Fi only,
+ * the database state with Sync now / Force re-download / auto-update / Wi-Fi only,
  * the camera sets grouped by type ([CameraSets]), and the manual download page. Tapping a set
  * swaps the tab for [SetEditor].
  */
@@ -1058,17 +1122,6 @@ fun CameraDbScreen(deps: PhoneDeps) {
                 }
                 status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
             }
-            // DESIGN.md §5.2a: switching formats replaces the sets on the next sync, so the per-set icon and alert choices are lost.
-            Section("Download format") {
-                ChoiceChips(PgwDownload.entries.map { it to (it.label + if (it == PgwDownload.DEFAULT) " (recommended)" else "") }, settings.pgwDownload) { d ->
-                    scope.launch { deps.settings.update { it.copy(pgwDownload = d) } }
-                }
-                Help(settings.pgwDownload.detail)
-                if (state.installedPackage != null && state.installedPackage != settings.pgwDownload.idPackage) {
-                    Help("Press Sync now to switch to ${settings.pgwDownload.label}. Your camera sets will be replaced; " +
-                        "icon and alert choices made for the old format's sets are reset.", color = MaterialTheme.colorScheme.primary)
-                }
-            }
             Section("Database") {
                 Help("Sync now downloads only a newer release. Cameras never change while you are navigating.")
                 Text("Installed: ${state.installedVersion ?: "none"}")
@@ -1096,7 +1149,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
             CameraSets(deps, cameraGroups(sets), list.message, onEdit = { list.editing = it }, onDelete = { list.confirmDelete = it })
             // The same import as the POIs tab, any format and any source; the sets come here as cameras (DESIGN.md §13 item 8).
             Section("Manual import") {
-                Help("Import camera files from anywhere: OV2, iGO, KML, GPX, CSV or a zip of them. Each file becomes its own camera set.")
+                Help("Import camera files from anywhere: OV2, KML, GPX, CSV or a zip of them. Each file becomes its own camera set.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { cameraPicker.launch(arrayOf("*/*")) }) { Text("Import file") }
                     OutlinedButton(onClick = { ctx.openUrl(PgwConfig.BASE + PgwConfig.CAMERAS_PATH) }) { Text("Open download page") }
@@ -1359,8 +1412,16 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             SwitchRow("Announce speed limit changes ahead", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
             Help("Spoken once per change. Needs the OpenStreetMap limits downloaded and shown (below).")
         }
+        // DESIGN.md §10.6b; docs/SETTINGS.md §1.2a. The car's own answer beats the setting.
+        Section("Vehicle") {
+            val carFuel by deps.carData.fuel.collectAsState()
+            Text("Fuel type", style = MaterialTheme.typography.titleSmall)
+            ChoiceChips(FuelType.entries.map { it to it.label }, s.fuelType) { f -> set { CarDataSource.chooseFuel(it, f, deps.carData.fuel.value) } }
+            Help(carFuel?.let { "Your car says ${it.label}, so that is used." }
+                ?: "Used when your car doesn't say. Electric turns on energy-efficient routes.")
+        }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
-        Section("Vehicle and low bridges") { VehicleSection(deps, s) { b -> set(b) } }
+        Section("Low bridges") { VehicleSection(deps, s) { b -> set(b) } }
         // docs/SETTINGS.md §1.3; DESIGN.md §10.6, §10.7.
         Section("Speed and location source") {
             ChoiceChips(listOf(SpeedSource.CAR_WHEN_AVAILABLE to "Car when available", SpeedSource.PHONE_GPS to "Phone only"), s.speedSource) { v ->
@@ -1384,8 +1445,8 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.7; DESIGN.md §13.4. The file holds the key and PGW password in plain text, so the card warns before the button.
         Section("Backup") {
             val saver = rememberSaveTo("application/json", "Settings backup saved", "Couldn't save the backup") { uri -> deps.backup.writeTo(activity, uri) }
-            Help("Settings, your Maps key, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
-            Help("The file holds your key and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
+            Help("Settings, your Maps key, your Mapbox token, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
+            Help("The file holds your key, token and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
             Button(onClick = { saver.launch(SettingsBackup.fileName()) }) { Text("Save settings backup…") }
 
             // Restore: read and check the file, show what's in it, then apply on confirm (DESIGN.md §13.4).
@@ -1410,7 +1471,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                         restoreMessage = runCatching { deps.backup.restore(text) }.fold({ r ->
                             // A restored key is applied the same way as a pasted one (DESIGN.md §1.4, §13.4 step 4).
                             if (r.mapsKey) deps.navigator.keyChanged()
-                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Maps key".takeIf { r.mapsKey }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
+                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Maps key".takeIf { r.mapsKey }, "Mapbox login".takeIf { r.mapbox }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
                             "Restored " + parts.joinToString(", ").replace(Regex(", ([^,]+)$"), " and $1") + "." +
                                 (if (r.setsNotFound > 0) " ${r.setsNotFound} sets weren't found: download the cameras first, then restore again." else "")
                         }, { "Couldn't restore: ${it.message}" })
@@ -1419,6 +1480,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Backup made ${p.createdAt?.take(16)?.replace('T', ' ') ?: "(no date)"}" + (p.appVersion?.let { " by version $it" } ?: ""))
                         Text("Maps API key: " + if (p.hasMapsKey) "included" else "not included")
+                        Text("Mapbox token: " + if (p.hasMapbox) "included" else "not included")
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
                         Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
                         // Terms are never restored: Google's terms are accepted per install (DESIGN.md §13.4 step 4).

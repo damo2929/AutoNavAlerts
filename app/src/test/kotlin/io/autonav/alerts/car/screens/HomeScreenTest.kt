@@ -9,9 +9,9 @@ import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavState
-import com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo
+import io.autonav.alerts.nav.NavInfo
+import io.autonav.alerts.nav.NavState
+import io.autonav.alerts.nav.StepInfo
 import io.autonav.alerts.R
 import io.autonav.alerts.alerts.MarkerState
 import io.autonav.alerts.core.alerts.Fix
@@ -33,7 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sdk
+import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
  * The map screen's `NavigationTemplate` (DESIGN.md §8 "Action strip", "Map buttons", "Looking like Google Maps",
@@ -53,12 +53,14 @@ class HomeScreenTest {
         NavUpdatesService.navInfo.value = null
     }
 
-    private fun step(road: String = "Main Rd/A61") = StepInfo.builder().setManeuver(Sdk.TURN_LEFT).setSimpleRoadName(road).build()
+    private fun step(road: String = "Main Rd/A61") = StepInfo(maneuver = Sdk.TURN_LEFT, simpleRoadName = road)
 
     private fun info(toStep: Int = 150, state: Int = NavState.ENROUTE, toDest: Int? = 12_000, toDestS: Int? = 900): NavInfo =
-        NavInfo.builder().setNavState(state).setCurrentStep(step()).setRemainingSteps(emptyArray())
-            .setDistanceToCurrentStepMeters(toStep).setTimeToCurrentStepSeconds(20)
-            .setDistanceToFinalDestinationMeters(toDest).setTimeToFinalDestinationSeconds(toDestS).build()
+        NavInfo(
+        navState = state, currentStep = step(), remainingSteps = emptyList(),
+        distanceToCurrentStepMeters = toStep, timeToCurrentStepSeconds = 20,
+        distanceToFinalDestinationMeters = toDest, timeToFinalDestinationSeconds = toDestS,
+    )
 
     /** Home started; the navigator found no key (as on any test machine), then, unless [setup], declared ready. */
     private fun home(setup: Boolean = false): HomeScreen {

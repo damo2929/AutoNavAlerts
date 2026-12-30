@@ -11,13 +11,18 @@ import androidx.car.app.hardware.common.CarValue
 import androidx.car.app.hardware.common.OnCarDataAvailableListener
 import androidx.car.app.hardware.info.CarHardwareLocation
 import androidx.car.app.hardware.info.CarSensors
+import androidx.car.app.hardware.info.EnergyProfile
+import androidx.car.app.hardware.info.Model
 import androidx.car.app.hardware.info.Speed
 import androidx.car.app.versioning.CarAppApiLevels
 import androidx.core.content.ContextCompat
 import io.autonav.alerts.core.diag.DriveLog
 import io.autonav.alerts.diag.DriveRecorder
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.settings.AppSettings
+import io.autonav.alerts.settings.FuelType
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -69,6 +74,14 @@ class CarDataSource @Inject constructor(
 ) {
     /** The latest report, fresh or not; every reader goes through [freshSpeed] for the 3 s rule. */
     private val _speed = MutableStateFlow<CarSpeed?>(null)
+
+    /** What this session's car says it runs on (DESIGN.md §10.6b); null until it says, and for a car that never does. */
+    val fuel: StateFlow<FuelType?> get() = _fuel
+    private val _fuel = MutableStateFlow<FuelType?>(null)
+
+    /** The car's make, model and year as one name (DESIGN.md §6.5a): null until it answers, "" when it answers without one. */
+    val model: StateFlow<String?> get() = _model
+    private val _model = MutableStateFlow<String?>(null)
 
     /** `elapsedRealtime` of the last car fix with status SUCCESS, for [carLocationFresh]; 0 before any. */
     @Volatile private var lastLocationMs = 0L
@@ -175,6 +188,32 @@ class CarDataSource @Inject constructor(
         listen("location", "listening location rate=fastest", { hw.carSensors.addCarHardwareLocationListener(CarSensors.UPDATE_RATE_FASTEST, executor, ll) }) {
             hw.carSensors.removeCarHardwareLocationListener(ll)
         }
+        askFuel(hw, executor)
+        askModel(hw, executor)
+    }
+
+    /** Asks the car once what it runs on (§10.6b). A refusal, no answer or an unknown fuel leaves [fuel] null. */
+    private fun askFuel(hw: CarHardwareManager, executor: Executor) {
+        runCatching {
+            hw.carInfo.fetchEnergyProfile(executor) { profile: EnergyProfile ->
+                val types = profile.fuelTypes.takeIf { it.status == CarValue.STATUS_SUCCESS }?.value.orEmpty()
+                _fuel.value = fuelOf(types)
+                nav("fuel types=$types status=${profile.fuelTypes.status} fuel=${_fuel.value ?: "-"}")
+            }
+        }.onFailure { nav("unavailable fuel: ${it.message}") }
+    }
+
+    /** Asks the car once for its make, model and year (§6.5a). The name itself is never logged. */
+    private fun askModel(hw: CarHardwareManager, executor: Executor) {
+        runCatching {
+            hw.carInfo.fetchModel(executor) { m: Model ->
+                val make = m.manufacturer.known()?.trim().orEmpty()
+                val name = m.name.known()?.trim().orEmpty()
+                _model.value = listOf(make.takeUnless { name.startsWith(it, ignoreCase = true) }.orEmpty(), name, m.year.known()?.toString().orEmpty())
+                    .filter { it.isNotEmpty() }.joinToString(" ")
+                nav("model given=${_model.value!!.isNotEmpty()}")
+            }
+        }.onFailure { nav("unavailable model: ${it.message}") }
     }
 
     /**
@@ -199,11 +238,45 @@ class CarDataSource @Inject constructor(
         unregister.forEach { runCatching(it) }
         unregister.clear()
         _speed.value = null
+        _fuel.value = null
+        _model.value = null
         lastLocationMs = 0L
         nav("stopped")
     }
 
     companion object {
+        private fun <V> CarValue<V>.known(): V? = value.takeIf { status == CarValue.STATUS_SUCCESS }
+
+        /** The car's `EnergyProfile` fuel [types] as one [FuelType] (§10.6b); null when it names none. */
+        internal fun fuelOf(types: List<Int>): FuelType? {
+            val known = types.toSet() - EnergyProfile.FUEL_TYPE_UNKNOWN
+            fun any(vararg t: Int) = t.any { it in known }
+            return when {
+                known.isEmpty() -> null
+                EnergyProfile.FUEL_TYPE_ELECTRIC in known -> if (known.size == 1) FuelType.ELECTRIC else FuelType.HYBRID
+                any(EnergyProfile.FUEL_TYPE_DIESEL_1, EnergyProfile.FUEL_TYPE_DIESEL_2, EnergyProfile.FUEL_TYPE_BIODIESEL) -> FuelType.DIESEL
+                any(EnergyProfile.FUEL_TYPE_UNLEADED, EnergyProfile.FUEL_TYPE_LEADED, EnergyProfile.FUEL_TYPE_E85) -> FuelType.PETROL
+                else -> FuelType.OTHER
+            }
+        }
+
+        /**
+         * [s] with EV mode as the [car]'s fuel asks, or the setting's when the car gives none (§10.6b). Electric turns
+         * it on once, so a driver who turns it off keeps it off; another fuel turns off only what this turned on.
+         */
+        fun evMode(s: AppSettings, car: FuelType?): AppSettings = when (car ?: s.fuelType) {
+            FuelType.NOT_SET -> s
+            FuelType.ELECTRIC -> if (s.evSetAuto || s.evEfficientRoutes) s else s.copy(evEfficientRoutes = true, evSetAuto = true)
+            else -> if (s.evSetAuto && s.evEfficientRoutes) s.copy(evEfficientRoutes = false, evSetAuto = false) else s
+        }
+
+        /** The driver picked [fuel] in Settings: a fresh choice, so Electric turns EV mode on even if it was turned off before. */
+        fun chooseFuel(s: AppSettings, fuel: FuelType, car: FuelType?): AppSettings {
+            if (fuel == s.fuelType) return s
+            val chosen = s.copy(fuelType = fuel)
+            return evMode(if (car == null && fuel == FuelType.ELECTRIC && !s.evEfficientRoutes) chosen.copy(evSetAuto = false) else chosen, car)
+        }
+
         // The rules behind [freshSpeed], [carLocationFresh] and the value check, internal for `CarDataRulesTest`.
         internal fun speedUsable(enabled: Boolean, s: CarSpeed, nowMs: Long) = enabled && nowMs - s.atMs <= SPEED_FRESH_MS && s.rawMps != null
         internal fun locationFresh(enabled: Boolean, lastMs: Long, nowMs: Long) = enabled && lastMs > 0 && nowMs - lastMs <= LOCATION_FRESH_MS

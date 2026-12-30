@@ -45,6 +45,7 @@ class SettingsBackup @Inject constructor(
         // Secrets are decrypted only here, to write this file (§13.4 "Plain text, with a warning"); unset ones are left out.
         val secrets = JSONObject()
         settings.mapsApiKey()?.let { secrets.put("mapsApiKey", it) }
+        settings.mapboxToken()?.let { secrets.put("mapboxToken", it) }
         settings.pgwCredentials()?.let { (user, pass) -> secrets.put("pgwUsername", user).put("pgwPassword", pass) }
         root.put("secrets", secrets)
         root.put("navTermsAcceptedAt", settings.navTermsAcceptedAt()?.let { Instant.ofEpochMilli(it).toString() } ?: JSONObject.NULL)
@@ -71,10 +72,11 @@ class SettingsBackup @Inject constructor(
         val pgwUser: String?,
         val sets: Int,
         val matchingSets: Int,
+        val hasMapbox: Boolean = false,
     )
 
     /** What [restore] applied, for the summary line (§13.4 step 5): which parts were in the file, how many sets matched and how many didn't. */
-    data class Restored(val settings: Boolean, val mapsKey: Boolean, val pgwLogin: Boolean, val sets: Int, val setsNotFound: Int)
+    data class Restored(val settings: Boolean, val mapsKey: Boolean, val pgwLogin: Boolean, val sets: Int, val setsNotFound: Int, val mapbox: Boolean = false)
 
     /** The file isn't an AutoNavAlerts backup this version can read; the message is shown as it is (§13.4 step 2). */
     class BadBackup(message: String) : Exception(message)
@@ -97,6 +99,7 @@ class SettingsBackup @Inject constructor(
             pgwUser = secrets.pgwUser?.takeIf { secrets.pgwPass != null },
             sets = names.size,
             matchingSets = names.count { it in here },
+            hasMapbox = secrets.mapboxToken != null,
         )
     }
 
@@ -114,6 +117,8 @@ class SettingsBackup @Inject constructor(
         val secrets = Secrets(root)
         val key = secrets.mapsKey
         key?.let { settings.setMapsApiKey(it) }
+        // The account's name isn't in the file; a secret token someone typed into it is not taken (§19.7a).
+        secrets.mapboxToken?.let { settings.setMapbox(it, null) }
         val user = secrets.pgwUser
         val pass = secrets.pgwPass
         // Saving the login also clears the PGW session cookies, so the next download logs in afresh (§13.4).
@@ -125,7 +130,7 @@ class SettingsBackup @Inject constructor(
         val (found, notFound) = root.optJSONArray("poiSets")?.objects().orEmpty().partition { byName.containsKey(it.optString("name")) }
         val updated = found.map { applySet(byName.getValue(it.optString("name")), it, iconIds) }
         if (updated.isNotEmpty()) pois.updateSets(updated)
-        return Restored(restoredSettings, key != null, user != null && pass != null, updated.size, notFound.size)
+        return Restored(restoredSettings, key != null, user != null && pass != null, updated.size, notFound.size, secrets.mapboxToken != null)
     }
 
     /** The three checks of §13.4 step 2: JSON, `"app": "AutoNavAlerts"`, and a `format` this version knows (1). */
@@ -142,6 +147,7 @@ class SettingsBackup @Inject constructor(
     private class Secrets(root: JSONObject) {
         private val j = root.optJSONObject("secrets")
         val mapsKey = j?.optString("mapsApiKey")?.takeIf { it.isNotBlank() }
+        val mapboxToken = j?.optString("mapboxToken")?.takeIf { MapboxAccount.localProblem(it) == null }
         val pgwUser = j?.optString("pgwUsername")?.takeIf { it.isNotBlank() }
         val pgwPass = j?.optString("pgwPassword")?.takeIf { it.isNotEmpty() }
     }

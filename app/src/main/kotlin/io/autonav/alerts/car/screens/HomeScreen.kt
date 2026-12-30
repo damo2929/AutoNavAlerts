@@ -15,11 +15,11 @@ import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavState
 import io.autonav.alerts.R
 import io.autonav.alerts.car.CarScreenHost
 import io.autonav.alerts.car.TripMapper
+import io.autonav.alerts.nav.NavInfo
+import io.autonav.alerts.nav.NavState
 import io.autonav.alerts.nav.NavUnavailable
 import io.autonav.alerts.nav.StopReason
 import io.autonav.alerts.nav.NavUpdatesService

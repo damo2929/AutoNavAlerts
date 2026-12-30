@@ -22,10 +22,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** The file formats the importers read (DESIGN.md §5); the set's `format` column (§4.1). */
-enum class PoiFormat { IGO_TXT, KML, GPX, OV2, CSV }
+enum class PoiFormat { KML, GPX, OV2, CSV }
 
 /** Guesses a format from the file name and first bytes (DESIGN.md §5). */
 object FormatSniffer {
+    /**
+     * An iGO camera file, no longer supported (§5.2, owner 2026-12-30). Told apart so it is refused: read as a
+     * plain CSV its cameras could lose their direction (hard rule 1).
+     */
+    fun isIgo(head: ByteArray): Boolean = String(head, Charsets.ISO_8859_1).lineSequence().first().trim().replace(" ", "")
+        .equals("X,Y,Type,Speed,DirType,Direction", ignoreCase = true)
+
     /** The format from the name's extension or the first bytes ([head], a few hundred bytes), or null. */
     fun detect(fileName: String, head: ByteArray): PoiFormat? {
         val name = fileName.lowercase()
@@ -34,7 +41,7 @@ object FormatSniffer {
             name.endsWith(".ov2") -> PoiFormat.OV2
             name.endsWith(".kml") || text.contains("<kml") -> PoiFormat.KML
             name.endsWith(".gpx") || text.contains("<gpx") -> PoiFormat.GPX
-            IgoTxtImporter().sniff(text) -> PoiFormat.IGO_TXT
+            isIgo(head) -> null
             name.endsWith(".csv") || name.endsWith(".txt") -> PoiFormat.CSV
             else -> null
         }

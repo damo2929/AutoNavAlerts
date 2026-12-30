@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.autonav.alerts.core.alerts.DistanceMode
+import io.autonav.alerts.core.poi.importers.CsvProfile
 import io.autonav.alerts.core.poi.DirectionType
 import io.autonav.alerts.core.poi.Grid
 import io.autonav.alerts.core.poi.ZoneRole
@@ -95,7 +96,7 @@ class PoiRepositoryImportTest {
         val zip = DataFixtures.zip(File(dir, "my_pois.zip"), listOf(
             "schools.gpx" to gpx(wpt(52.1, -1.2, "School 20"), wpt(52.2, -1.3, "School two")).toByteArray(),
             "schools.png" to DataFixtures.png(),
-            "fuel_stations.txt" to DataFixtures.igo("-1.50000,52.30000,1,30,1,360", "-1.60000,52.40000,4,50,2,180").toByteArray(),
+            "fuel_stations.ov2" to DataFixtures.ov2File("Fuel one" to (52.3 to -1.5), "Fuel two" to (52.4 to -1.6)),
             "readme.txt" to "Made-up readme".toByteArray(),
             "Licence.txt" to "Made-up licence".toByteArray(),
         ))
@@ -112,15 +113,11 @@ class PoiRepositoryImportTest {
         assertEquals(IconRepository.PIN, sets.getValue("fuel stations").defaultIconId)
         // Keyed by zip and file, so another zip's file of the same name is a different set (§5.8).
         assertEquals("GPX:file:my_pois.zip/schools.gpx", sets.getValue("schools").format)
-        assertEquals("IGO_TXT:file:my_pois.zip/fuel_stations.txt", sets.getValue("fuel stations").format)
+        assertEquals("OV2:file:my_pois.zip/fuel_stations.ov2", sets.getValue("fuel stations").format)
         // Never merged: each set holds its own file's rows only.
         assertEquals(2, poisOf(sets.getValue("schools").id).size)
-        val fuel = poisOf(sets.getValue("fuel stations").id)
-        assertEquals(listOf(0f, 180f), fuel.map { it.bearing })
-        assertEquals(listOf(DirectionType.ONE_WAY, DirectionType.BOTH), fuel.map { it.directionType })
-        // A hand-imported iGO file isn't PGW: no zone role from the code (zones come from PGW categories, §11 step 8).
-        assertTrue(db.categories().forSet(sets.getValue("fuel stations").id).all { it.zoneRole == ZoneRole.NONE })
-        assertEquals(listOf("schools.gpx", "fuel_stations.txt").sorted(), repo.zipPoiFileNames(uri(zip)).sorted())
+        assertEquals(2, poisOf(sets.getValue("fuel stations").id).size)
+        assertEquals(listOf("schools.gpx", "fuel_stations.ov2").sorted(), repo.zipPoiFileNames(uri(zip)).sorted())
     }
 
     @Test fun reimportingTheSameZipUpdatesItsSetsAndKeepsTheUsersChoices() = runBlocking<Unit> {
@@ -202,13 +199,21 @@ class PoiRepositoryImportTest {
         assertEquals("No POI file found in the zip", noPoi.message)
 
         // Over 20% bad rows (§5.1): the whole file fails and the samples name the lines.
-        val bad = repo.importFile(uri(file("bad.txt", DataFixtures.igo("-1.5,52.3,1,30,1,90", "x,y,1,30,1,90", "-1.5,999,1,30,1,90"))))
+        val columns = CsvProfile(latCol = 0, lonCol = 1)
+        val bad = repo.importFile(uri(file("bad.csv", "lat,lon\n52.3,-1.5\nx,y\n999,-1.5\n")), csvProfile = columns)
         assertTrue(bad.failed)
         assertEquals(1, bad.imported)
         assertEquals(2, bad.skipped)
         assertTrue(bad.message, bad.message.startsWith("Import failed: 2 bad rows out of 3"))
         assertEquals(2, bad.errorSamples.size)
         assertTrue(bad.errorSamples.first(), bad.errorSamples.first().startsWith("Line 3:"))
+
+        // iGO is refused by name, even with CSV columns set, so no camera loses its direction (§5.2, hard rule 1).
+        for (name in listOf("cams.txt", "cams.csv")) {
+            val igo = repo.importFile(uri(file(name, DataFixtures.igo("-1.5,52.3,1,30,1,90"))), csvProfile = columns)
+            assertTrue(igo.failed)
+            assertEquals("iGO camera files are no longer supported. Use the TomTom OV2 version.", igo.message)
+        }
 
         assertTrue(db.poiSets().active().isEmpty())
         assertEquals(0, db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM poi_set").use { it.moveToFirst(); it.getInt(0) })
@@ -217,14 +222,14 @@ class PoiRepositoryImportTest {
     @Test fun aZipWithSomeBadFilesKeepsTheGoodOnesAndListsTheRest() = runBlocking<Unit> {
         val zip = DataFixtures.zip(File(dir, "mixed.zip"), listOf(
             "good.gpx" to gpx(wpt(52.1, -1.2, "Fine")).toByteArray(),
-            "broken.txt" to DataFixtures.igo("nonsense,row,1,30,1,90").toByteArray(),
+            "old.txt" to DataFixtures.igo("-1.5,52.3,1,30,1,90").toByteArray(),
         ))
         val out = repo.importFile(uri(zip))
         assertFalse(out.failed)
         assertEquals(listOf("good"), db.poiSets().active().map { it.name })
         assertEquals(1, out.errorSamples.size)
-        assertTrue(out.errorSamples.single(), out.errorSamples.single().startsWith("broken.txt: Import failed"))
-        assertTrue(out.message, out.message.contains("Not imported: broken.txt"))
+        assertTrue(out.errorSamples.single(), out.errorSamples.single().startsWith("old.txt: iGO camera files are no longer supported"))
+        assertTrue(out.message, out.message.contains("Not imported: old.txt"))
     }
 
     @Test fun setNamesComeFromFileNames() {
@@ -274,10 +279,10 @@ class PoiRepositoryImportTest {
     }
 
     @Test fun theCamerasTabImportRunsTheSameImportAndMakesCameraSets() = runBlocking<Unit> {
-        // Any format, any source (DESIGN.md §13 item 8, owner 2026-10-25): here a zip of a GPX and an iGO file.
+        // Any format, any source (DESIGN.md §13 item 8, owner 2026-10-25): here a zip of a GPX and an OV2 file.
         val zip = DataFixtures.zip(File(dir, "council.zip"), listOf(
             "school_zones.gpx" to gpx(wpt(52.1, -1.2, "School zone 20")).toByteArray(),
-            "fixed_and_mobile.txt" to DataFixtures.igo("-1.50000,52.30000,1,30,1,90", "-1.60000,52.40000,5,40,,").toByteArray(),
+            "fixed_and_mobile.ov2" to DataFixtures.ov2File("Fixed 30" to (52.3 to -1.5), "Mobile 40" to (52.4 to -1.6)),
         ))
 
         val out = repo.importFile(uri(zip), source = PoiSourceType.CAMERA_FILE)
@@ -286,13 +291,9 @@ class PoiRepositoryImportTest {
         assertEquals("Imported 3 POIs from council.zip into 2 sets", out.message)
         val sets = db.poiSets().active().associateBy { it.name }
         assertEquals(setOf(PoiSourceType.CAMERA_FILE), sets.values.map { it.source }.toSet())
-        assertEquals("IGO_TXT:camera:council.zip/fixed_and_mobile.txt", sets.getValue("fixed and mobile").format)
-        // A camera set starts with the camera icon, and each type code gets its own (§7.1), as a PGW set does.
+        assertEquals("OV2:camera:council.zip/fixed_and_mobile.ov2", sets.getValue("fixed and mobile").format)
+        // A camera set starts with the camera icon (§7.1); no zones for a hand import.
         assertEquals(IconRepository.CAMERA_FIXED, sets.getValue("school zones").defaultIconId)
-        val cats = db.categories().forSet(sets.getValue("fixed and mobile").id).associate { it.sourceCode to it.iconId }
-        assertEquals(mapOf("1" to IconRepository.CAMERA_FIXED, "5" to IconRepository.CAMERA_MOBILE), cats)
-        // Direction comes through as the file states it (hard rule 1); no zones for a hand import.
-        assertEquals(listOf(DirectionType.ONE_WAY, DirectionType.ANY), poisOf(sets.getValue("fixed and mobile").id).map { it.directionType })
         assertTrue(db.categories().forSet(sets.getValue("fixed and mobile").id).all { it.zoneRole == ZoneRole.NONE })
 
         // The same zip on the POIs tab is a separate pair of POI sets, not a takeover of the camera sets.

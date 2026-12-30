@@ -8,9 +8,9 @@ import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.NavigationManagerCallback
 import androidx.car.app.testing.navigation.TestNavigationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavState
-import com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo
+import io.autonav.alerts.nav.NavInfo
+import io.autonav.alerts.nav.NavState
+import io.autonav.alerts.nav.StepInfo
 import io.autonav.alerts.nav.Destination
 import io.autonav.alerts.nav.NavUpdatesService
 import io.autonav.alerts.nav.RouteView
@@ -26,7 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sdk
+import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
  * The session's trip feed to the host (DESIGN.md §9.3, §12.4): `navigationStarted` once when guidance starts,
@@ -54,11 +54,11 @@ class TripPublisherTest {
         NavUpdatesService.navInfo.value = null
     }
 
-    private fun info(state: Int = NavState.ENROUTE, road: String = "Main Rd"): NavInfo = NavInfo.builder().setNavState(state)
-        .setCurrentStep(StepInfo.builder().setManeuver(Sdk.TURN_LEFT).setSimpleRoadName(road).build())
-        .setRemainingSteps(arrayOf(StepInfo.builder().setManeuver(Sdk.TURN_RIGHT).setSimpleRoadName("High St").build()))
-        .setDistanceToCurrentStepMeters(150).setTimeToCurrentStepSeconds(20)
-        .setDistanceToFinalDestinationMeters(12_000).setTimeToFinalDestinationSeconds(900).build()
+    private fun info(state: Int = NavState.ENROUTE, road: String = "Main Rd"): NavInfo = NavInfo(
+        navState = state, currentStep = StepInfo(maneuver = Sdk.TURN_LEFT, simpleRoadName = road), remainingSteps = listOf(StepInfo(maneuver = Sdk.TURN_RIGHT, simpleRoadName = "High St")),
+        distanceToCurrentStepMeters = 150, timeToCurrentStepSeconds = 20,
+        distanceToFinalDestinationMeters = 12_000, timeToFinalDestinationSeconds = 900,
+    )
 
     private fun guiding(on: Boolean) {
         rig.deps.setRoute(RouteView(destination = Destination("Tesco", 52.5, -1.5), guiding = on))

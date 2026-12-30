@@ -16,7 +16,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.core.alerts.Units
-import io.autonav.alerts.core.pgw.PgwDownload
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -36,6 +35,28 @@ const val MAX_ALERT_LEAD_SECONDS = 60
 
 /** Where speed comes from (DESIGN.md §10.6): the car's own speed when the head unit offers it, or the phone's GPS only. */
 enum class SpeedSource { CAR_WHEN_AVAILABLE, PHONE_GPS }
+
+/** What the vehicle runs on (DESIGN.md §10.6b), as the car reports it or as chosen in Settings; NOT_SET is only ever the setting. */
+enum class FuelType(val label: String) { NOT_SET("Not set"), PETROL("Petrol"), DIESEL("Diesel"), HYBRID("Hybrid"), ELECTRIC("Electric"), OTHER("Other") }
+
+/**
+ * The vehicles this phone has been connected to (DESIGN.md §6.5a): [current] is the last one's name, "" for a car that
+ * gives none and null before any; [heights] is each one's height in cm, 0 when the driver chose not to give one.
+ */
+data class Vehicles(val current: String? = null, val heights: Map<String, Int> = emptyMap()) {
+    /** The connected vehicle has never been given a height, nor been told not to ask. */
+    val needsHeight: Boolean get() = current != null && current !in heights
+
+    companion object {
+        /** [s] with the vehicle called [name] connected: its own height if it has one, else the last in use. */
+        fun connected(s: AppSettings, name: String): AppSettings =
+            s.copy(vehicles = s.vehicles.copy(current = name), vehicleHeightCm = s.vehicles.heights[name] ?: s.vehicleHeightCm)
+
+        /** [s] with [cm] as the height, 0 for none, kept for the vehicle last connected. */
+        fun withHeight(s: AppSettings, cm: Int): AppSettings =
+            s.copy(vehicleHeightCm = cm, vehicles = s.vehicles.current?.let { s.vehicles.copy(heights = s.vehicles.heights + (it to cm)) } ?: s.vehicles)
+    }
+}
 
 /** Which picture a camera gets (DESIGN.md §7.1): our own vector icons (default), or the bitmaps that came in the PocketGPSWorld download. */
 enum class CameraIconStyle { OURS, DOWNLOAD }
@@ -74,6 +95,10 @@ data class AppSettings(
     val cameraIcons: CameraIconStyle = CameraIconStyle.OURS,
     /** Route for least energy use by an electric car (DESIGN.md §8.3a). */
     val evEfficientRoutes: Boolean = false,
+    /** The fuel type used when the car doesn't report one (DESIGN.md §10.6b). */
+    val fuelType: FuelType = FuelType.NOT_SET,
+    /** The app turned [evEfficientRoutes] on for an electric car, so it is not turned on again (§10.6b). Not in the backup. */
+    val evSetAuto: Boolean = false,
     /** Avoid toll roads where there's a way round (DESIGN.md §8.3a). */
     val avoidTolls: Boolean = true,
     /** OpenStreetMap limits on the speed panel (DESIGN.md §8.4a). */
@@ -86,13 +111,13 @@ data class AppSettings(
     val simulationSpeed: Float = 1f,
     /** See [SpeedSource] (§10.6). */
     val speedSource: SpeedSource = SpeedSource.CAR_WHEN_AVAILABLE,
-    /** Which PocketGPSWorld download to use (Cameras tab). */
-    val pgwDownload: PgwDownload = PgwDownload.DEFAULT,
     /**
      * The vehicle's height in whole centimetres, 0 = not set (DESIGN.md §6.5): low bridges at or below it plus 3 in
      * alert; with none set no bridge alerts. Entered in the user's units on the phone (Settings → Vehicle).
      */
     val vehicleHeightCm: Int = 0,
+    /** Each vehicle's own height; [vehicleHeightCm] is the one in use (§6.5a). Change both through [Vehicles]. Not in the backup. */
+    val vehicles: Vehicles = Vehicles(),
     /** The safety height added to [vehicleHeightCm] for low bridges, 0–100 cm on a slider, default 8 (about 3 in; §6.5). */
     val bridgeMarginCm: Int = io.autonav.alerts.core.poi.BridgeHeight.DEFAULT_MARGIN_CM,
     /** Record every fix to a CSV for bench replay (DESIGN.md §15.5). Not in the settings backup. */
@@ -106,8 +131,6 @@ data class AppSettings(
 data class PgwState(
     /** The database version the cameras on the phone came from, e.g. "24.101", from Release.txt (§5.2); null before the first sync. */
     val installedVersion: String? = null,
-    /** PGW package id the installed data came from (61 single file, 288 consolidated by type). */
-    val installedPackage: Int? = null,
     /** Import layout the installed data was built with; a different value forces a re-download. */
     val installedLayout: Int? = null,
     /** The newest release the feed has shown, and its summary line (§6.2). */
@@ -146,6 +169,8 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     /** The DataStore keys for the terms record and the secrets; the settings and the PGW state have theirs in [SettingsCodec]. `_enc` keys hold [SecretBox] output. */
     private object K {
         val mapsKey = stringPreferencesKey("maps_api_key_enc")
+        val mapboxToken = stringPreferencesKey("mapbox_token_enc")
+        val mapboxAccount = stringPreferencesKey("mapbox_account")
         val pgwUser = stringPreferencesKey("pgw_user_enc")
         val pgwPass = stringPreferencesKey("pgw_pass_enc")
         val pgwCookies = stringPreferencesKey("pgw_cookies_enc")
@@ -207,6 +232,16 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     /** Saves (trimmed) or removes the key. The caller then tells `NavigatorHolder.keyChanged()` so the SDK re-applies it (§1.4 "Changing the key"). */
     suspend fun setMapsApiKey(key: String?) = putSecret(K.mapsKey, key?.trim())
 
+    /** The user's own Mapbox public token (DESIGN.md §19.7a), or null until they log in. No fallback, like [mapsApiKey]. */
+    suspend fun mapboxToken(): String? = getSecret(K.mapboxToken)?.takeIf { it.isNotBlank() }
+    /** The Mapbox account that pays, for display; null when logged out or when the token came from a backup. */
+    suspend fun mapboxAccount(): String? = ds.data.first()[K.mapboxAccount]
+    /** Saves the token with its account, or logs out with nulls. `MapboxAccount` has checked the token first. */
+    suspend fun setMapbox(token: String?, account: String?) {
+        putSecret(K.mapboxToken, token?.trim())
+        ds.edit { p -> if (account.isNullOrEmpty()) p.remove(K.mapboxAccount) else p[K.mapboxAccount] = account }
+    }
+
     /** The user's own PGW username and password (§6.1 step 1), or null when either is missing. There is no built-in or default account (§6.4). */
     suspend fun pgwCredentials(): Pair<String, String>? = getSecret(K.pgwUser)?.let { u -> getSecret(K.pgwPass)?.let { p -> u to p } }
 
@@ -256,6 +291,15 @@ internal class Field<T, R : Any>(
 // A field outside the backup has nothing to read from the file.
 private val noJson: (JSONObject, String) -> Nothing? = { _, _ -> null }
 
+private fun vehiclesJson(v: Vehicles): String =
+    JSONObject().put("heights", JSONObject(v.heights)).apply { v.current?.let { put("current", it) } }.toString()
+
+private fun vehiclesOf(text: String): Vehicles? = runCatching {
+    val j = JSONObject(text)
+    val h = j.getJSONObject("heights")
+    Vehicles(if (j.has("current")) j.getString("current") else null, h.keys().asSequence().associateWith(h::getInt))
+}.getOrNull()
+
 private fun bool(key: String, json: String?, get: (AppSettings) -> Boolean, set: AppSettings.(Boolean) -> AppSettings) =
     Field(booleanPreferencesKey(key), json, get, set, { it }, { it }, { j, k -> runCatching { j.getBoolean(k) }.getOrNull() }, { it }, { it })
 
@@ -274,7 +318,7 @@ private inline fun <reified E : Enum<E>> enum(key: String, json: String, noinlin
 
 /**
  * Every [AppSettings] field: its DataStore key (stable storage, never rename without a migration), its name in
- * the backup file, and its clamp. In the backup file's order (§13.4 "What's in it"), with the three fields the
+ * the backup file, and its clamp. In the backup file's order (§13.4 "What's in it"), with the fields the
  * backup leaves out last.
  */
 internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
@@ -294,11 +338,13 @@ internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
     bool("osm_wifi_only", "osmWifiOnly", { it.osmWifiOnly }, { copy(osmWifiOnly = it) }),
     bool("pgw_auto", "pgwAutoSync", { it.pgwAutoSync }, { copy(pgwAutoSync = it) }),
     bool("pgw_wifi_only", "pgwWifiOnly", { it.pgwWifiOnly }, { copy(pgwWifiOnly = it) }),
-    enum<PgwDownload>("pgw_download", "pgwDownload", { it.pgwDownload }, { copy(pgwDownload = it) }),
     int("vehicle_height_cm", "vehicleHeightCm", 0..600, { it.vehicleHeightCm }, { copy(vehicleHeightCm = it) }),
     int("bridge_margin_cm", "bridgeMarginCm", io.autonav.alerts.core.poi.BridgeHeight.MARGIN_RANGE_CM, { it.bridgeMarginCm }, { copy(bridgeMarginCm = it) }),
+    enum<FuelType>("fuel_type", "fuelType", { it.fuelType }, { copy(fuelType = it) }),
     plain(longPreferencesKey("muted_until"), { it.mutedUntilMs }, { copy(mutedUntilMs = it) }),
     plain(floatPreferencesKey("sim_speed"), { it.simulationSpeed }, { copy(simulationSpeed = it) }),
+    Field(stringPreferencesKey("vehicles"), null, { it.vehicles }, { copy(vehicles = it) }, ::vehiclesJson, ::vehiclesOf, noJson, ::vehiclesJson, { it }),
+    bool("ev_set_auto", null, { it.evSetAuto }, { copy(evSetAuto = it) }),
     bool("drive_recording", null, { it.driveRecordingOn }, { copy(driveRecordingOn = it) }),
 )
 
@@ -311,7 +357,6 @@ private class PgwField<R : Any>(val key: Preferences.Key<R>, val get: (PgwState)
 /** Every [PgwState] field and its DataStore key (stable storage). */
 private val PGW_FIELDS = listOf(
     PgwField(stringPreferencesKey("pgw_installed"), { it.installedVersion }, { copy(installedVersion = it) }),
-    PgwField(intPreferencesKey("pgw_installed_package"), { it.installedPackage }, { copy(installedPackage = it) }),
     PgwField(intPreferencesKey("pgw_installed_layout"), { it.installedLayout }, { copy(installedLayout = it) }),
     PgwField(stringPreferencesKey("pgw_latest"), { it.latestVersion }, { copy(latestVersion = it) }),
     PgwField(stringPreferencesKey("pgw_latest_summary"), { it.latestSummary }, { copy(latestSummary = it) }),

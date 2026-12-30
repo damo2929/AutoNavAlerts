@@ -138,7 +138,7 @@ class BenchReceiver : BroadcastReceiver() {
                 val zip = File(context.filesDir, "bench/${intent.getStringExtra("bridges")}")
                 val cm = intent.getIntExtra("vehicle", 0)
                 App.appScope.launch {
-                    if (cm > 0) deps.settings().update { it.copy(vehicleHeightCm = cm) }
+                    if (cm > 0) deps.settings().update { io.autonav.alerts.settings.Vehicles.withHeight(it, cm) }
                     val out = deps.pois().importBridgeZip(zip, "Demo bridges")
                     Log.i(TAG, "Bridges ${zip.name}: ${out.message}")
                     deps.eventLog().record(EventLog.Channel.NAV, "Bench", "Bridges ${zip.name}: ${out.message}")

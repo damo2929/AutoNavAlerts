@@ -26,6 +26,8 @@ import io.autonav.alerts.R
 import io.autonav.alerts.alerts.ActiveAlert
 import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.CarAlertSink
+import io.autonav.alerts.car.screens.moving
+import io.autonav.alerts.car.screens.NewVehicleScreen
 import io.autonav.alerts.car.screens.CarUi
 import io.autonav.alerts.car.screens.HomeScreen
 import io.autonav.alerts.car.screens.LayoutProbeScreen
@@ -38,15 +40,22 @@ import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.map.MapSurface
 import io.autonav.alerts.map.PoiMarkerLayer
 import io.autonav.alerts.map.SpeedPanelView
+import io.autonav.alerts.nav.CarDataSource
 import io.autonav.alerts.nav.Destination
 import io.autonav.alerts.nav.LimitAnnouncer
 import io.autonav.alerts.nav.StopReason
+import io.autonav.alerts.settings.Vehicles
 import io.autonav.alerts.settings.AppSettings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -182,6 +191,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         surface.homeOnTop = { screenManager.top === home }
         surface.onAreaMissing = { askForMapArea(home) }
         surface.onAreaDoubtful = { askCardOrMap(home) }
+        askNewVehicleHeight(home)
         handleNavigateIntent(intent)?.let { pending ->
             push(home)
             return pending
@@ -216,6 +226,28 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
                 eventLog.record(EventLog.Channel.NAV, "Map", "layout probe opened (no visible area, ask ${i + 1})")
                 push(LayoutProbeScreen(carContext, surface, eventLog))
             }
+        }
+    }
+
+    /**
+     * Puts the connected vehicle's own height into use, and asks for one if it is new (DESIGN.md §6.5a). The question waits for
+     * [home] to be clear, and is left for the next connection if the car moves or a route starts first.
+     */
+    private fun askNewVehicleHeight(home: Screen) {
+        lifecycleScope.launch {
+            val name = withTimeoutOrNull(MODEL_WAIT_MS) { deps.carData().model.first { it != null } }.orEmpty()
+            deps.settings().update { Vehicles.connected(it, name) }
+            val now = deps.settings().current()
+            session("vehicle new=${now.vehicles.needsHeight}")
+            if (!now.vehicles.needsHeight) return@launch
+            // Two looks a second apart: Home must stay clear, not only between two of our own pages.
+            var clear = 0
+            while (clear < 2) {
+                delay(1_000)
+                if (moving() || deps.guidance().guiding.value) return@launch
+                clear = if (screenManager.top === home) clear + 1 else 0
+            }
+            push(NewVehicleScreen(carContext, this@NavSession, now))
         }
     }
 
@@ -276,6 +308,10 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             val text = if (title.isBlank()) carContext.getString(R.string.car_arrived) else carContext.getString(R.string.car_arrived_at, title)
             CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
             App.appScope.launch { deps.reports().remindIfDrafts() }
+        }.launchIn(lifecycleScope)
+        // EV mode follows the car's fuel, or the setting's when the car gives none (DESIGN.md §10.6b).
+        combine(deps.carData().fuel, deps.settings().settings.map { it.fuelType }.distinctUntilChanged()) { car, _ -> car }.onEach { car ->
+            deps.settings().update { CarDataSource.evMode(it, car) }
         }.launchIn(lifecycleScope)
         // Settings the session reads on every fix are copied into fields here, so the hot paths never
         // touch DataStore. The map follows the one satellite setting (§8 "Satellite view"), and only
@@ -374,7 +410,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
 
     /**
      * The next change of limit on our road, from the OSM data on the phone and the route ahead:
-     * the grey limit marker on the map where it starts, one `limitAhead` line per change, and one spoken announcement
+     * the limit sign on the map where it starts, one `limitAhead` line per change, and one spoken announcement
      * within max(300 m, speed × 12 s) when `announceLimitChanges` is on (voice on, not muted).
      */
     private fun tickLimitAhead() {
@@ -571,6 +607,8 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     }
 
     companion object {
+        /** How long a car has to give its make and model before it counts as one that doesn't (§6.5a). */
+        private const val MODEL_WAIT_MS = 5_000L
         /** The speech queue's group for the reroute low-bridge line (directions are -2, limit changes -1; §12.3). */
         private const val BRIDGE_SPEECH_ID = -3L
         /** The open car session, for the debug-build bench hook (TESTING.md §3); null when none. */

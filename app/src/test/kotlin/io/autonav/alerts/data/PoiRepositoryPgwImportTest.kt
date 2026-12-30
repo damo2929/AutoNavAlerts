@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * `PoiRepository.importPgwZip` against an in-memory database (DESIGN.md §5.2 the iGO-by-type table, §5.2a the
+ * `PoiRepository.importPgwZip` against an in-memory database (DESIGN.md §5.2a the
  * OV2 package and its icons, §4.4 the swap that keeps the user's choices across syncs). Hard rule 9: one set per
  * file, never merged; hard rule 6: every zip here is made up in the shape of PGW's, never real data; hard rule 1:
  * each camera's bearing and direction type come through as the file states them. Runs on the test thread.
@@ -47,13 +47,13 @@ class PoiRepositoryPgwImportTest {
 
     @After fun tearDown() = db.close()
 
-    /** A made-up iGO "consolidated by type" download (§5.2): gatso with a type 11, specs, pending mobiles, Release.txt, licence. */
-    private fun igoZip(name: String = "igo.zip", gatsoRows: List<String> = listOf("-1.50000,52.30000,1,30,1,360", "-1.51000,52.31000,11,40,2,90")) =
+    /** A made-up download (§5.2a): fixed 30s, average speed 50s, pending mobiles, Release.txt, licence. */
+    private fun pgwZip(name: String = "pgw.zip", gatso: List<Triple<Double, Double, String>> = listOf(Triple(52.30, -1.50, "N-GATSO:1@30"), Triple(52.31, -1.51, "E-R-GATSO:2@30"))) =
         DataFixtures.zip(File(dir, name), listOf(
             "_Need_Help.htm" to "<html>help</html>".toByteArray(),
-            "pocketgps_uk_gatso.txt" to DataFixtures.igo(*gatsoRows.toTypedArray()).toByteArray(),
-            "pocketgps_uk_specs.txt" to DataFixtures.igo("-1.60000,52.40000,4,50,1,180", "-1.61000,52.41000,4,50,1,180").toByteArray(),
-            "pocketgps_uk_pmobile.txt" to DataFixtures.igo("-1.70000,52.50000,5,30,,").toByteArray(),
+            "pocketgps_uk_gatso_30.ov2" to DataFixtures.ov2(*gatso.toTypedArray()),
+            "pocketgps_uk_specs_50.ov2" to DataFixtures.ov2(Triple(52.40, -1.60, "S-SPECS:3@50"), Triple(52.41, -1.61, "S-SPECS:4@50")),
+            "pocketgps_uk_pmobile_30.ov2" to DataFixtures.ov2(Triple(52.50, -1.70, "pMOBILE:5@30")),
             "Release.txt" to "Version 99.001 (01 Jan 99)\r\n".toByteArray(),
             "Licence.txt" to "Made-up licence".toByteArray(),
         ))
@@ -61,34 +61,23 @@ class PoiRepositoryPgwImportTest {
     private fun sets() = runBlocking { db.poiSets().active().associateBy { it.name } }
     private fun poisOf(setId: Long): List<PoiEntity> = runBlocking { DataFixtures.poisOf(db, setId) }
 
-    @Test fun theIgoPackageGivesOneSetPerTypeFile() = runBlocking<Unit> {
-        val out = repo.importPgwZip(igoZip(), "99.1")
+    @Test fun theDownloadGivesOneSetPerFile() = runBlocking<Unit> {
+        val out = repo.importPgwZip(pgwZip(), "99.1")
 
         assertFalse(out.message, out.failed)
         assertEquals("Imported 5 cameras in 3 sets", out.message)
         val sets = sets()
-        assertEquals(setOf("PGW fixed cameras", "PGW average speed cameras (SPECS)", "PGW pending mobile sites (unverified)"), sets.keys)
-        val fixed = sets.getValue("PGW fixed cameras")
-        assertEquals(PoiSourceType.PGW, fixed.source)
-        assertEquals("IGO_TXT:gatso", fixed.format)
+        assertEquals(setOf(FIXED, "PGW average speed cameras (SPECS) · 50 mph", PENDING), sets.keys)
+        val fixed = sets.getValue(FIXED)
         assertEquals("99.1", fixed.version)
-        assertEquals(IconRepository.CAMERA_FIXED, fixed.defaultIconId)
-        // §5.2: type 11 is a fixed-camera subtype by name; its icon is red light + speed (ISSUES N4).
-        val cats = db.categories().forSet(fixed.id).associateBy { it.sourceCode }
-        assertEquals("Fixed camera", cats.getValue("1").name)
-        assertEquals("Fixed camera (type 11)", cats.getValue("11").name)
-        assertEquals(IconRepository.CAMERA_FIXED, cats.getValue("1").iconId)
-        assertEquals(IconRepository.CAMERA_REDLIGHT_SPEED, cats.getValue("11").iconId)
-        // Direction=360 is 0; DirType 2 is BOTH; limits in mph (§5.2 column table).
         val rows = poisOf(fixed.id)
         assertEquals(listOf(0f, 90f), rows.map { it.bearing })
         assertEquals(listOf(DirectionType.ONE_WAY, DirectionType.BOTH), rows.map { it.directionType })
         assertEquals(listOf(SpeedUnit.MPH, SpeedUnit.MPH), rows.map { it.speedUnit })
         // SPECS points chain into zones (§11 step 8).
-        val specs = sets.getValue("PGW average speed cameras (SPECS)")
-        assertEquals(ZoneRole.ZONE_POINT, db.categories().forSet(specs.id).single().zoneRole)
+        assertEquals(ZoneRole.ZONE_POINT, db.categories().forSet(sets.getValue("PGW average speed cameras (SPECS) · 50 mph").id).single().zoneRole)
         // Pending sites: their own source, alerts on by default (owner, 2026-10-23), the "P" icon, no direction given → ANY.
-        val pending = sets.getValue("PGW pending mobile sites (unverified)")
+        val pending = sets.getValue(PENDING)
         assertEquals(PoiSourceType.PGW_PENDING, pending.source)
         assertTrue(pending.alertsEnabled)
         assertEquals(IconRepository.CAMERA_PENDING, db.categories().forSet(pending.id).single().iconId)
@@ -97,42 +86,42 @@ class PoiRepositoryPgwImportTest {
     }
 
     @Test fun aSyncKeepsTheUsersChoicesAndReplacesTheRows() = runBlocking<Unit> {
-        repo.importPgwZip(igoZip(), "99.1")
-        val fixed = sets().getValue("PGW fixed cameras")
-        val pending = sets().getValue("PGW pending mobile sites (unverified)")
+        repo.importPgwZip(pgwZip(), "99.1")
+        val fixed = sets().getValue(FIXED)
+        val pending = sets().getValue(PENDING)
         repo.updateSets(listOf(
             fixed.copy(name = "Fixed (mine)", soundEnabled = false, showOnMap = false),
             pending.copy(alertsEnabled = false),
         ))
-        val cat = db.categories().forSet(fixed.id).single { it.sourceCode == "1" }
+        val cat = db.categories().forSet(fixed.id).single { it.sourceCode == "GATSO" }
         db.openHelper.writableDatabase.execSQL("UPDATE poi_category SET iconId = 'builtin:star', alertsEnabled = 0 WHERE id = ${cat.id}")
 
-        val out = repo.importPgwZip(igoZip("igo2.zip", gatsoRows = listOf("-1.50000,52.30000,1,30,1,360", "-1.52000,52.32000,1,30,1,45", "-1.53000,52.33000,1,30,1,46")), "99.2")
+        val out = repo.importPgwZip(pgwZip("pgw2.zip", gatso = listOf(Triple(52.30, -1.50, "N-GATSO:1@30"), Triple(52.32, -1.52, "NE-GATSO:6@30"), Triple(52.33, -1.53, "NE-GATSO:7@30"))), "99.2")
 
         assertFalse(out.message, out.failed)
         val after = db.poiSets().active().associateBy { it.format }
         assertEquals(3, after.size)
-        val newFixed = after.getValue("IGO_TXT:gatso")
+        val newFixed = after.getValue("OV2:gatso_30")
         assertEquals("Fixed (mine)", newFixed.name)
         assertFalse(newFixed.soundEnabled)
         assertFalse(newFixed.showOnMap)
         assertEquals("99.2", newFixed.version)
         assertEquals(3, poisOf(newFixed.id).size)
-        val newCat = db.categories().forSet(newFixed.id).single { it.sourceCode == "1" }
+        val newCat = db.categories().forSet(newFixed.id).single { it.sourceCode == "GATSO" }
         assertEquals("builtin:star", newCat.iconId)
         assertFalse(newCat.alertsEnabled)
         // The user's "off" on pending sites survives the sync; only a first import defaults it on.
-        assertFalse(after.getValue("IGO_TXT:pmobile").alertsEnabled)
+        assertFalse(after.getValue("OV2:pmobile_30").alertsEnabled)
         assertNull(db.poiSets().get(fixed.id))
     }
 
     @Test fun setsFromAnotherLayoutOrPackageAreRemovedButHandImportsStay() = runBlocking<Unit> {
-        val oldOv2 = db.poiSets().insert(DataFixtures.set("PGW fixed cameras · 30 mph", source = PoiSourceType.PGW, format = "OV2:gatso_30"))
+        val oldOv2 = db.poiSets().insert(DataFixtures.set("PGW fixed cameras · 80 mph", source = PoiSourceType.PGW, format = "OV2:gatso_80"))
         val oldSingle = db.poiSets().insert(DataFixtures.set("PocketGPSWorld cameras (all)", source = PoiSourceType.PGW, format = "IGO_TXT:sc"))
         val mine = db.poiSets().insert(DataFixtures.set("My cams", source = PoiSourceType.FILE, format = "GPX"))
         val reports = repo.reportsSetId()
 
-        repo.importPgwZip(igoZip(), "99.1")
+        repo.importPgwZip(pgwZip(), "99.1")
 
         assertNull(db.poiSets().get(oldOv2))
         assertNull(db.poiSets().get(oldSingle))
@@ -201,7 +190,7 @@ class PoiRepositoryPgwImportTest {
     }
 
     @Test fun aDownloadWithNoCameraFilesFailsAndKeepsTheOldSets() = runBlocking<Unit> {
-        repo.importPgwZip(igoZip(), "99.1")
+        repo.importPgwZip(pgwZip(), "99.1")
         val before = db.poiSets().active().map { it.id }.toSet()
         val empty = DataFixtures.zip(File(dir, "empty.zip"), listOf("_Need_Help.htm" to "<html/>".toByteArray(), "Release.txt" to "Version 1.2".toByteArray()))
 
@@ -213,10 +202,10 @@ class PoiRepositoryPgwImportTest {
         assertEquals(before, db.poiSets().active().map { it.id }.toSet())
     }
 
-    @Test fun aSwitchOfFormatWhoseFilesAllFailKeepsTheCamerasAndSaysSoInOneLine() = runBlocking<Unit> {
-        repo.importPgwZip(igoZip(), "99.1")
+    @Test fun aDownloadWhoseFilesAllFailKeepsTheCamerasAndSaysSoInOneLine() = runBlocking<Unit> {
+        repo.importPgwZip(pgwZip(), "99.1")
         val before = db.poiSets().active().map { it.id }.toSet()
-        // The other package, with nothing readable in either file.
+        // Nothing readable in either file.
         val bad = DataFixtures.zip(File(dir, "bad.zip"), listOf(
             "pocketgps_uk_gatso_30.ov2" to ByteArray(0), "pocketgps_uk_mobile_40.ov2" to ByteArray(0),
         ))
@@ -231,13 +220,18 @@ class PoiRepositoryPgwImportTest {
 
     @Test fun aBadFileInADownloadFailsAloneAndTheOthersAreStillImported() = runBlocking<Unit> {
         val zip = DataFixtures.zip(File(dir, "partial.zip"), listOf(
-            "pocketgps_uk_gatso.txt" to DataFixtures.igo("-1.5,52.3,1,30,1,90").toByteArray(),
-            "pocketgps_uk_mobile.txt" to DataFixtures.igo("bad,row,5,30,,", "bad,row,5,30,,").toByteArray(),
+            "pocketgps_uk_gatso_30.ov2" to DataFixtures.ov2(Triple(52.3, -1.5, "E-GATSO:1@30")),
+            "pocketgps_uk_mobile_40.ov2" to ByteArray(0),
         ))
         val out = repo.importPgwZip(zip, "99.1")
         assertFalse(out.failed)
         assertEquals("Imported 1 cameras in 1 sets (1 failed)", out.message)
-        assertEquals(listOf("PGW fixed cameras"), db.poiSets().active().map { it.name })
-        assertTrue(out.errorSamples.single(), out.errorSamples.single().startsWith("PGW mobile camera sites: Import failed"))
+        assertEquals(listOf(FIXED), db.poiSets().active().map { it.name })
+        assertTrue(out.errorSamples.single(), out.errorSamples.single().startsWith("PGW mobile camera sites · 40 mph: Import failed"))
+    }
+
+    private companion object {
+        const val FIXED = "PGW fixed cameras · 30 mph"
+        const val PENDING = "PGW pending mobile sites (unverified) · 30 mph"
     }
 }

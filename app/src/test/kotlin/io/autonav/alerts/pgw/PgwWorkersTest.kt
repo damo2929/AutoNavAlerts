@@ -101,7 +101,7 @@ class PgwWorkersTest {
     private fun queuedSyncs(): List<WorkInfo> = WorkManager.getInstance(context).getWorkInfosForUniqueWork(PgwScheduler.SYNC_WORK).get()
     private fun pgw() = runBlocking { settings.currentPgw() }
     private fun installed(version: String, lastSyncMs: Long = System.currentTimeMillis()) = runBlocking<Unit> {
-        settings.updatePgw { it.copy(installedVersion = version, installedPackage = 1, installedLayout = PgwSyncWorker.IMPORT_LAYOUT, lastSyncMs = lastSyncMs) }
+        settings.updatePgw { it.copy(installedVersion = version, installedLayout = PgwSyncWorker.IMPORT_LAYOUT, lastSyncMs = lastSyncMs) }
     }
 
     /** A made-up OV2 download over 50 KB: one fixed and one pending file, an optional Release.txt, and a help page as filler. */
@@ -166,15 +166,8 @@ class PgwWorkersTest {
         assertEquals(NetworkType.UNMETERED, queuedSyncs().single().constraints.requiredNetworkType)
     }
 
-    @Test fun aFirstRunOrAChangedPackageOrLayoutQueuesASync() {
+    @Test fun aFirstRunOrAChangedLayoutQueuesASync() {
         site.feed = site.feedOf("version 99.1:01 Jan 99" to "x")
-        feedCheck()
-        assertEquals(1, queuedSyncs().size)
-
-        WorkManager.getInstance(context).cancelAllWork().result.get()
-        WorkManager.getInstance(context).pruneWork().result.get()
-        installed("99.1")
-        runBlocking { settings.updatePgw { it.copy(installedPackage = 288) } }
         feedCheck()
         assertEquals(1, queuedSyncs().size)
 
@@ -258,7 +251,6 @@ class PgwWorkersTest {
         assertEquals(1, site.logins())
         val st = pgw()
         assertEquals("99.2", st.installedVersion)
-        assertEquals(1, st.installedPackage)
         assertEquals(PgwSyncWorker.IMPORT_LAYOUT, st.installedLayout)
         assertNull(st.pendingVersion)
         assertEquals("Updated to 99.2: Imported 2 cameras in 2 sets", st.lastResult)

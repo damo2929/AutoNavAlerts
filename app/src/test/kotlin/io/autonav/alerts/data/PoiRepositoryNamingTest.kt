@@ -50,27 +50,19 @@ class PoiRepositoryNamingTest {
         assertFalse(PoiRepository.isPoiFile("prerelease_cameras.ov2"))
     }
 
-    @Test fun igoStemsBecomeTheirOwnNamedSets() {
-        val gatso = PgwFile.of("gatso")
-        assertEquals("PGW fixed cameras", gatso.setName)
-        assertEquals(PoiSourceType.PGW, gatso.source)
-        assertEquals(IconRepository.CAMERA_FIXED, gatso.icon)
-        assertEquals("Fixed camera", gatso.categoryName("1"))
-        assertEquals("Fixed camera (type 11)", gatso.categoryName("11"))
-        assertTrue(gatso.alertsByDefault)
-
+    @Test fun eachFamilyHasItsNameAndIcon() {
         val expected = mapOf(
-            "mobile" to Triple("PGW mobile camera sites", IconRepository.CAMERA_MOBILE, "Mobile camera site"),
-            "redlight" to Triple("PGW red light cameras", IconRepository.CAMERA_REDLIGHT, "Red light camera"),
-            "specs" to Triple("PGW average speed cameras (SPECS)", IconRepository.CAMERA_AVERAGE, "Average speed camera"),
+            "gatso" to ("PGW fixed cameras" to IconRepository.CAMERA_FIXED),
+            "mobile" to ("PGW mobile camera sites" to IconRepository.CAMERA_MOBILE),
+            "redlight" to ("PGW red light cameras" to IconRepository.CAMERA_REDLIGHT),
+            "specs" to ("PGW average speed cameras (SPECS)" to IconRepository.CAMERA_AVERAGE),
+            "tunnels" to ("PGW Tunnels" to IconRepository.CAMERA_FIXED),
         )
         for ((stem, e) in expected) {
             val f = PgwFile.of(stem)
-            assertEquals(stem, e.first, f.setName)
+            assertEquals(e, f.setName to f.icon)
             assertEquals(stem, PoiSourceType.PGW, f.source)
-            assertEquals(stem, e.second, f.icon)
-            // The family names every code the same.
-            assertEquals(stem, e.third, f.categoryName("anything"))
+            assertTrue(stem, f.alertsByDefault)
         }
     }
 
@@ -80,39 +72,22 @@ class PoiRepositoryNamingTest {
         assertEquals("PGW pending mobile sites (unverified)", p.setName)
         assertEquals(PoiSourceType.PGW_PENDING, p.source)
         assertEquals(IconRepository.CAMERA_PENDING, p.icon)
-        assertEquals("Pending mobile site", p.categoryName("x"))
         assertTrue(p.alertsByDefault)
     }
 
-    @Test fun theOldSingleFilePackageAndUnknownStems() {
-        val sc = PgwFile.of("sc")
-        assertEquals("PocketGPSWorld cameras (all)", sc.setName)
-        assertEquals(IconRepository.CAMERA_FIXED, sc.icon)
-        // Unknown codes use the iGO naming: "Type N" (§5.2).
-        assertEquals("Type 99", sc.categoryName("99"))
-        val other = PgwFile.of("tunnels")
-        assertEquals("PGW Tunnels", other.setName)
-        assertEquals(PoiSourceType.PGW, other.source)
-        assertEquals(IconRepository.CAMERA_FIXED, other.icon)
-        assertEquals("Type 42", other.categoryName("42"))
-    }
-
-    @Test fun ov2StemsNameTheSetBySpeedAndUseTheOv2CategoryNames() {
-        assertEquals("PGW fixed cameras · 30 mph", PgwFile.of("gatso_30", ov2 = true).setName)
-        assertEquals("PGW average speed cameras (SPECS) · variable limit", PgwFile.of("specs_var", ov2 = true).setName)
-        assertEquals("PGW mobile camera sites · limit to be confirmed", PgwFile.of("mobile_tba", ov2 = true).setName)
+    @Test fun stemsNameTheSetBySpeed() {
+        assertEquals("PGW fixed cameras · 30 mph", PgwFile.of("gatso_30").setName)
+        assertEquals("PGW average speed cameras (SPECS) · variable limit", PgwFile.of("specs_var").setName)
+        assertEquals("PGW mobile camera sites · limit to be confirmed", PgwFile.of("mobile_tba").setName)
         // No speed part: the family's own name.
-        assertEquals("PGW red light cameras", PgwFile.of("redlight", ov2 = true).setName)
-        val ov2 = PgwFile.of("gatso_30", ov2 = true)
+        assertEquals("PGW red light cameras", PgwFile.of("redlight").setName)
+        val ov2 = PgwFile.of("gatso_30")
         assertEquals(IconRepository.CAMERA_FIXED, ov2.icon)
         assertEquals(PoiSourceType.PGW, ov2.source)
-        assertEquals(io.autonav.alerts.core.poi.importers.PgwOv2.categoryName("GATSO"), ov2.categoryName("GATSO"))
         // The pending family keeps its own source and icon in the OV2 layout too.
-        val pending = PgwFile.of("pmobile_30", ov2 = true)
+        val pending = PgwFile.of("pmobile_30")
         assertEquals(PoiSourceType.PGW_PENDING, pending.source)
         assertEquals(IconRepository.CAMERA_PENDING, pending.icon)
         assertEquals("PGW pending mobile sites (unverified) · 30 mph", pending.setName)
-        // ov2 = false ignores the speed part: the whole stem is looked up.
-        assertEquals("PGW Gatso_30", PgwFile.of("gatso_30").setName)
     }
 }

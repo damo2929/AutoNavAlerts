@@ -79,7 +79,7 @@ Its Appendix B lists what is built and what is not.
 
 ### Camera and POI alerts
 
-- Import your own POI files: iGO TXT, KML, GPX, TomTom OV2 or CSV. They can be zipped.
+- Import your own POI files: KML, GPX, TomTom OV2 or CSV. They can be zipped.
   (CSV is a plain text table. OV2 is TomTom's POI file format.)
 - Each set gets its own icon and its own spoken text. You can preview it and press **Test speak**.
 - Three alert stages for each camera:
@@ -128,7 +128,7 @@ Its Appendix B lists what is built and what is not.
 
 ### PocketGPSWorld cameras, with your own subscription
 
-- Choose the **TomTom OV2** download (the default: direction, camera make, roadworks cameras and camera IDs) or **iGO** (exact direction in degrees).
+- Uses the **TomTom OV2** download: direction, camera make, roadworks cameras and camera IDs.
 - Every file in the download becomes its own set. Sets are never merged.
   With TomTom OV2 that is one set per camera type and speed, for example "PGW fixed cameras · 30 mph".
 - The app checks PocketGPSWorld's update feed once a day and downloads a new release by itself.

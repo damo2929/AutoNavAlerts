@@ -19,7 +19,6 @@ import io.autonav.alerts.core.poi.importers.CsvImporter
 import io.autonav.alerts.core.poi.importers.CsvProfile
 import io.autonav.alerts.core.poi.importers.FormatSniffer
 import io.autonav.alerts.core.poi.importers.GpxImporter
-import io.autonav.alerts.core.poi.importers.IgoTxtImporter
 import io.autonav.alerts.core.poi.importers.KmlImporter
 import io.autonav.alerts.core.poi.importers.LazyBytes
 import io.autonav.alerts.core.poi.importers.Ov2Importer
@@ -174,6 +173,7 @@ class PoiRepository @Inject constructor(
         name: String, head: ByteArray, format: PoiFormat?, open: () -> java.io.InputStream,
         csvProfile: CsvProfile?, replaceSetId: Long?, source: PoiSourceType, sizeBytes: Long = 0L,
     ): ImportOutcome {
+        if (FormatSniffer.isIgo(head) && !name.endsWith(".ov2", true)) return fail(IGO_REFUSED)
         val fmt = format ?: FormatSniffer.detect(name, head) ?: return fail("Unknown file format")
         if ((fmt == PoiFormat.KML || fmt == PoiFormat.GPX) && sizeBytes > MAX_XML_BYTES) {
             return fail("This ${fmt.name} file is too large (over ${MAX_XML_BYTES / 1_000_000} MB). Split it, or use CSV or OV2.")
@@ -186,12 +186,11 @@ class PoiRepository @Inject constructor(
     private fun fail(msg: String) = ImportOutcome(null, 0, 0, emptyList(), true, msg)
 
     /**
-     * Parses from a fresh stream; OV2, iGO and CSV are read record by record (§1.3 Memory). KML and GPX are
+     * Parses from a fresh stream; OV2 and CSV are read record by record (§1.3 Memory). KML and GPX are
      * read as whole documents, which is why [importFile] caps them at [MAX_XML_BYTES]. Returns null only for a
-     * CSV with no column mapping. iGO is Latin-1: PGW's files are ASCII and a stray byte must not abort the import.
+     * CSV with no column mapping.
      */
     private fun parse(fmt: PoiFormat, open: () -> java.io.InputStream, csv: CsvProfile?): ImportResult? = when (fmt) {
-        PoiFormat.IGO_TXT -> open().bufferedReader(Charsets.ISO_8859_1).use { IgoTxtImporter().parse(it) }
         PoiFormat.KML -> open().use { KmlImporter().parse(it) }
         PoiFormat.GPX -> open().use { GpxImporter().parse(it) }
         PoiFormat.OV2 -> open().use { Ov2Importer().parse(it) }
@@ -254,7 +253,8 @@ class PoiRepository @Inject constructor(
     private suspend fun importZipFile(
         zipName: String, entries: Map<String, ByteArray>, fileName: String, data: ByteArray, csvProfile: CsvProfile?, source: PoiSourceType,
     ): ImportOutcome {
-        val fmt = FormatSniffer.detect(fileName, data.copyOf(minOf(512, data.size))) ?: return fail("unknown format")
+        val head = data.copyOf(minOf(512, data.size))
+        val fmt = FormatSniffer.detect(fileName, head) ?: return fail(if (FormatSniffer.isIgo(head)) IGO_REFUSED else "unknown format")
         val result = parse(fmt, { data.inputStream() }, csvProfile) ?: return fail("CSV needs a column mapping")
         val stem = fileName.substringBeforeLast('.')
         val iconBytes = entries.entries.firstOrNull { (n, _) ->
@@ -290,8 +290,8 @@ class PoiRepository @Inject constructor(
 
     /**
      * Imports a PocketGPSWorld download (DESIGN.md §5.2, §5.2a; called by `PgwSyncWorker` on Dispatchers.IO).
-     * Every file in the zip becomes its own set, never merged (hard rule 9): the OV2 package gives one per type
-     * and speed ("PGW fixed cameras · 30 mph"), the iGO package one per type file. Sets are matched by file
+     * Every file in the zip becomes its own set, never merged (hard rule 9): one per type
+     * and speed ("PGW fixed cameras · 30 mph"). Sets are matched by file
      * across syncs, so the user's icon, alert and sound choices are kept, and PGW sets no longer in the download
      * are removed. [version] is the release from `Release.txt` or the feed (§6.2a step 3), stored on each set.
      * The zip is read through its central directory and inflated entry by entry (§5.2 "Reading the zip").
@@ -304,39 +304,31 @@ class PoiRepository @Inject constructor(
     private suspend fun importPgwEntries(zip: File, entries: Map<String, ByteArray>, version: String): ImportOutcome {
         // Entry names only: no PGW data is logged (§6.4).
         Log.i("PgwImport", "Zip ${zip.length()} bytes, entries: ${entries.keys}")
-        // TomTom OV2 (PGW's own naming carries direction, type, id and speed) or iGO TXT, one set per family.
-        val ov2 = PgwOv2.files(entries)
-        val files: Map<String, () -> ImportResult> = if (ov2.isNotEmpty()) {
-            // One set per file in the download (e.g. "PGW fixed cameras · 30 mph").
-            ov2.mapValues { (_, bytes) -> { PgwOv2.parse(bytes) } }
-        } else {
-            ZipEntries.pgwTypeFiles(entries).mapValues { (_, bytes) -> { IgoTxtImporter().parse(bytes.inputStream().bufferedReader(Charsets.ISO_8859_1)) } }
-        }
-        val fileFormat = if (ov2.isNotEmpty()) PoiFormat.OV2.name else PoiFormat.IGO_TXT.name
+        // One set per file; PGW's own naming carries direction, type, id and speed (§5.2a).
+        val files = PgwOv2.files(entries)
         if (files.isEmpty()) return fail(
             "No camera files in the download. The zip contained: " +
                 entries.keys.joinToString().ifEmpty { "nothing readable (${zip.length()} bytes)" },
         )
         val keptFormats = HashSet<String>()
-        val outs = files.map { (stem, load) ->
-            val info = PgwFile.of(stem, ov2 = ov2.isNotEmpty())
+        val outs = files.map { (stem, bytes) ->
+            val info = PgwFile.of(stem)
             // The import key that matches this file to its set on the next sync (§5.2a "matched by file stem").
-            val format = "$fileFormat:$stem"
+            val format = "${PoiFormat.OV2.name}:$stem"
             keptFormats += format
             // Parsed now, one file at a time, so only one file's rows are in memory (§1.3).
-            val result = load()
+            val result = PgwOv2.parse(bytes)
             val existing = db.poiSets().byFormat(format)
             // The icon shipped with this file, if any (OV2 downloads include one per file).
             val fileIcon = PgwOv2.iconFor(stem, entries)?.let { icons.savePgwIcon(stem, it) }
             info.setName to storeImport(
                 result, info.setName, info.source, format, existing?.id,
-                categoryNamer = info.categoryName, version = version,
+                categoryNamer = PgwOv2::categoryName, version = version,
                 alertsDefault = existing?.alertsEnabled ?: info.alertsByDefault, defaultIcon = fileIcon ?: info.icon,
                 fileIcon = fileIcon != null,
             )
         }
-        // Remove PGW sets from an older package layout (e.g. the single combined set), or the other package
-        // when the user switched between OV2 and iGO (§5.2 "PGW sets from an older layout are removed").
+        // Remove PGW sets this download no longer has (§5.2).
         // Only once something came in: a download that failed whole must never cost the cameras already here.
         if (outs.any { (_, out) -> !out.failed }) db.poiSets().pgwSets().filter { it.format !in keptFormats }.forEach { db.poiSets().delete(it.id) }
         notifyChanged()
@@ -441,7 +433,7 @@ class PoiRepository @Inject constructor(
                 val cat = (prev?.let { p -> if (fileIcon && p.iconId in IconRepository.BUILTIN) p.copy(iconId = null) else p } ?: PoiCategoryEntity(
                     setId = stagingId, sourceCode = code, name = categoryNamer(code),
                     iconId = if (cameraIcons && !fileIcon) IconRepository.pgwIconFor(code, source) else null,
-                    zoneRole = if (isPgw && (code in IgoTxtImporter.PGW_AVERAGE_SPEED_CODES || PgwOv2.isAverageSpeed(code))) ZoneRole.ZONE_POINT else ZoneRole.NONE,
+                    zoneRole = if (isPgw && PgwOv2.isAverageSpeed(code)) ZoneRole.ZONE_POINT else ZoneRole.NONE,
                 )).copy(id = 0, setId = stagingId)
                 catIds[code] = db.categories().insert(cat)
             }
@@ -472,41 +464,26 @@ class PoiRepository @Inject constructor(
     )
 
     /**
-     * What each PGW file becomes (DESIGN.md §5.2 table, §5.2a): its set name, source (PGW or PGW_PENDING),
-     * built-in icon when the download has none, whether alerts start on, and how its codes are named.
+     * What each PGW file becomes (DESIGN.md §5.2a): its set name, source (PGW or PGW_PENDING), built-in icon when
+     * the download has none, and whether alerts start on.
      */
-    internal data class PgwFile(
-        val setName: String,
-        val source: PoiSourceType,
-        val icon: String,
-        val categoryName: (String) -> String,
-        val alertsByDefault: Boolean = true,
-    ) {
+    internal data class PgwFile(val setName: String, val source: PoiSourceType, val icon: String, val alertsByDefault: Boolean = true) {
         companion object {
-            /** OV2 stems are "<family>_<speed>" ("gatso_30", "specs_var"): the family picks the base and the speed part names the set (§5.2a). */
-            fun of(stem: String, ov2: Boolean = false): PgwFile {
-                if (!ov2) return of(stem)
+            /** Stems are "<family>_<speed>" ("gatso_30", "specs_var"): the family picks the base and the speed part names the set. */
+            fun of(stem: String): PgwFile {
                 val (family, part) = PgwOv2.splitStem(stem)
-                val base = of(family)
-                val speed = PgwOv2.speedLabel(part)
-                return base.copy(
-                    setName = if (speed != null) "${base.setName} · $speed" else base.setName,
-                    categoryName = PgwOv2::categoryName,
-                )
+                val base = family(family)
+                return PgwOv2.speedLabel(part)?.let { base.copy(setName = "${base.setName} · $it") } ?: base
             }
 
-            /** The iGO package's file stems (§5.2 table); "sc" is the older single-file package 61; anything else gets a generic name. */
-            fun of(stem: String): PgwFile = when (stem) {
-                "gatso" -> PgwFile("PGW fixed cameras", PoiSourceType.PGW, IconRepository.CAMERA_FIXED, { c ->
-                    if (c == "11") "Fixed camera (type 11)" else "Fixed camera"
-                })
-                "mobile" -> PgwFile("PGW mobile camera sites", PoiSourceType.PGW, IconRepository.CAMERA_MOBILE, { "Mobile camera site" })
-                "redlight" -> PgwFile("PGW red light cameras", PoiSourceType.PGW, IconRepository.CAMERA_REDLIGHT, { "Red light camera" })
-                "specs" -> PgwFile("PGW average speed cameras (SPECS)", PoiSourceType.PGW, IconRepository.CAMERA_AVERAGE, { "Average speed camera" })
-                // Pending sites alert by default (owner, 2026-10-23, §5.2) but stay a separate set so they can be turned off.
-                "pmobile" -> PgwFile("PGW pending mobile sites (unverified)", PoiSourceType.PGW_PENDING, IconRepository.CAMERA_PENDING, { "Pending mobile site" })
-                "sc" -> PgwFile("PocketGPSWorld cameras (all)", PoiSourceType.PGW, IconRepository.CAMERA_FIXED, IgoTxtImporter::categoryName)
-                else -> PgwFile("PGW ${stem.replaceFirstChar { it.uppercase() }}", PoiSourceType.PGW, IconRepository.CAMERA_FIXED, IgoTxtImporter::categoryName)
+            private fun family(name: String): PgwFile = when (name) {
+                "gatso" -> PgwFile("PGW fixed cameras", PoiSourceType.PGW, IconRepository.CAMERA_FIXED)
+                "mobile" -> PgwFile("PGW mobile camera sites", PoiSourceType.PGW, IconRepository.CAMERA_MOBILE)
+                "redlight" -> PgwFile("PGW red light cameras", PoiSourceType.PGW, IconRepository.CAMERA_REDLIGHT)
+                "specs" -> PgwFile("PGW average speed cameras (SPECS)", PoiSourceType.PGW, IconRepository.CAMERA_AVERAGE)
+                // Pending sites alert by default (owner, 2026-10-23, §5.2a) but stay a separate set so they can be turned off.
+                "pmobile" -> PgwFile("PGW pending mobile sites (unverified)", PoiSourceType.PGW_PENDING, IconRepository.CAMERA_PENDING)
+                else -> PgwFile("PGW ${name.replaceFirstChar { it.uppercase() }}", PoiSourceType.PGW, IconRepository.CAMERA_FIXED)
             }
         }
     }
@@ -543,6 +520,7 @@ class PoiRepository @Inject constructor(
     internal companion object {
         /** KML and GPX are read as a whole document; above this a phone could run out of memory (§1.3 Memory: refused above 50 MB). */
         const val MAX_XML_BYTES = 50_000_000L
+        private const val IGO_REFUSED = "iGO camera files are no longer supported. Use the TomTom OV2 version."
 
         /** Which zip entries count as POI files: a known extension, and not a licence, release or readme text file. */
         fun isPoiFile(name: String): Boolean {

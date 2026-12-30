@@ -14,14 +14,14 @@ import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
 import androidx.core.graphics.drawable.IconCompat
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
-import com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo
 import io.autonav.alerts.R
+import io.autonav.alerts.nav.NavInfo
+import io.autonav.alerts.nav.StepInfo
 import java.util.TimeZone
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sdk
+import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
- * Navigation SDK turn-by-turn → Car App Library `RoutingInfo` / `TravelEstimate` / `Trip`
+ * Our turn-by-turn model ([NavInfo], §19.6) → Car App Library `RoutingInfo` / `TravelEstimate` / `Trip`
  * (DESIGN.md §8 "Navigating", §12.4). Pure mapping, no state: `HomeScreen` makes one per
  * template for the host's turn card, `TripPublisher` one per update for
  * the cluster trip, and `RoutePreviewScreen` one for its distance spans. All on the main thread,
@@ -44,7 +44,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         val current = info.currentStep ?: return null
         val b = RoutingInfo.Builder()
             .setCurrentStep(step(current, tripSummary(info)), distance(info.distanceToCurrentStepMeters ?: 0))
-        info.remainingSteps?.firstOrNull()?.let { b.setNextStep(step(it)) }
+        info.remainingSteps.firstOrNull()?.let { b.setNextStep(step(it)) }
         return b.build()
     }
 
@@ -57,7 +57,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         // so a metre of GPS drift doesn't count as a change (hard rule 3, no shake).
         fun shown(m: Int?) = m?.let { distance(it).let { d -> "${d.displayDistance}${d.displayUnit}" } } ?: "-"
         val cur = info.currentStep
-        val next = info.remainingSteps?.firstOrNull()
+        val next = info.remainingSteps.firstOrNull()
         return listOf(
             info.navState, cur?.maneuver, cur?.let { cue(it, tripSummary(info)) }, shown(info.distanceToCurrentStepMeters),
             next?.maneuver, next?.let { cue(it) },
@@ -86,7 +86,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
     fun turnCardBottomDp(info: NavInfo): Int? {
         val current = info.currentStep ?: return null
         val lines = cue(current, tripSummary(info)).split('\n').sumOf { ((it.length + CARD_LINE_CHARS - 1) / CARD_LINE_CHARS).coerceAtLeast(1) }
-        val next = if (info.remainingSteps?.firstOrNull() != null) CARD_NEXT_DP else 0
+        val next = if (info.remainingSteps.firstOrNull() != null) CARD_NEXT_DP else 0
         return CARD_TOP_DP + CARD_HEADER_DP + lines * CARD_LINE_DP + next
     }
 
@@ -114,7 +114,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         val toStepS = info.timeToCurrentStepSeconds ?: 0
         val b = Trip.Builder().addStep(step(current), stepEstimate(toStepM, toStepS))
         // The next step's estimate is measured from the car, so it is the current step's plus the leg between them.
-        info.remainingSteps?.firstOrNull()?.let { next ->
+        info.remainingSteps.firstOrNull()?.let { next ->
             b.addStep(step(next), stepEstimate(toStepM + (next.distanceFromPrevStepMeters ?: 0), toStepS + (next.timeFromPrevStepSeconds ?: 0)))
         }
         return b.addDestination(Destination.Builder().setName(destinationName ?: "Destination").build(), estimate)

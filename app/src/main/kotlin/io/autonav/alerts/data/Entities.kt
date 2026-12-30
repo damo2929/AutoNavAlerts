@@ -90,7 +90,7 @@ data class PoiSetEntity(
 )
 
 /**
- * A category inside a set (DESIGN.md §4.1 `PoiCategory`): an iGO type code, an OV2 camera type, a KML
+ * A category inside a set (DESIGN.md §4.1 `PoiCategory`): an OV2 camera type, a KML
  * folder or a GPX `<type>` (§5). Null columns mean "use the set's value" (§4.2). The user's choices here
  * survive a re-import or sync because `PoiRepository.storeImport` carries the old category rows over
  * to the new set, matched on [sourceCode] (§4.4 step 2).
@@ -104,7 +104,7 @@ data class PoiCategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** Owning set; deleting the set cascades here (§4.4). */
     val setId: Long,
-    /** The source's own code, unique within a set: iGO "1", OV2 "GATSO", a KML folder name (§5). */
+    /** The source's own code, unique within a set: OV2 "GATSO", a KML folder name (§5). */
     val sourceCode: String,
     /** Display name, e.g. "Fixed camera": the `{category}` placeholder (§7.2). */
     val name: String,
@@ -141,7 +141,7 @@ data class PoiEntity(
     /** WGS84 degrees. The importer rejects anything outside −90..90 / −180..180 and the point (0,0) (§5.1). */
     val lat: Double,
     val lon: Double,
-    /** The source's own name text (an OV2 entry name, a KML `<name>`); null for iGO rows. */
+    /** The source's own name text (an OV2 entry name, a KML `<name>`), or null. */
     val name: String?,
     /** Speed limit in [speedUnit]; null when the source gives none or 0 (§5.2). */
     val speedLimit: Int?,

@@ -39,8 +39,9 @@
 | Licence | **Apache License 2.0** (`LICENSE`, `NOTICE`, SPDX header in each source file) | Open-source licence chosen by the owner. PGW data is never part of the project (§6.4). |
 | Language | Kotlin only | Car App Library and Navigation SDK are JVM-only. A cross-platform engine adds power drain. |
 | Map/routing/search | Google Navigation SDK + Places API (New) | Closest to the real Google Maps; supports Android Auto directly |
+| Map/routing/search **on the branch `mapbox-navigation`** | Mapbox Navigation and Maps SDKs with each user's own token, no Google Play services (owner, 2026-12-30; §19) | To run on a degoogled phone with microG |
 | POI data | Generic framework. **PGW is the only automatic source** (RSS-triggered sync). **Free and other POI files are loaded by hand only**, with no automatic fetching or URL subscriptions. | Not limited to speed cameras; you decide when third-party data changes |
-| PGW format | iGO TXT as the main format | Carries direction type and bearing |
+| PGW format | **TomTom OV2 only** (owner, 2026-12-30; iGO dropped) | Carries direction, camera make and PGW id (§5.2, §5.2a) |
 | Low bridges | PocketGPSWorld Premium POIs, one OV2 per signed height (separate files, like the cameras), downloaded only with a button; alert only when lower than the vehicle height (+3 in), same three stages as cameras (owner, 2026-11-01; §6.5) | Heights come from the file names; no new template word; a manual download means the member's login is used only when they press it |
 | Distribution | **Google Play internal testing track** (owner, 2026-10-24; live that day; current release versionCode 6 = `0.1.0-2026-12-27`, published with native debug symbols and no Console warning). Play App Signing with the **shared key** as the app signing key, so the SHA-1 is unchanged and the users' Maps keys, the OAuth client and existing installs stay valid. Testers join by the opt-in link in docs/INSTALLATION.md once their Google account is on the tester list; no Play review. The ADB sideload (`adb install -r -i com.android.vending`, Android Auto developer mode) stays as the **developer and bench path**. Rules in §13.3 "Google Play". | Google's testing guide: Android Auto's "Unknown sources" setting "doesn't apply to apps built using the Android for Cars App Library"; such apps "must install from a trusted source such as Google Play", and the internal test track or internal app sharing do that "without going through the Google Play review process" (developer.android.com/training/cars/testing). On the owner's phone the sideloaded app runs on a head unit but is never kept in Android Auto's Customise Launcher list across a reboot (§16 row 10). |
 | Phone UI | Settings, import and editing only | All driving use happens on the car screen |
@@ -57,7 +58,7 @@
 | EV routing | Optional **energy-efficient routes** from Google's Routes API (eco-friendly route for an electric vehicle), followed by the Navigation SDK through a route token (§8.3a); falls back to the fastest route | The Navigation SDK has no energy option of its own |
 | Speed limits | Google's when it gives one, else a camera's, else OpenStreetMap's from **one bulk download** (Geofabrik, the whole UK) kept on the phone (§8.4–8.4a). Never live OSM lookups | Google only gives apps the limit while you're speeding |
 | Spoken directions | **We speak the turn-by-turn directions** (the Navigation SDK's voice off) in **the phone's default TTS voice**, the same voice as the alerts; no voice setting (owner, 2026-10-23) | The SDK's recorded voice can't be chosen and didn't match the alerts (§12.3) |
-| Memory | Big data is streamed from disk, never held whole in RAM: zip entries are read when used (§5.2), a picked single file is copied to a temp file and OV2, iGO and CSV are parsed from it record by record; KML and GPX (read as a whole document) are refused above 50 MB (2026-10-13), the speed-limit download spills to disk and lookups load only the tiles around the car (§8.4a) | The phone also runs the map, Android Auto and media |
+| Memory | Big data is streamed from disk, never held whole in RAM: zip entries are read when used (§5.2), a picked single file is copied to a temp file and OV2 and CSV are parsed from it record by record; KML and GPX (read as a whole document) are refused above 50 MB (2026-10-13), the speed-limit download spills to disk and lookups load only the tiles around the car (§8.4a) | The phone also runs the map, Android Auto and media |
 
 ### 1.4 Prerequisites
 1. Google Cloud project with billing; **Navigation SDK** (access approval required) and **Places API (New)** enabled. API key restricted to the app package and signing SHA-1. **Each user gets their own key in the phone app (Settings tab, setup sections) after installing: either the app creates it with the Google account on the phone (§13.1), or they paste one.** It's stored encrypted with the Keystore and applied at run time with `NavigationApi.setApiKey()` and `Places.initializeWithNewPlacesApiEnabled()`. **There is never a built-in or build-time key, and no fallback of any kind** (owner's rule): every user's Maps, Navigation and Places use is billed to their own Google account, never the maintainer's. The app works only once the user has their own key.
@@ -304,12 +305,11 @@ core/src/main/kotlin/io/autonav/alerts/core/
     ShapefileRoads.kt         Streaming readers for Geofabrik's roads shapefile (§8.4a)
     NorthernIreland.kt        The border polygon used to keep Northern Ireland's roads; the ring itself is the resource core/src/main/resources/io/autonav/alerts/core/osm/ni_ring.txt (§8.4a)
   pgw/
-    PgwPages.kt               PgwConfig (every URL, field and selector), page parsing (cameras, the POI page's low bridges), PgwDownload, PgwSubmission, BridgeSelection (§6.1, §6.5, §8.5)
+    PgwPages.kt               PgwConfig (every URL, field and selector), page parsing (cameras, the POI page's low bridges), PgwSubmission, BridgeSelection (§6.1, §6.5, §8.5)
     PgwUpdateFeed.kt          speed-camera-rss.php → PgwRelease; version comparison (§6.2)
   poi/
     PoiModel.kt               DirectionType, SpeedUnit, ZoneRole, ImportRow, RowError, ImportResult (§4.1, §5.1)
     Grid.kt                   0.01° grid cells and neighbourhoods (§4.3)
-    importers/IgoTxtImporter.kt   iGO TXT, checked against PGW v24.101 (§5.2)
     importers/PgwOv2.kt           PGW's OV2 download: direction and limit from each entry's name (§5.2a)
     importers/OtherImporters.kt   FormatSniffer, KmlImporter, GpxImporter, Ov2Importer, CsvImporter, CsvProfile; dirTypeOf (the one bearing→DirectionType rule for every importer), ImportCollector/collectImport (§5.3–5.7)
     importers/ZipEntries.kt       Zip reading via the central directory; LazyBytes, with LazyBytes.select for a lazily keyed subset (§5.8)
@@ -350,7 +350,7 @@ erDiagram
   PoiCategoryEntity {
     long id PK
     long setId FK
-    string sourceCode "e.g. iGO Type, OV2 name code"
+    string sourceCode "e.g. OV2 name code"
     string iconId "override, nullable"
     string templates "per-stage overrides, nullable"
     bool alertsEnabled
@@ -579,7 +579,7 @@ flowchart TB
   Q -- no --> SN
   IP --> ZE
   ZE --> SN["FormatSniffer.detect(name, first bytes)"]
-  SN --> IM["IgoTxtImporter, PgwOv2, Ov2Importer, KmlImporter, GpxImporter or CsvImporter (CsvProfile)"]
+  SN --> IM["PgwOv2, Ov2Importer, KmlImporter, GpxImporter or CsvImporter (CsvProfile)"]
   IM --> IR["ImportResult: rows, errors, failed"]
   IR --> ST["Staging set, chunks of 2,000, atomic swap (§4.4)"]
 ```
@@ -603,69 +603,24 @@ data class ImportRow(val lat: Double, val lon: Double, val name: String?, val ca
   - an error report: counts of good rows, skipped rows and why, and the first 20 bad lines
 - An import **fails as a whole** if more than 20% of rows are bad or there are no good rows. Otherwise it succeeds with warnings.
 
-### 5.2 iGO TXT (main format, PGW)
+### 5.2 PocketGPSWorld downloads: common rules (iGO support dropped)
+**iGO is no longer supported** (owner, 2026-12-30: "drop igo support for camera imports"). The one PocketGPSWorld camera download is TomTom OV2 (§5.2a): the same cameras, plus their make and PGW id. The cost: OV2 gives direction as one of eight compass points (within 22.5° of iGO's exact degrees for 98% of cameras), well inside the 45° rule for most but less exact. The Download format choice, the iGO importer and its type codes are gone.
+- **An iGO file is refused, with the reason**, on both import buttons and inside a zip: "iGO camera files are no longer supported. Use the TomTom OV2 version." It is known by its header, `X,Y,Type,Speed,DirType,Direction`. It must never fall through to the CSV importer, where its cameras could lose their direction (§1.3, §11 step 3; hard rule 1).
+- An old settings backup's download choice is ignored.
+- PGW sets that a new download no longer has are removed, but only once at least one file came in.
+- `PgwSyncWorker.IMPORT_LAYOUT` forces a re-download when the import logic changes.
 
-> **iGO option: package 288 "UK – Consolidated by type"** (with pending mobiles). Each file becomes **its own set**, and sets are matched by file on every sync, so per-set icon and alert choices are kept:
->
-> | File | Set | Rows (v24.101) | Type codes |
-> |---|---|---|---|
-> | `pocketgps_uk_gatso.txt` | PGW fixed cameras | 4,248 | 1 (3,932), **11 (316)** |
-> | `pocketgps_uk_mobile.txt` | PGW mobile camera sites | 8,888 | 5 |
-> | `pocketgps_uk_redlight.txt` | PGW red light cameras | 778 | 3 |
-> | `pocketgps_uk_specs.txt` | PGW average speed cameras (SPECS) | 3,396 | 4 (zone points) |
-> | `pocketgps_uk_pmobile.txt` | PGW pending mobile sites (unverified), alerts on (owner, 2026-10-23; off before) | 2,516 | 5 |
->
-> - The total, 19,826, matches the single-file package 61.
-> - **Type 11 is only in the fixed-camera file**, so it's a fixed-camera subtype, shown as "Fixed camera (type 11)". It isn't red light + speed as first guessed.
-> - PGW sets from an older layout are removed on import.
-> - `PgwSyncWorker.IMPORT_LAYOUT` forces a re-download when the import logic changes.
->
-> The single-file notes below still describe the file format, which is identical in every file.
- — **checked against real download v24.101 (07 Oct 26)**
-**What's in the package** (`idPackage=61`, "UK - Single file with all cameras", with "Include pMobile files" ticked: the iGO package the format notes below were checked against. **As built the downloads offered are `PgwDownload.OV2` = `idPackage=1`, the default, §5.2a, and `PgwDownload.IGO` = `idPackage=288`, "consolidated by type"; `PgwConfig.PACKAGE_UK_IGO` alias was removed on 2026-10-25 (the reuse pass); `downloadForm` defaults to the OV2 package.) The zip contains:
-
-| File | Contents |
-|---|---|
-| `pocketgps_uk_sc.txt` | Main database, 17,310 cameras |
-| `pocketgps_uk_pmobile.txt` | *Pending* mobile sites submitted but **not yet verified** by PGW, 2,516 |
-| `Release.txt` | `Version 24.101 (07 Oct 26)`, the installed-version source of truth (cross-checked against the RSS feed, §6.2) |
-| `Licence.txt`, `_Need_Help.htm` | Licence terms (§6.4) and help; not imported |
-
-- **Format as found**:
-  - Comma-separated, ASCII, LF line endings (Release.txt uses CRLF; handle both).
-  - Header `X,Y,Type,Speed,DirType,Direction`; matching ignores case.
-  - Coordinates have 5 decimal places.
+**Every PGW download:**
+- **`Release.txt`** (`Version 24.101 (07 Oct 26)`) is the installed-version source of truth, cross-checked against the RSS feed (§6.2). `Licence.txt` and `_Need_Help.htm` are not imported.
 - **Reading the zip**: PGW's zips must be read through the zip's **central directory** (`java.util.zip.ZipFile`, `ZipEntries.kt`). Java's streaming `ZipInputStream` stops after the first entry (`_Need_Help.htm`) and never sees the camera files. Found on the first real sync, 2026-10-11.
 - **Never all in memory**: `ZipEntries.read(file)` returns a closeable map whose values are read from the zip on disk **when used** and not kept, so icons, readmes and other camera files never sit in RAM together. A nested zip is streamed to a temp file. A file picked on the phone is streamed to a temp file first (not read into memory), and the import dialog's list of files in a zip comes from the zip's directory alone (`ZipEntries.names`), without inflating anything. Each entry is capped at 200 MB inflated.
-- **Watermark row**: the **last line** of each file is `0.70001,51.50001,Copyright Example,,` (made-up values, as in the fixtures; a position, then a copyright text where the Type would be). It's a copyright and watermark row with a non-numeric Type, and the importer **must skip it**. Generally, any row whose Type isn't an integer is skipped quietly; it isn't counted as an error.
-- **Empty fields are normal**. In `sc`, 163 rows (mostly mobile sites) have empty DirType/Direction, and some rows have an empty Speed. They're valid rows, not errors.
-
-| Column | Field | Values found | Mapping |
-|---|---|---|---|
-| X | lon | −8…+2 | `lon` |
-| Y | lat | 49…61 | `lat` |
-| Type | category | `1, 3, 4, 5, 11` (see below) | `categoryCode` |
-| Speed | limit, **mph** | `20,30,40,50,60,70`, `0`, empty | 0 or empty → `null`; unit MPH for UK packages |
-| DirType | direction type | `1`, `2`, empty (**no 0** in the data) | 1 → ONE_WAY; 2 → BOTH; empty or 0 → ANY |
-| Direction | **direction of travel**, degrees | 1–360, empty | **360 → 0**; empty → `null` (forces ANY) |
-
-- **The meaning of Direction is settled**: PGW's own submission form labels this field **"Heading / 'Direction of Travel'"**. So `bearing` is the heading of the traffic the camera enforces, which matches our meaning (§4.1). There's no invert switch by default; it stays as a hidden debug option only.
-- **Type codes**: PGW's iGO export uses its own codes, which are **different from the submission form's codes** (§8.5).
-
-| Code | Count (sc) | Category | Notes |
-|---|---|---|---|
-| 1 | 3,932 | Fixed camera (Gatso, Truvelo, Monitron, Vector…) | |
-| 3 | 778 | Red light camera | |
-| 4 | 3,396 | Average speed camera (SPECS) | **Start, middle and end aren't marked.** All SPECS points are type 4. Zones are worked out from chains of points (§11 step 8). |
-| 5 | 8,888 | Mobile camera site | Every row in `pmobile` is type 5 |
-| 11 | 316 | Fixed camera (type 11) | **Confirmed fixed**: package 288 puts all of them in `pocketgps_uk_gatso.txt` (fixed cameras). Exact subtype not stated by PGW. |
-
-- Codes not in the table become a category named "Type N".
+- **Watermark**: each file carries a copyright entry with a position. The importer **must skip it**, quietly.
+- **Direction** is the heading of the traffic the camera enforces (PGW's own form calls it "Direction of Travel"), which is our `bearing` (§4.1). Nothing is inverted.
 - **pMobile set**: imported as a **separate PoiSet** "PGW pending mobile sites", alerts **on by default** (owner, 2026-10-23: "turn pending mobile alerts on by default", after a pending site passed silently on the bench) and a lighter "P" icon. PGW says these sites "have not been checked for accuracy", so they may give the odd false alert; being a separate set, they can be turned off in Camera sets. The direction rule (§11 step 3) and the mobile 100 m side allowance apply as to every camera. Until then they were off by default, so DB v9 (`MIGRATION_8_9`) turns alerts on for every existing `PGW_PENDING` set once; a sync keeps each set's switches after that.
-- **Fixtures**: PGW's licence forbids copying the data. Each download is also **watermarked to the member**. So **no real PGW data goes into the repo or tests**. The fixtures are made-up files that copy the structure exactly: the header, empty fields, Direction=360, the copyright last row, and pMobile.
+- **Fixtures**: PGW's licence forbids copying the data and each download is **watermarked to the member**, so **no real PGW data goes into the repo or tests**. The fixtures are made up and copy the structure only.
 
 ### 5.2a TomTom OV2 from PGW (default download)
-The user chooses **TomTom OV2** (default) or **iGO** on the Cameras tab (`PgwDownload`). OV2 is TomTom OV2 → "UK – Speed Zoned Complete", **package 1**, `System=TomTom OV2`. The other OV2 package, "consolidated by type", is package 2.
+The only camera download (iGO dropped 2026-12-30, §5.2): TomTom OV2 → "UK – Speed Zoned Complete", **package 1**, `System=TomTom OV2`. The other OV2 package, "consolidated by type", is package 2.
 
 - **Files**: one per type and speed, e.g. `pocketgps_uk_gatso_30.ov2`, `…_gatso_var.ov2`, `…_gatso_tba.ov2`, `…_redlight.ov2`, `…_specs_50.ov2`, `…_pmobile_70.ov2`. There's also a `.bmp` icon per file, which is ignored.
 - **Every file becomes its own set. Files are never merged** (owner's rule). For example `gatso_30` → "PGW fixed cameras · 30 mph", `specs_var` → "PGW average speed cameras (SPECS) · variable limit", `redlight` → "PGW red light cameras".
@@ -678,7 +633,7 @@ The user chooses **TomTom OV2** (default) or **iGO** on the Cameras tab (`PgwDow
   - **compass** (N, NE, … NW) is the direction of travel. It's within 22.5° of iGO's exact degrees for 98% of cameras. It's missing for 49 entries, mostly pending mobiles, which are treated as ANY.
   - **`R-`** means reversible (BOTH). It matches iGO DirType 2 for 3,955 of 3,958 cameras.
   - **`t`** means a temporary (roadworks) camera.
-  - **TYPE** is one of GATSO, MONITRON, TRUVELO, **REDSPEED** (316 entries: this is iGO type 11, so red light + speed; as built both the OV2 REDSPEED entries and iGO type 11 get the red-light+speed icon, while the iGO category keeps the name "Fixed camera (type 11)": ISSUES N4), REDLIGHT, SPECS, MOBILE, pMOBILE.
+  - **TYPE** is one of GATSO, MONITRON, TRUVELO, **REDSPEED** (316 entries: red light + speed, with that icon), REDLIGHT, SPECS, MOBILE, pMOBILE.
   - **pgwId** is stored as `poi.sourceId` and sent as `idCam` when reporting a known camera (Action 2/3/4, §8.5).
   - **@mph**: `@0` means variable; a missing speed means it's still to be confirmed.
   - The copyright watermark entry in each file is skipped.
@@ -686,7 +641,7 @@ The user chooses **TomTom OV2** (default) or **iGO** on the Cameras tab (`PgwDow
 - The parser is `PgwOv2.kt` in `:core`, with tests and an optional `PGW_OV2_ZIP` real-file check.
 
 ### 5.3 RadarDroid TXT / Nokia SpeedCam TXT (designed, not built: no importer and no `PoiFormat` value exist as of 2026-10-24; Appendix B)
-- Similar layouts, with the exact columns confirmed from a sample file. Both get their own importer with a column table, sharing code with iGO through `DelimitedCameraImporter(columns: ColumnSpec)`.
+- Similar layouts, with the exact columns confirmed from a sample file. Both get their own importer with a column table, through `DelimitedCameraImporter(columns: ColumnSpec)`.
 
 ### 5.4 KML (NDrive or generic)
 - Stream-parse with XmlPullParser.
@@ -745,7 +700,7 @@ sequenceDiagram
     SW->>GC: guiding?
     GC-->>SW: yes, Result.retry (never a swap mid-journey, §6.2)
     SW->>CL: login only if PgwPages.loginState says the session is gone
-    SW->>CL: download(PgwDownload): POST DownloadPackage, PgwPages.findZipLink, GET the zip to cacheDir
+    SW->>CL: download(): POST DownloadPackage, PgwPages.findZipLink, GET the zip to cacheDir
     SW->>PR: importPgwZip(zip, version): one set per file, staging, swap (§4.4, §5.2a)
     SW->>SW: save installedVersion, lastSyncAt and the result, post a quiet notification, delete the zip
   end
@@ -760,13 +715,13 @@ sequenceDiagram
       - A login counts as successful if a session cookie is set and the response contains "logout" / "My Account" and **not** the `user_password` field.
       - The session cookie's name and how long it lasts are recorded in phase 1. The cookie jar is persisted in encrypted storage so a weekly sync can usually skip logging in. If any request gets the login form back, the app logs in again once and retries.
    2. **Generate the download**: POST to `modules.php?name=Cameras` with
-      `op=DownloadPackage&idPackage=<package>&getPmob=yes&getFrance=no&getSwiss=no` (as built `idPackage` is 1 for the default OV2 download or 288 for iGO by type, §5.2; 61 was the original iGO single file)
+      `op=DownloadPackage&idPackage=<package>&getPmob=yes&getFrance=no&getSwiss=no` (`idPackage` is 1, the OV2 download, §5.2a)
       - These are the same fields the site's own **"Download Same Format (Current Version)"** button sends.
-      - `System=iGO` and `voicePack=noVoice` are only used on the page to fill the package list. They're sent anyway to match the browser.
+      - `System=TomTom OV2` and `voicePack=noVoice` are only used on the page to fill the package list. They're sent anyway to match the browser.
       - Other regions use the `idPackage` values found: EUR 155, AUS/NZ 156, AFRICA 157, USA 158, ASIA 159, CANADA 193, plus the "consolidated by type" variants 288–294. A region picker in the phone app is left to v2.
    3. **Find the link**: the response contains a link matching `/temp/users/pgpsw-speed-cams-[A-Za-z0-9]+-\((\d+)-(\d+)\)\.zip`, which includes the version, for example `pgpsw-speed-cams-tETDF-(24-101).zip`. The version in the file name is checked against the RSS release.
    4. **Download**: GET the temp URL. **No cookie is needed**: it was fetched without authentication and returned `200 application/zip`, 216 KB. It's streamed to `cacheDir/pgw-<millis>.zip` (as built) with checks on Content-Type `application/zip`, a size over 50 KB, and that the expected entries are inside. The zip is **deleted after import**.
-3. `ImportRunner` runs the iGO importer into staging and swaps it in (§4.4). On a re-sync, existing categories keep the user's icon and template choices.
+3. `ImportRunner` runs the OV2 importer into staging and swaps it in (§4.4). On a re-sync, existing categories keep the user's icon and template choices.
 4. Save `lastSyncAt`, `lastSyncResult`, `poiCount` and **`installedVersion`** (from the feed item that triggered the sync). Post a quiet notification with the result, including the feed's own summary, for example "PGW database updated to 24.101: 20 static and mobile cameras added/removed/modified across the databases (12,345 cameras)".
 
 - **Speed and load**: one login (if needed), one POST and one GET of about 220 KB, about once a week.
@@ -807,7 +762,7 @@ PgwFeedCheckWorker (daily, conditional GET)
        └─ PgwSyncWorker (queued at once, any network)
             1. Load the saved cookie jar → GET Cameras page; still logged in?
                └─ no → log in with the saved credentials (Keystore, §6.1 step 1), once
-            2. POST op=DownloadPackage (idPackage=1 OV2 or 288 iGO, getPmob=yes) → find the temp zip link
+            2. POST op=DownloadPackage (idPackage=1, getPmob=yes) → find the temp zip link
             3. GET the zip (no cookie needed) → check it → Release.txt version == feed version?
             4. Import into staging (sc + pMobile sets) → swap now, or after the drive
             5. installedVersion = new version; quiet notification with the release summary
@@ -834,7 +789,7 @@ PGW's terms may forbid automated downloads. To limit the risk:
 - The daily feed check is an anonymous conditional GET of a public feed that PGW provides for update notifications.
 - Auto-sync can be switched off, and manual import is always available.
 
-- **What the licence covers** (owner, 2026-10-25: "only speed camera POI data is licenced", "the POIs in POIs (2).zip are public domain"): the licence is on PGW's **speed-camera** data. Their free extra POI files (tram and metro stops, clean air and low emission zones, level crossings, the congestion charge zone: the `*_PGPSW.ov2` files a user downloads and imports by hand) are public domain. Test data stays **made up** all the same (owner's choice the same day): `Ov2Samples` in `core/src/testFixtures` builds OV2 files with the real files' structure (§5.6 skippers) from invented names and places, and the real zip is only read by a local check through `OV2_POI_ZIP`, never committed. The download's `.bmp` icons are not covered by this and stay out of the repo.
+- **What the licence covers** (owner, 2026-10-25: "only speed camera POI data is licenced", "the POIs in POIs (2).zip are public domain"): the licence is on PGW's **speed-camera** data. Their free extra POI files (tram and metro stops, level crossings: the `*_PGPSW.ov2` files a user downloads and imports by hand) are public domain. **Corrected 2026-12-30:** the clean air, low emission and congestion charge zone files are **Premium** (owner; PGW's forum says the same) and are treated as licensed data (§6.6). Test data stays **made up** all the same (owner's choice the same day): `Ov2Samples` in `core/src/testFixtures` builds OV2 files with the real files' structure (§5.6 skippers) from invented names and places, and the real zip is only read by a local check through `OV2_POI_ZIP`, never committed. The download's `.bmp` icons are not covered by this and stay out of the repo.
 
 - **What the licence says** (`Licence.txt` in each download):
   - The data is licensed for **individual use**.
@@ -871,13 +826,32 @@ The user accepts this risk for personal use.
 
 **Alerts**: the **same three stages as cameras** (§11.1): 1st and 2nd counted out from the passing alert by the lead slider, the passing alert 5 s / 50 yd before the bridge. The spoken text uses the existing templates: `{category}` is the set name, so a bridge says "Bridge 13 foot 6 …" with **no new template word** (§7.2 unchanged). Bridge sets get their own default templates (e.g. `{category}, {distance}`); no `{speed}`.
 
-**Warned on the route preview** (owner, 2026-11-01: "warn on route previews"; Google's routing can't avoid them: `RoutingOptions` in Navigation SDK 8.0.0 has only travel mode and avoid tolls / ferries / highways, no vehicle height, width or weight, so bridges are **warned about, never routed around**). Once the preview's route is set, its geometry (the SDK's route segments, the route Go would use) is checked against the bridges that alert for the vehicle by the same rule as the alerts (§6.5 above; enabled sets only). A bridge **within 30 m of the route** counts (`RouteBridges` in `:core`, pure and tested). The route's row then carries a second line with **how many, how far to the first along the route, and the lowest** (owner, 2026-11-01: "when there is a low bridge on route say the distance", "and the count of them"): **"Low bridge 6ft 3in in 3.2 mi"** or **"3 low bridges, first in 3.2 mi, lowest 6ft 3in"** (the user's units; distance as the car's other rows, yards under 0.2 mi; no height when none is known: "Low bridge in 3.2 mi"), in place of the queue line. The distance is measured along the route's geometry from its start (the car, for a route being driven) to the point on the route nearest the first bridge; it is worked out again when the driver picks the other route (§8.3a), and shown for the selected route only, since only its geometry is known. With no vehicle height nothing is checked. Like the alerts it may flag a bridge the route only crosses *over* (the road above, §6.5 "Known limitation"). Nothing is spoken; the alerts still come on the drive. **A reroute is checked too** (owner, 2026-11-01: "a reroute should also cause this check"): while guiding, every SDK route change (a reroute, the energy-efficient re-ask, a new route set over guidance) runs the same check on the new route (`RoutePreviewScreen.routeBridges`, shared with the preview). When its result differs from what was last shown for this guidance, and finds bridges, the car shows a toast **"Rerouted. Low bridge 6ft 3in in 3.2 mi"** and says it once in words (**"Rerouted. 3 low bridges, the first in 3 miles, lowest 6 feet 3 inches"**, distance as the alerts speak it, §7.2; voice on and not muted; the speech queue's ordinary priority, so camera alerts still go first). "Differs" compares the count and the lowest height, not the distance, which shrinks as the car drives. The result at Go is taken as already shown (the preview showed it), so starting guidance says nothing; a reroute that leaves the same bridges says nothing either.
+**Warned on the route preview** (owner, 2026-11-01: "warn on route previews"; Google's routing can't avoid them: `RoutingOptions` in Navigation SDK 8.0.0 has only travel mode and avoid tolls / ferries / highways, no vehicle height, width or weight, so bridges are **warned about, never routed around**; on the branch `mapbox-navigation` they are also routed around, §19.6). Once the preview's route is set, its geometry (the SDK's route segments, the route Go would use) is checked against the bridges that alert for the vehicle by the same rule as the alerts (§6.5 above; enabled sets only). A bridge **within 30 m of the route** counts (`RouteBridges` in `:core`, pure and tested). The route's row then carries a second line with **how many, how far to the first along the route, and the lowest** (owner, 2026-11-01: "when there is a low bridge on route say the distance", "and the count of them"): **"Low bridge 6ft 3in in 3.2 mi"** or **"3 low bridges, first in 3.2 mi, lowest 6ft 3in"** (the user's units; distance as the car's other rows, yards under 0.2 mi; no height when none is known: "Low bridge in 3.2 mi"), in place of the queue line. The distance is measured along the route's geometry from its start (the car, for a route being driven) to the point on the route nearest the first bridge; it is worked out again when the driver picks the other route (§8.3a), and shown for the selected route only, since only its geometry is known. With no vehicle height nothing is checked. Like the alerts it may flag a bridge the route only crosses *over* (the road above, §6.5 "Known limitation"). Nothing is spoken; the alerts still come on the drive. **A reroute is checked too** (owner, 2026-11-01: "a reroute should also cause this check"): while guiding, every SDK route change (a reroute, the energy-efficient re-ask, a new route set over guidance) runs the same check on the new route (`RoutePreviewScreen.routeBridges`, shared with the preview). When its result differs from what was last shown for this guidance, and finds bridges, the car shows a toast **"Rerouted. Low bridge 6ft 3in in 3.2 mi"** and says it once in words (**"Rerouted. 3 low bridges, the first in 3 miles, lowest 6 feet 3 inches"**, distance as the alerts speak it, §7.2; voice on and not muted; the speech queue's ordinary priority, so camera alerts still go first). "Differs" compares the count and the lowest height, not the distance, which shrinks as the car drives. The result at Go is taken as already shown (the preview showed it), so starting guidance says nothing; a reroute that leaves the same bridges says nothing either.
 
 **Phone app** (owner, 2026-11-01: "I see no bridges tab or setting to set the height or in settings to force redownload"): a **Bridges** tab of its own (POIs · Cameras · Bridges · Reports · Settings) showing the installed version (the site's `{date : count}`), when it was downloaded and the last result, a **Download low bridges** button (skips with "Already up to date" when the site's version equals the installed one) and the bridge sets with their switches, as on the other tabs. **Settings** has the **Vehicle height** (section "Vehicle") and, in the PocketGPSWorld section, **Force re-download low bridges** (downloads whatever the version). Both are refused while navigating, with the reason shown, and use the camera login; with no login they say so. No automatic or scheduled download (owner's choice). The download runs as a one-off `PgwBridgeWorker` (WorkManager, any network), never at the same time as itself.
 
 **Licence**: Premium PGW data, handled exactly like the cameras (§6.4): the member's own login, private storage only, no export, no Android backup, never in the repo, tests or fixtures (hard rule 6); tests use made-up OV2 files named like the real ones.
 
 **Known limitation**: a bridge's point is also where the road *above* crosses it; in free drive a car on the upper road passes over the point and could be alerted. With a route the route match (§11 step 4) keeps it to the road being driven. Only vehicles at least as tall as a bridge hear anything, so this is rare; noted for the first drives.
+
+### 6.5a A height for each vehicle, asked for when it is new (owner, 2026-12-30: "ensure we ask the user for height information on connecting to a new vehicle")
+Android Auto can't give the height: the Car App Library's `fetchExteriorDimensions` always answers empty on a phone (checked in `app-projected` 1.8.0). It can give the make, model and year (`fetchModel`), which many cars leave out.
+
+- **Which vehicle:** make, model and year as one name. A car that says nothing within 5 s is "this vehicle", one entry shared by every car that says nothing: they can't be told apart, so for those the height is asked once and changed by hand.
+- **Each vehicle keeps its own height** (`vehicles`: the last connected one, and a height per name). Connecting to a known one puts its height into use. A height saved in Settings belongs to the vehicle last connected, named on the card. Not in the settings backup; the vehicle's name is never logged.
+- **A new vehicle is asked about on the car screen**, over the clear map, when the car is not moving and no route is running: "New vehicle: … How tall is it? Include a roof box or bikes." **Enter height** opens typed entry, which shows the height it understood before saving. **Same: 5ft 4in** keeps the height in use; with none set the button is **Not now**.
+- **It closes when the car moves**, like POI layers. Closed, passed over or Not now: asked again at the next connection, and Settings and the Bridges tab say the height is still needed. "Don't ask for this vehicle" on the entry page ends it; that vehicle then has no height and no bridge alerts.
+- **Until answered the last height stays in use**, since some height warns of more than none. It may be wrong for the new vehicle, which is why it asks.
+
+### 6.6 Congestion charge, clean air and low emission zones (owner, 2026-12-30; designed, not built)
+**Source:** PocketGPSWorld, through the user's own login. Mapbox has no such zones: its Zone Avoidance (beta) needs the customer's own shapes. PGW lists them under "Transport" as **Premium**, for subscribers. **Handled as licensed data like the cameras** (§6.4): private storage, no export, never in the repo or tests.
+
+- **Download:** a "Download charging zones" button beside the low bridges', by the same form and session (§6.5), ticking only the zone subcategories. **To check first on the logged-in page:** the category's caption and the zones' captions, read from the page and never hard-coded.
+- **Seen in a real download (2026-12-27):** 12 files, one set each: seven clean air zones, four low emission zones and the London Congestion Charge. No ULEZ file. The points are mostly **roads into the zone**, not its outline, and few give a direction.
+- **The copyright row:** 11 of the 12 files carry a point named "Copyright PocketGPSWorld.com" far from the zone. It is skipped on import, for every PGW file, so it is never drawn and never alerts.
+- **One warning per zone per approach**, not per street: "Bath Clean Air Zone ahead". The first point ahead speaks; the zone's other points stay quiet until the car has been away from all of them for 10 minutes. The app can't tell whether the car is inside, so it never says so, and the warning can also come on the way out.
+- **A switch per zone.** London starts **off**: its file still has streets of the western extension, removed in 2011, so it needs checking against today's zone first.
+- **Electric cars** (§10.6b): the app suggests which zones to switch off; it never switches one off by itself, because the rules differ by zone and change. Fuel type alone doesn't settle a petrol or diesel car either: that needs its Euro standard, which the car doesn't give.
 
 ---
 
@@ -1130,7 +1104,7 @@ What was learned, kept for any future attempt: Data Portability scopes can't be 
 
 **Avoid tolls** (`avoidTolls`, default **on**, the owner's choice): every route avoids toll roads where there's a reasonable way round: `RoutingOptions.avoidTolls(true)` for the SDK's own routes, and `routeModifiers.avoidTolls: true` for energy-efficient ones. If the only way there is a toll road, Google still uses it.
 
-**Energy-efficient routes (EV)** (`evEfficientRoutes`, default **off**): the route preview **offers both routes, the fastest and the energy-efficient one for an electric car, and the driver picks** which to use (owner's choice, 2026-10-12).
+**Energy-efficient routes (EV)** (`evEfficientRoutes`, default **off**, turned on by itself for an electric car, §10.6b): the route preview **offers both routes, the fastest and the energy-efficient one for an electric car, and the driver picks** which to use (owner's choice, 2026-10-12).
 
 **How**: the Navigation SDK's own routing options only cover tolls, ferries, motorways and shorter-vs-faster; it has no energy option. It can, though, follow a route made elsewhere (`setDestinations(waypoints, CustomRoutesOptions(routeToken, DRIVING))`). So with the option on:
 1. The app asks Google's **Routes API** (`POST https://routes.googleapis.com/directions/v2:computeRoutes`) for a route from the current position to the destination (the place ID when there is one, else its position), with `travelMode DRIVE`, `routingPreference TRAFFIC_AWARE_OPTIMAL`, `requestedReferenceRoutes ["FUEL_EFFICIENT"]`, `extraComputations ["TRAFFIC_ON_POLYLINE"]` and `routeModifiers.vehicleInfo.emissionType ELECTRIC` (plus `routeModifiers.avoidTolls` when Avoid tolls is on), and the field mask `routes.routeToken,routes.routeLabels,routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.travelAdvisory.speedReadingIntervals`. The origin is the latest fix, or the phone's last known position right after a restart (no fix yet).
@@ -1190,7 +1164,7 @@ What was learned, kept for any future attempt: Data Portability scopes can't be 
 - **With a route**: walk the **route polyline ahead** instead (a sample every 25 m up to 600 m, `limitAt` at each with the route bearing). Exact, and a turn onto a 30 road counts as "the limit you're about to be under".
 - **Evaluated once per second** by `NavSession` (never per fix), from the alert collector's fix and `guidance.routePointsAhead()`, publishing `UpcomingLimit(mph, distanceM)`.
 - **Announced once per change** (keyed by the new limit and the position) when the distance is ≤ max(300 m, speed × 12 s): "Speed limit changes to thirty ahead" through `NavTts` **as its own kind, `AlertKind.LIMIT_CHANGE`** (owner, 2026-10-13: a limit change is reported as a limit change only, never as a camera): no POI, not a stage, the same priority as a camera FIRST (respects voice and mute; never pre-empts a camera PASSING, §12.3; a newer limit announcement replaces one still waiting), logged `Alerts limitChange spoken=` and listed as "Speed limit change" in More → Alerts.
-- **Marked on the map where it starts** (owner, 2026-10-23: "it should be just the text of the limit over a light grey backing square"; asked "where are the markers on the map for the speed limit changes"): one marker (upright, so the number reads at any map rotation) at the next change ahead (`LimitLookahead.Change.lat/lon`: the joining point on the road, or the route sample where the new limit is first found), showing **only the new limit's number** in the display units, dark text on a **light-grey square** with no ring and no icon, so it can't be read as a camera or as the current limit. It replaces the panel's "→ 30" chevron (one element per job, hard rule 2), which is gone. `LimitChangeMarker` holds the one marker: its bitmap is made once per value (a few cached), and it is moved or redrawn **only when the change's value or position changes** (hard rule 3), from the once-a-second evaluation, never per fix; it clears when there's no change ahead (the car is under the new limit, or the change is behind), the limits are off, or there's no heading.
+- **Marked on the map where it starts** (**as a European-style sign since 2026-12-30**, owner: "use euro style speed limit makers on the map instead of the grey boxes"; before that, 2026-10-23, "just the text of the limit over a light grey backing square"; first asked "where are the markers on the map for the speed limit changes"): one marker (upright, so the number reads at any map rotation) at the next change ahead (`LimitLookahead.Change.lat/lon`: the joining point on the road, or the route sample where the new limit is first found), showing **only the new limit's number** in the display units as a **round sign: white with a red ring and dark number**, 36 dp, with a thin white edge so the ring stands out on any map. The ring and ink are those of our camera icons (§7.1). A camera always carries its camera tab as well, so a plain sign is never a camera; the current limit is only on the speed panel. It replaces the panel's "→ 30" chevron (one element per job, hard rule 2), which is gone. `LimitChangeMarker` holds the one marker: its bitmap is made once per value (a few cached), and it is moved or redrawn **only when the change's value or position changes** (hard rule 3), from the once-a-second evaluation, never per fix; it clears when there's no change ahead (the car is under the new limit, or the change is behind), the limits are off, or there's no heading.
 - **Setting**: `announceLimitChanges`, default **on** (Settings → Alerts, "Announce speed limit changes ahead"; in the backup).
 - **Logged** to `alert-debug` as `limitAhead new=30 d=412 via=road|route`, and `limitChanged 50→30` when the panel's limit flips, so the lookahead is checked against what happened (OSM data errors are logged, not counted). Tests: `LimitLookaheadTest` (§15.1); bench on the A61 (§15.3).
 
@@ -1243,7 +1217,7 @@ What was learned, kept for any future attempt: Data Portability scopes can't be 
 | PGW field | Type | Our value |
 |---|---|---|
 | `Action` | select | `1` Add New Camera · `2` Change existing camera · `3` Remove existing camera · `4` **Mobile Seen Again** |
-| `idCam` | text | PGW camera ID, needed for Action 2/3/4. Our `Poi.extra` must keep the PGW camera ID, **but the iGO export has no IDs**, see below. |
+| `idCam` | text | PGW camera ID, needed for Action 2/3/4. Our `Poi.extra` must keep the PGW camera ID. |
 | `Latitude`, `Longitude` | text | Location saved when Report was tapped, 5 decimal places |
 | `Type` | select | `0` Not sure · `1` Gatso (rear) · `2` Mobile · `6` Truvelo (front) · `8` Monitron · `88` Vector-SR · `3` Temporary (roadworks) · `5` Red light · `10` RedSpeed · `4` Specs · `888` Specs start · `777` Specs middle · `999` Specs end · `12` Video |
 | `Speed` | select (**code, not mph**) | `0` Unknown · `7` Variable · `1`=20 · `14`=25 · `2`=30 · `15`=35 · `3`=40 · `16`=45 · `4`=50 · `17`=55 · `5`=60 · `18`=65 · `6`=70 · `8`=80 · `9`=90 · `10`=100 · `11`=110 · `12`=120 · `13`=130 · `19`=140 · `20`=160 |
@@ -1261,7 +1235,7 @@ What was learned, kept for any future attempt: Data Portability scopes can't be 
     - NEW_RED_LIGHT_SPEED → Type 10.
     - CAMERA_GONE → Action 3.
     - WRONG_* → Action 2, with the details in the comment.
-  - **Camera IDs**: as built `idCam` comes only from the OV2 download's `sourceId` (the iGO export carries no PGW camera IDs). The form's "AutoFill Current Values" lookup by position for iGO sets is designed, not built (§16 row 19). Which endpoint that uses gets confirmed in phase 1, without submitting anything. If no ID can be found, the report is sent as **Action 1 with a comment** ("Mobile seen again at the known site at lat,lon") and you're shown the browser fallback option.
+  - **Camera IDs**: as built `idCam` comes only from the OV2 download's `sourceId`. The form's "AutoFill Current Values" lookup by position for iGO sets is designed, not built (§16 row 19). Which endpoint that uses gets confirmed in phase 1, without submitting anything. If no ID can be found, the report is sent as **Action 1 with a comment** ("Mobile seen again at the known site at lat,lon") and you're shown the browser fallback option.
   - **PGW's tips are built in**: don't report warning signs or Traffic Master cameras (shown as a hint in the phone review screen), use the Comments box, and only report mobiles when a unit is actually there.
   3. Treat the response as success if it contains PGW's thank-you or confirmation text (recorded on the first real submission, which you'll do by hand). Otherwise FAILED, with the response saved for diagnostics (without personal fields).
 - **Fallback** when the form can't be automated (fields changed, captcha): **"Open in browser"** opens the SubmitCamera page with the report details copied to the clipboard and shown on screen, so you can paste them.
@@ -1365,6 +1339,17 @@ The panel shows the **same fix the engine used** (`displaySpeedMps ?: speedMps`)
 - The car screen's **More → GPS** row shows which source is in use, refreshed every second.
 
 **Simulation:** during a debug **Simulate** drive the simulated speed is used, and car speed is ignored. The DHU only sends speed with `config/default_sensors.ini`.
+
+### 10.6b Fuel type, and EV mode (owner, 2026-12-30: "if the car shares it and it's electric, automatically enable EV modes")
+**Two sources, the car first** (owner, same day: "have a fall back for fuel type and ask the user in the settings, if the car provides it then that overrides the fall back setting"):
+1. **The car**: `carInfo.fetchEnergyProfile` (car API 3+, runtime permission `com.google.android.gms.permission.CAR_FUEL`, asked for with the others), asked once per car session. Many cars leave it out.
+2. **Settings → Vehicle → Fuel type** (`fuelType`): Not set (default), Petrol, Diesel, Hybrid, Electric, Other. Used whenever the connected car says nothing, and when no car is connected. The car's answer never changes the setting; while it is in use the page says so ("Your car says Electric, so that is used").
+
+- **From the car's list**: electric alone is Electric; electric with anything else is Hybrid; then diesel, petrol (with E85), else Other. Unknown or empty is no answer.
+- **An electric car turns on EV mode by itself, once.** `evSetAuto` records that the app did it. If the driver then turns it off, it stays off, until they pick Electric afresh in Settings. A driver's own "on" is never touched.
+- **Any other fuel** (a hybrid too) turns off only what the app turned on. No answer from either source changes nothing.
+- **What EV mode covers:** Energy-efficient routes (§8.3a) now. As they are built: chargers offered (§18), with the car's own plug types (`evConnectorTypes`) as the vehicle profile, and the zones that don't charge electric cars suggested as off (§6.6). On the Mapbox branch the energy-efficient route is hidden (§19.6), so there EV mode means the last two until §19.6b.
+- Independent of "Speed and location source", which is about position and speed only. Logged as `CarData fuel types=… fuel=…` (§15.5). `fuelType` is in the settings backup; `evSetAuto` is not.
 
 ### 10.6a Heading
 `FixEstimator` (`core/location/FixEstimator.kt`, pure, tested; its heading half is referred to as `HeadingEstimator`, its speed half as `SpeedEstimator`, §10.2) turns the live feed into a heading **with an accuracy estimate**, so the direction rule (§11 step 3) and the dimming of facing-away cameras (§8.1) know how far to trust it (2026-10-12).
@@ -1641,7 +1626,7 @@ The phone app has **four tabs: POIs · Cameras · Reports · Settings**. There's
 8. **PGW account** (Cameras tab): username and password, "Test login", auto-sync switch, last sync status, **Sync now**, and a terms-of-use risk note.
    - **The page says only what is true** (owner, 2026-12-26: "the camera page in the UI says things known to be wrong"). A login PocketGPSWorld refuses is not saved, and the reason shows in the error colour; Forget login clears the line; a good login clears an old "Login problem". Sync now records when it read the feed; "Last sync" is the last one that worked; a sync held back by navigation says so. Deleting a downloaded set says it comes back with the next new release or Force re-download (Sync now stops at "Already up to date"). "Wi-Fi only" is named for what it holds back: automatic updates, never the buttons. The camera data is never backed up; the login is in the settings backup (§13.4).
    - **Camera sets**: every camera set lives here, not on the POIs tab: the PGW sets (source PGW and PGW_PENDING), **cameras imported by hand** (CAMERA_FILE) and **My reports** (REPORT).
-   - **Manual import: the same import as the POIs tab** (owner, 2026-10-25: "camera manual import should run the same process as POI imports as manual load could be from anywhere other the pocketgps world", "manual import can also be any supported format not specifically igo"): an **Import file** button opens the same `ImportDialog` and `PoiRepository.importFile` as the POIs tab: any supported format (iGO, OV2, KML, GPX, CSV with the column wizard) or a zip of them, from any source, every file its own set named from the file with its matching icon (hard rule 9; §5). The only difference is the sets' source, CAMERA_FILE, so they are listed here as camera sets, start with the built-in fixed camera icon and give each category the camera icon for its iGO or OV2 type code, as a PGW set does (`IconRepository.pgwIconFor`; drawn by our camera icons, §7.1, unless the zip supplied one), and alert by default; average-speed zones stay PGW-only; their import key is `<FORMAT>:camera:<zip>/<file>`, so the same file imported on both tabs makes two separate sets. No PGW naming is assumed (a PGW file imported by hand is read by its format, not as a PGW download). "Open download page" stays beside it.
+   - **Manual import: the same import as the POIs tab** (owner, 2026-10-25: "camera manual import should run the same process as POI imports as manual load could be from anywhere other the pocketgps world", "manual import can also be any supported format not specifically igo"): an **Import file** button opens the same `ImportDialog` and `PoiRepository.importFile` as the POIs tab: any supported format (OV2, KML, GPX, CSV with the column wizard) or a zip of them, from any source, every file its own set named from the file with its matching icon (hard rule 9; §5). The only difference is the sets' source, CAMERA_FILE, so they are listed here as camera sets, start with the built-in fixed camera icon and give each category the camera icon for its OV2 type code, as a PGW set does (`IconRepository.pgwIconFor`; drawn by our camera icons, §7.1, unless the zip supplied one), and alert by default; average-speed zones stay PGW-only; their import key is `<FORMAT>:camera:<zip>/<file>`, so the same file imported on both tabs makes two separate sets. No PGW naming is assumed (a PGW file imported by hand is read by its format, not as a PGW download). "Open download page" stays beside it.
    - They're **batched by camera type**, taken from the set name before " · ": e.g. the OV2 download's "PGW fixed cameras · 20 mph", "· 30 mph"… form one **PGW fixed cameras** group. Groups are ordered by source (PGW, then PGW_PENDING, then CAMERA_FILE, then REPORT) and by name within a source, so the PGW groups are alphabetical and pending mobile sites come last, then My reports. Sets inside a group are sorted by the number after "· " (20, 30 … 70 mph), then by name for those without one.
    - Each group shows its total cameras and number of sets, a **group switch** (turns every set in the group on or off; on while any set in it is on) and an expand arrow. Expanded, it lists the sets as on the POIs tab: switch, tap to edit, swipe left to delete.
    - A summary line above the groups gives the total, e.g. "19,826 cameras in 33 sets".
@@ -1832,7 +1817,7 @@ After that, users never set anything up: they press **Create a key with my Googl
 
 ### 15.1 Unit tests (JVM, `src/test`)
 - **Importers**: **made-up** fixture files for each format. No real PGW data, because of the licence (§5.2). They cover:
-  - iGO: the copyright row at the end skipped; empty DirType/Direction → ANY; Direction 360 → 0; empty Speed → null; the pMobile file going into its own set; unknown type → "Type N"
+  - iGO: refused with its reason, alone, in a zip and with CSV columns set (§5.2)
   - valid input
   - CRLF line endings, BOM and Windows-1252
   - comment lines, bad rows, and the 20% failure rule
@@ -1985,7 +1970,7 @@ Setup: phone with Android Auto developer mode → "Start head unit server"; `adb
 | 3 | Our POI alerts in the turn card | Android Auto has no "custom alert" field in RoutingInfo | Use car `Alert` + nav heads-up; cluster through the trip cue (best effort). |
 | 4 | ~~PGW DIRECTION meaning~~ **Resolved** | PGW's form labels it "Heading / 'Direction of Travel'" | Used as direction of travel (§5.2) |
 | 4a | PGW data licence | Mostly covered: each user signs in with their own subscription and gets their own watermarked copy, with no redistribution (§6.4). Remaining doubt: the "incorporated in any application" clause | Low priority for personal use; email PGW before sharing the app with others |
-| 5 | iGO TYPE codes (mostly resolved) | Real file has 1, 3, 4, 5, 11; 11 is a best guess (RedSpeed); SPECS start/end not marked | Confirm 11 using package 288 once; SPECS zones worked out from chains of points (§11 step 8); unknown codes become "Type N". |
+| 5 | iGO TYPE codes | Closed: iGO dropped (owner, 2026-12-30, §5.2) | – |
 | 6 | PGW automation | Terms of use; site changes; captcha | Everything in `PgwConfig`; manual import fallback; switch to turn it off. |
 | 7 | ~~10 Hz GPS on phones~~ **Resolved 2026-10-24** | Many chips cap below 10 Hz | The phone is asked at its natural 1 Hz and any faster fix it offers is accepted; nothing is forced (§10.2, owner). The actual rate shows in More → GPS. |
 | 8 | Background location | Android 14+ foreground-service rules; OEM battery killers | `foregroundServiceType=location`, started while the car UI is visible; onboarding asks to ignore battery optimisation. |
@@ -2126,7 +2111,7 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
   - **Navigate**: normal guidance to the site's entrance coordinates.
   - **Add as stop**: a waypoint before the destination, using `Navigator.setDestinations` with several waypoints.
   - **Charge with Electroverse**: the hand-off from §18.1.
-- **Low-battery suggestion**: not in v1. Android Auto doesn't give a projection app the car's battery level, so it would need the car's own API or a manual entry.
+- **Low-battery suggestion**: not in v1. The Car App Library does have a battery level call (`addEnergyLevelListener`, the `CAR_FUEL` permission of §10.6b), which this section used to deny; whether a given car fills it in is untested.
 - **Chargers as a map layer** (optional switch in POI layers): live charger pins inside the viewport, refreshed when the map stops moving, at most 50, at zoom ≥ 12. Unlike imported POIs, these aren't stored in Room. They're kept in an in-memory cache for 5 min.
 
 ### 18.4 Phone app
@@ -2139,8 +2124,192 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 
 ---
 
+## 19. The Mapbox port: running without Google (branch `mapbox-navigation`; owner, 2026-12-30)
+
+> Applies to the branch `mapbox-navigation` only; `main` stays on Google. Where this section and an earlier one disagree, this one wins **on this branch**. Status: stage 1 and the login of §19.7a are built and unit-tested; the app still runs on Google (stages in §19.10).
+
+### 19.1 Why, and what it must do
+- The app must work on a **degoogled phone with microG** (owner, 2026-12-30). So Google's Navigation SDK, Places, Routes API, Google sign-in and `play-services-*` all go, not only the map.
+- The engine is **Mapbox, on its free tier** (owner, 2026-12-30). Every hard rule in AGENTS.md §3.1 still holds.
+
+### 19.2 Decisions
+| Topic | Decision | Reason |
+|---|---|---|
+| Libraries | `com.mapbox.navigationcore:navigation-ndk27` and `ui-maps-ndk27` 3.37.1 (Maps 11.37.1), from Mapbox's Maven repository, limited to Mapbox's groups | Resolved here on 2026-12-30 with no secret download token, so nobody building this public repo needs one |
+| Google Play services | None in the APK. `play-services-cronet`, the only one Mapbox brings, is excluded; its HTTP/2 client is used instead | Mapbox documents the exclusion; only HTTP/3 is lost |
+| Token | **Each user logs in to their own Mapbox account and makes their own public token** (§19.7a), Keystore-encrypted, set with `MapboxOptions.accessToken` before any Mapbox class is used. No token in the manifest, resources or build | Hard rule 5. The saved Google key is a separate setting and is never sent to Mapbox |
+| Android Auto | Our own `SurfaceCallback` stays, drawing a Mapbox map. Mapbox's `android-auto-components` are not used | Their screens would replace ours and duplicate our buttons (hard rule 2) |
+| Phone-side host | Google's Android Auto where it runs, and **AARE** (§19.8) | microG lists Android Auto as unsupported |
+
+### 19.3 Cost and terms
+- Free each month, per Mapbox account (mapbox.com/pricing, read 2026-12-30): 100 navigation users and 1,000 trips; 25,000 map users; 500 Search Box sessions; 100,000 geocodes.
+- **Mapbox has no spending cap.** Settings says so beside the token.
+- **A trip session runs for the whole car session** (changed the same day, for the road objects of §19.6a). Free drive counts as one trip an hour, a route as one trip. One person's account can't reach 1,000 trips by driving: a month has at most 744 hours. Each reconnection after more than 30 seconds of use also counts, which allows about 33 a day. It matters only if several people share one account.
+- **Open, owner to settle with Mapbox before anyone but the owner uses it:** the terms (31 March 2024) ask for a separate licence for an application "primarily intended for use within vehicles", for development as well as production. The free tier does not waive that.
+
+### 19.4 Location: one position for everything
+- The phone's GPS comes from Android's `LocationManager` (`GPS_PROVIDER`), not the fused provider. Rate rules are unchanged (§10.2): asked at 1 Hz, no minimum interval.
+- The engine's fixes are handed to Mapbox through a `DeviceLocationProvider`, so the map, the guidance and the alerts always use the same position, including the car's GPS (§10.7). Google's SDK followed the phone while the alerts could follow the car.
+- Simulated drives use the same path, marked as mock.
+
+### 19.5 Map and camera
+- **We own the camera.** On each fix it is set to the car's position, the heading, the tilt, the followed zoom and the padding from `CarPlace`. The car is therefore in the middle by construction (hard rule 13).
+- `CarCentreCheck` stays as the check. `FollowWatchdog`, the zoom lock, the settle re-follows and "SDK controls off" existed for Google's camera and views, and go.
+- `MapPanel`, the layout probe, the overlays, taps and gestures are unchanged: they concern the host, not the map engine.
+- Style: Mapbox's navigation day and night styles, following the car. Satellite is the satellite-streets style with the traffic layer added. **Traffic is on in both.** The 17.5 zoom cap came from Google's traffic drawing; it stays until measured on the bench.
+- Markers: one point-annotation layer for icons and one, below it and aligned to the map, for the direction arrows. The diff in `PoiMarkerLayer` and its emphasis rules (hard rule 1) are unchanged.
+- **Attribution:** Mapbox requires its wordmark and attribution on the map. Neither is a button. They go bottom left, the one corner we leave free, which needs the owner's agreement as an exception to hard rule 4. The telemetry opt-out is a switch in the phone's Settings.
+
+### 19.6 Routes and guidance
+- `driving-traffic` profile with alternatives. Avoid tolls is `exclude=toll`. Unpaved roads can now be avoided (`exclude=unpaved`), which Google could not do; it is off until the owner decides.
+- **Energy-efficient (EV) routes are lost:** Mapbox's EV routing is a private preview. The option is hidden, its saved value kept.
+- The screens, the turn card, the cluster and the spoken directions read **our own turn-by-turn model**, not an SDK's class. Mapbox's route progress is mapped into it in one place.
+- We still speak the directions in the phone's default voice (§12.3). Mapbox's voice is not used.
+- Speed limits come from Mapbox and the OpenStreetMap download goes (§19.6c).
+
+**Routes that avoid low bridges** (owner, 2026-12-30: "just height for now"). Google's routing couldn't do this, so §6.5 only warns. On this branch:
+- When **Vehicle height** is set, every route request carries `max_height` = vehicle height + safety height, in metres: the preview, its alternatives and every reroute. Mapbox then uses only roads whose height limit is at least that. Capped at its 10 m maximum.
+- With no vehicle height, nothing is sent and Mapbox assumes 1.6 m. No new setting; width and weight are not sent.
+- **It never replaces our warnings.** Mapbox says its height data varies by region, and gives none for the UK. The chosen route is still checked against the PocketGPSWorld bridges (preview line, reroute line) and the approach alerts are unchanged (§6.5). No bridge data is sent to Mapbox, only the height.
+- **No route at that height:** ask again without it, so the driver isn't left with nothing, and say so on the preview: "No route found that avoids low bridges". The bridge warnings then apply as usual.
+- The height sent is logged with the route request (§15.5).
+- **Tests:** the option is sent, in metres with the safety height added, on preview and reroute; left out when unset; capped; the retry and its note. **Bench:** a route past a known low bridge with the height set below and above it, to learn how good the UK data is.
+
+### 19.6a Cameras as Mapbox road objects (owner, 2026-12-30: "use road objects so we offload logic to mapbox")
+**Mapbox answers one question: which of our cameras are ahead on the road we are on, and how far along it.** Everything after that stays ours. This replaces our own road matching for alerts (§11 step 4): the route polyline test and the OpenStreetMap road-ahead walk, `RoadAheadMatcher`. The fallback in step 4 below needs neither.
+
+| Mapbox does | We still do |
+|---|---|
+| Places each camera on its road, using the camera's bearing | Give it the bearing, and check the direction again before any alert (hard rule 1) |
+| Works out the road the car will most likely take, with or without a route | The three stages, the lead slider and the 5 s passing alert (§11.1) |
+| Gives the distance along the road to each camera on it | Voice, cards, mute, repeats, average-speed zones, low bridges, reports |
+
+**How:**
+1. The POIs in the loaded grid cells (§4.3), never all 20,000, go to `RoadObjectMatcher.matchPointObjects`. What matches goes into `RoadObjectsStore`; a POI is removed when its cell unloads.
+2. Direction: a ONE_WAY camera is matched with its bearing. A BOTH camera is matched twice, with its bearing and the opposite one. A POI with no bearing is matched without one. **The matched object carries no direction back**, so our own check (§11 step 3) always runs on our own data. A Mapbox match can never make a camera alert that fails it.
+3. `EHorizonObserver.onPositionUpdated` gives the distances, `onRoadObjectPassed` the passing. The horizon is 3 km long (the engine's furthest look-ahead; the SDK's default of 500 m is too short), most probable path only.
+4. **A camera Mapbox hasn't matched is never silent.** Matching fails or waits when the road data isn't on the phone. Until a camera is matched, or with no horizon at all, the engine uses the straight corridor of §11 step 4 for it, as it does today off the map.
+5. Limit changes ahead come from the same horizon (§19.6c).
+
+**Risks, each checked before the old matching is removed:**
+- The electronic horizon is a **public beta**: Mapbox says it may change, be priced separately or lose its free tier. The code needs `ExperimentalPreviewMapboxNavigationAPI`. So it sits behind one interface of ours, and the old matching stays in the tree until this has passed on real drives.
+- **Hard rule 6:** Mapbox's documents imply that matching runs on the phone, but don't say so, nor whether the points are sent anywhere. The first runs use made-up cameras only, with the app's traffic captured. **No PocketGPSWorld data goes in until that shows no camera position leaving the phone.** Copilot and history recording stay off.
+- No limit on the number of objects is documented. Measure matching time and CPU with a city's worth.
+- What the distance means near a junction, on a bend and beside a parallel road: `tools/scenario.sh` `bend-camera`, `wrong-way`, `two-cameras` and `crawl` must give the same alerts as today, and the direction tests stay green.
+
+### 19.6b Mapbox EV charging: add as soon as the free tier has it (owner, 2026-12-30)
+**Decision:** add both features below as soon as they can be used on Mapbox's free tier with a user's own token. Until then they are not built, and nothing in the app mentions them (hard rule 2).
+
+| Feature | Gives | State on 2026-12-30 |
+|---|---|---|
+| EV Charge Finder, `GET api.mapbox.com/ev/v1/locations` | Chargers within 100 km: live availability, connectors, power, prices, operator, amenities (OCPI 2.2.1) | Private preview, price from sales; a token without access gets 401 |
+| EV routing, Directions API `engine=electric` | Charging stops on the route, predicted battery level, charge time per stop | Private preview, price from sales |
+
+- **Usable means all three:** the "Private Preview" note is gone from its reference page, the pricing page gives it a free monthly amount, and an ordinary user's public token gets 200 rather than 401.
+- **Then:** the charge finder becomes another `ChargerProvider` (§18.2), and EV routing brings back the energy-efficient option hidden by §19.6, using the vehicle profile of §18.2.
+- **Check** both pages at each Mapbox SDK update: docs.mapbox.com/api/navigation/ev-charge-finder and docs.mapbox.com/api/navigation/directions (Electric Vehicle Routing).
+
+### 19.6c Speed limits from Mapbox; the OpenStreetMap limits go (owner, 2026-12-30: "port speed limits to using mapbox data, that cleans up as openstreetmap data is painful")
+This replaces §8.4a on this branch, and the source order of §8.4.
+
+| Needed for | From |
+|---|---|
+| The limit on the panel | Mapbox's limit for the road the car is on (`LocationMatcherResult.speedLimitInfo`), with or without a route |
+| When Mapbox has none | The camera or zone being alerted, as now; else the last limit held for 30 s or 300 m (§8.4); else "–" |
+| A change of limit ahead: the grey map marker and the announcement | The road ahead from the electronic horizon: walk its edges, each with a length and a limit, to the first different one |
+| A camera report's limit | Mapbox's, then the camera's (§8.5) |
+
+- **A road with no limit is not a change.** An edge without data is skipped; if the next known limit is the same, nothing is announced. A change is only announced when both sides are known. "Never invent a limit" is the rule on the panel too.
+- When and how a change is announced stays (§8.4a): moving, voice on, once per change, `LimitAnnouncer`. The dot that marks where a limit came from stays for the camera's; the grey OpenStreetMap one goes.
+- The horizon's limit has no stated unit. Settle it on the bench against roads with known limits before showing one.
+
+**What goes, once the check below passes:** everything under `core/osm` and `app/osm` except the mph conversion in `LimitSnap` (about 840 lines of code and 1,400 of tests), the Northern Ireland border file, the 1.1 GB download with its Settings card and two settings, the saved limits file on the phone (deleted on first start), and the OpenStreetMap limit credit. A backup holding the two old settings still restores; they are ignored. ISSUES B4, B15 and D1 are faults of this code and go with it.
+
+**What is lost:** a limit where Mapbox has no data, and limits with no signal beyond the road data Mapbox has already stored on the phone.
+
+**Check first (stage 6), because Mapbox gives no UK figure:** drive the bench routes with both sources logged and nothing else changed. Compare the share of the distance with a limit, how often the two disagree, and 20 mph roads separately. The owner sees the figures before the OpenStreetMap code is deleted.
+
+### 19.6d Mapbox's own cameras beside PocketGPSWorld's (owner, 2026-12-30: "enable both sets of alerts then, where both appear ensure they agree")
+Mapbox has road cameras of its own: speed, red light, both together, and average-speed zone enter, middle and exit, on a route and in free drive. They come in **separate experimental modules** (`RoadCamerasManager`, SDK 3.16 on) that are not in the core SDK or its API reference.
+
+**Both sources are on. One real camera is one camera in the app:** one marker, one set of alerts, one limit. Mapbox's own markers, sounds and notifications are off; its cameras enter our engine as one more source (`MAPBOX`), so the stages, lead slider, voice, mute and hard rule 1 apply to them as to any other.
+
+**Same camera:** on the same road, within 100 m along it, and of kinds that can be one camera (speed and speed + red light match; a zone point only matches a zone point). Nearest pairs first, each used once. Two cameras facing opposite ways are two cameras.
+
+| They differ on | What the app uses |
+|---|---|
+| Direction | **PocketGPSWorld's, always.** If it says the camera faces away, there is no alert, whatever Mapbox says (hard rule 1) |
+| Limit | The one that equals the road's own limit (§19.6c); if neither or both do, PocketGPSWorld's |
+| Kind, position, name, icon | PocketGPSWorld's |
+| Average-speed zones | PocketGPSWorld's zone; Mapbox's only where PocketGPSWorld has none |
+| Whether it is there | Either is enough to alert. But one the driver has switched off, or reported as not there, stays silent: Mapbox never brings it back |
+
+- **A camera only Mapbox has** alerts only when Mapbox's data shows it applies to our direction of travel: its own direction, or being listed on our route for the way we are driving it. Otherwise it is drawn and does not alert. Whether the data shows this is the first thing to find out: the documented notification carries only kind, distance and limit.
+- **Matched late:** the pair keeps the stages already spoken, so nothing is said twice.
+- **Every difference is logged** (kind of difference, metres apart, both limits; never which camera or where), so the two can be compared after a drive.
+- **Hard rule 6:** the comparison runs on the phone. No PocketGPSWorld camera is sent to Mapbox, or kept in anything of Mapbox's.
+- **Without a PocketGPSWorld subscription** Mapbox's cameras work alone.
+- A switch, **Mapbox cameras**, on the Cameras tab, on by default. It is not shown until the source works (hard rule 2).
+
+**Blocked until known:** how to get the modules, whether an ordinary user's free token gets the data, UK coverage, and direction. Until then PocketGPSWorld works alone, as now. Built in stage 6, after the PocketGPSWorld side passes on its own.
+
+**Tests:** a matched pair alerts once per stage; PGW facing away silences the pair; each limit case; opposite-facing cameras stay two; a switched-off or reported camera stays off; Mapbox only, with and without a direction; a late match repeats nothing; either source missing.
+
+### 19.7 Search and the phone
+- Mapbox Search Box by HTTPS: suggestions while typing, then one retrieve, as one session. Contact addresses use Mapbox geocoding. No Search SDK.
+- Recents keep working: routes always use the stored position. A Google place ID is never sent to Mapbox.
+- "Create a key with my Google account" goes; signing in to Mapbox takes its place (§19.7a).
+- Speech and voice comments use whatever engine the phone has; a degoogled phone may have none, and Settings must say so.
+
+### 19.7a Each user signs in to their own Mapbox account (owner, 2026-12-30)
+**Rule:** every user logs in to **their own** Mapbox account and makes **their own** token, so their use is billed to them. The app is unusable for maps, search and routes until they have. There is no shared, built-in or fallback token (hard rule 5), and the maintainer never pays for another user.
+
+**Why the browser:** Mapbox documents no sign-in for other apps (checked 2026-12-30), and creating a token by API needs a *secret* token. So the login happens on Mapbox's own page in the browser. The app never sees, asks for or stores a Mapbox password, and never shows that page in a view of its own.
+
+**Settings → Mapbox account**, in place of the Google Maps API key section:
+1. A short explanation: maps, search and routes are billed to your own Mapbox account; the free monthly amounts (§19.3); Mapbox has no spending cap.
+2. **Log in to Mapbox** opens `console.mapbox.com/account/access-tokens/` in the browser (it asks for the login first), with **Create an account** beside it (`account.mapbox.com/auth/signup/`).
+3. The user creates a token named "AutoNavAlerts" with the public scopes already ticked, and copies it. A new account that can't create tokens until a payment method is added copies its **default public token** instead, which every account has.
+4. Back in the app, **Paste token** reads the clipboard, only on that press. Typing it works too.
+5. The app checks it, saves it, and shows **"✓ Billed to the Mapbox account <name>"**. The car's set-up card clears by itself (§1.4, `setupChanges`).
+
+**The check**, before anything is saved:
+| Token | Result |
+|---|---|
+| Starts `pk.` | Checked with `GET api.mapbox.com/tokens/v2?access_token=…`; saved only on `TokenValid`, with the account name from `token.user` |
+| Starts `sk.` | Refused and **never sent or stored**: "That's a secret token. Copy the public one, which starts with pk." |
+| Starts `tk.`, or anything else | Refused: temporary, or not a Mapbox token |
+| `TokenMalformed`, `TokenInvalid`, `TokenExpired`, `TokenRevoked` | Refused, each in plain words |
+| No connection | Not saved; "Couldn't reach Mapbox. Try again when you're online." |
+
+**Kept:** the token, Keystore-encrypted like the Maps key was, and the account name for display. The token goes in the settings backup under its own name, `mapboxToken`, and is never written to a log. **Log out** removes both from the app; the page says the token itself is deleted on Mapbox's site.
+
+**Car screen without a token:** "Log in to Mapbox in the phone app's Settings." The car never asks for it itself (§13).
+
+### 19.8 AARE as the phone-side host
+- [AARE](https://github.com/prototux/AARE) (GPL-3.0, a separate app, no code shared) replaces Google's Android Auto app and hosts Car App Library apps. Its source has the calls we use: surface, areas, taps, gestures, trips, alerts, car speed and GPS, microphone. **Not yet run with our app.**
+- Release builds accept only the hosts in the Car App Library's list, so AARE's package and release certificate (SHA-256 `63EF0DE1…7F18286F`, from its README) are added to `NavCarAppService`. Debug builds accept any host already.
+- `CAR_SPEED` and `CAR_FUEL` are permissions Google's app defines. Without it the permission can't be granted, so its absence must not hide the car's speed under AARE or show as a set-up fault.
+- Limits to tell users: most factory head units accept only Google's own certificate, which AARE downloads from a third party; spoken directions reach the car's speakers only with Shizuku or root; a 2024 MG4 connected with garbled text and dropped after about 90 seconds (AARE issues 334, 349); the XPENG is unreported.
+
+### 19.9 What is lost against Google
+Google's traffic and place data, energy-efficient routes, one-press key creation, and Google Assistant's "navigate to".
+
+### 19.10 Stages (each builds and passes its tests before the next)
+1. Our own turn-by-turn model (`nav/TurnByTurn.kt`); the screens, trip and speech read it. **Built 2026-12-30.**
+2. Location from `LocationManager`; the Mapbox feed.
+3. Mapbox account login and token (§19.7a; `settings/MapboxAccount.kt`, **built 2026-12-30**, shown above the Google key until stage 8), set-up card, Google sign-in out.
+4. Map surface, camera, markers, attribution.
+5. Routes (with the vehicle height), preview, guidance, arrival, reroute.
+6. Speed limits from Mapbox, logged beside OpenStreetMap's (§19.6c). Cameras as road objects (§19.6a), then Mapbox's own cameras merged in (§19.6d): made-up cameras and a traffic capture first, then side by side with our own matching, then the switch.
+7. Search and geocoding.
+8. OpenStreetMap limits removed (§19.6c). Google libraries removed; `./gradlew :app:dependencies` shows no `com.google.android.gms`. AARE accepted.
+9. Bench: TESTING.md U1 to U16 on the DHU, then on AARE's desktop head unit; then a microG phone.
+
+---
+
 ## Appendix A — Build phases (after approval)
-1. Skeleton, toolchain and manifest; install the DHU. (The iGO format was already checked against PGW v24.101 on 2026-10-11, §5.2; type 11 still to confirm using package 288.)
+1. Skeleton, toolchain and manifest; install the DHU.
 2. Car map (AutoMapRenderer, padding, gestures).
 3. Search → preview → guidance → trip publishing.
 4. Replacing Google Maps: intents, foreground service, audio coexistence.
@@ -2163,7 +2332,7 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
   - Debug **Simulate** button and DHU auto-drive.
 - **POIs**:
   - Room model with staging and atomic swap.
-  - Importers for iGO TXT (checked against PGW v24.101), KML, GPX, OV2 and CSV (column mapping), with zip support.
+  - Importers for KML, GPX, OV2 and CSV (column mapping), with zip support.
   - Per-set icon (built-in or from a file), three templates with a live preview and Test speak, and 1st/2nd stage settings with validation.
   - PGW sets get type-based icons and SPECS zone points.
 - **Alerts**:

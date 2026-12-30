@@ -27,22 +27,7 @@ class PgwConfigTest {
             listOf("op" to "DownloadPackage", "idPackage" to "1", "getPmob" to "yes", "getFrance" to "no", "getSwiss" to "no"),
             PgwConfig.downloadForm(),
         )
-        val igo = PgwConfig.downloadForm(PgwDownload.IGO.idPackage, pendingMobiles = false).toMap()
-        assertEquals("288", igo["idPackage"])
-        assertEquals("no", igo["getPmob"])
-    }
-
-    @Test
-    fun theDownloadChoiceIsReadBackByNameAndFallsBackToOv2() {
-        assertEquals(PgwDownload.TOMTOM_OV2, PgwDownload.DEFAULT)
-        assertEquals(1, PgwDownload.TOMTOM_OV2.idPackage)
-        assertEquals(288, PgwDownload.IGO.idPackage)
-        assertEquals(PgwDownload.IGO, PgwDownload.fromName("IGO"))
-        assertEquals(PgwDownload.TOMTOM_OV2, PgwDownload.fromName("TOMTOM_OV2"))
-        // A stored value from another build, a different case or nothing at all: the default.
-        assertEquals(PgwDownload.TOMTOM_OV2, PgwDownload.fromName("igo"))
-        assertEquals(PgwDownload.TOMTOM_OV2, PgwDownload.fromName("IGO_SINGLE"))
-        assertEquals(PgwDownload.TOMTOM_OV2, PgwDownload.fromName(null))
+        assertEquals("no", PgwConfig.downloadForm(pendingMobiles = false).toMap()["getPmob"])
     }
 
     @Test

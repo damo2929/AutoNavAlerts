@@ -21,11 +21,9 @@ object PgwConfig {
     const val SUBMIT_PATH = "modules.php?name=Cameras&op=SubmitCamera"
     const val RSS_URL = "https://www.pocketgpsworld.com/speed-camera-rss.php"
 
-    /** iGO, UK, consolidated by type (one file per camera type): the package the app uses. */
-    const val PACKAGE_UK_IGO_BY_TYPE = 288
-
-    /** TomTom OV2, UK, speed zoned complete. No direction data. */
-    const val PACKAGE_UK_OV2_SPEED_ZONED = 1
+    /** The one camera download (§5.2a): TomTom OV2, "UK speed zoned complete", with each camera's direction, make and id. */
+    const val PACKAGE = 1
+    const val PACKAGE_SYSTEM = "TomTom OV2"
 
     /** The PHP-Nuke login form fields (§6.1 step 2.1): no CSRF token, no captcha; the hidden fields are empty constants. */
     fun loginForm(user: String, password: String) = listOf(
@@ -34,9 +32,8 @@ object PgwConfig {
     )
 
     /** The "Download Same Format" form fields (§6.1 step 2.2); [pendingMobiles] adds the pMobile file. */
-    // The default download is the OV2 package (§5.2a).
-    fun downloadForm(idPackage: Int = PACKAGE_UK_OV2_SPEED_ZONED, pendingMobiles: Boolean = true) = listOf(
-        "op" to "DownloadPackage", "idPackage" to idPackage.toString(),
+    fun downloadForm(pendingMobiles: Boolean = true) = listOf(
+        "op" to "DownloadPackage", "idPackage" to PACKAGE.toString(),
         "getPmob" to if (pendingMobiles) "yes" else "no", "getFrance" to "no", "getSwiss" to "no",
     )
 
@@ -70,27 +67,6 @@ object PgwConfig {
  * also how the app tells whether there is anything new) and the [labels] of its subcategories, one per height.
  */
 data class BridgeSelection(val uid: String, val countries: List<Pair<String, String>>, val version: String, val labels: List<String>)
-
-/**
- * The download the user picks on the Cameras tab (DESIGN.md §5.2 / §5.2a). Both carry direction:
- * iGO as exact degrees, TomTom OV2 as a compass point in each entry's name, plus the PGW camera id.
- */
-enum class PgwDownload(val idPackage: Int, val system: String, val label: String, val detail: String) {
-    TOMTOM_OV2(
-        PgwConfig.PACKAGE_UK_OV2_SPEED_ZONED, "TomTom OV2", "TomTom OV2",
-        "UK speed zoned complete. Direction as a compass point, camera make (Gatso, Truvelo, RedSpeed…), " +
-            "temporary roadworks cameras, and PGW camera ids (used when you report a known camera).",
-    ),
-    IGO(
-        PgwConfig.PACKAGE_UK_IGO_BY_TYPE, "iGO", "iGO",
-        "UK consolidated by type. Exact direction in degrees; fewer details about camera make.",
-    );
-
-    companion object {
-        val DEFAULT = TOMTOM_OV2
-        fun fromName(n: String?) = entries.firstOrNull { it.name == n } ?: DEFAULT
-    }
-}
 
 /**
  * Reads PocketGPSWorld's HTML pages (DESIGN.md §6.1 "Login", §8.5 "PgwReportSubmitter"). Pure

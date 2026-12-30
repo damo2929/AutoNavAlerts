@@ -6,7 +6,6 @@ package io.autonav.alerts.settings
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import io.autonav.alerts.core.alerts.DistanceMode
 import io.autonav.alerts.core.alerts.Units
-import io.autonav.alerts.core.pgw.PgwDownload
 import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.StageCols
@@ -35,17 +34,18 @@ class SettingsBackupJsonTest {
         units = Units.METRIC, voiceOn = false, chimeOn = false, overspeedPct = 0.123, alertLeadSeconds = 42,
         announceLimitChanges = false, pgwAutoSync = false, pgwWifiOnly = true, speedPanelOn = false, satelliteMap = true,
         evEfficientRoutes = true, avoidTolls = false, osmLimitsOn = false, osmWifiOnly = false, mutedUntilMs = 123_456_789L,
-        simulationSpeed = 4f, speedSource = SpeedSource.PHONE_GPS, pgwDownload = PgwDownload.IGO, driveRecordingOn = true,
-        cameraIcons = CameraIconStyle.DOWNLOAD, vehicleHeightCm = 396, bridgeMarginCm = 30,
+        simulationSpeed = 4f, speedSource = SpeedSource.PHONE_GPS, driveRecordingOn = true, evSetAuto = true,
+        cameraIcons = CameraIconStyle.DOWNLOAD, vehicleHeightCm = 396, bridgeMarginCm = 30, fuelType = FuelType.ELECTRIC,
+        vehicles = Vehicles("Example Wagon", mapOf("Example Wagon" to 396)),
     )
 
-    /** The 19 backed-up fields by JSON name (cameraIcons added 2026-10-25, DESIGN.md §7.1; the vehicle and bridge safety heights 2026-11-01, §6.5); mute, the simulator speed and drive recording are left out (§13.4 "Not included"). */
+    /** The 19 backed-up fields by JSON name (cameraIcons added 2026-10-25, DESIGN.md §7.1; the vehicle and bridge safety heights 2026-11-01, §6.5); mute, the simulator speed, drive recording, evSetAuto and vehicles are left out (§13.4 "Not included"). */
     private val settingsLiteral = mapOf(
         "units" to "METRIC", "voiceOn" to false, "chimeOn" to false, "overspeedPct" to 0.123, "alertLeadSeconds" to 42,
         "announceLimitChanges" to false, "speedSource" to "PHONE_GPS", "speedPanelOn" to false, "satelliteMap" to true,
         "evEfficientRoutes" to true, "avoidTolls" to false, "osmLimitsOn" to false, "osmWifiOnly" to false,
-        "pgwAutoSync" to false, "pgwWifiOnly" to true, "pgwDownload" to "IGO", "cameraIcons" to "DOWNLOAD",
-        "vehicleHeightCm" to 396, "bridgeMarginCm" to 30,
+        "pgwAutoSync" to false, "pgwWifiOnly" to true, "cameraIcons" to "DOWNLOAD",
+        "vehicleHeightCm" to 396, "bridgeMarginCm" to 30, "fuelType" to "ELECTRIC",
     )
 
     @Test fun settingsJsonIsTheFormat1Layout() {
@@ -54,14 +54,14 @@ class SettingsBackupJsonTest {
 
     @Test fun settingsRoundTripRestoresEveryBackedUpField() {
         val restored = SettingsBackup.applySettings(AppSettings(), SettingsBackup.settingsJson(all))
-        // The three fields outside the backup keep the current (default) values.
-        assertEquals(all.copy(mutedUntilMs = 0, simulationSpeed = 1f, driveRecordingOn = false), restored)
+        // The fields outside the backup keep the current (default) values.
+        assertEquals(all.copy(mutedUntilMs = 0, simulationSpeed = 1f, driveRecordingOn = false, evSetAuto = false, vehicles = Vehicles()), restored)
     }
 
     @Test fun restoreKeepsCurrentValuesForMissingOrBadOnesAndClamps() {
         val cur = all
         val j = JSONObject("""{"units":"FURLONGS","voiceOn":null,"chimeOn":"maybe","overspeedPct":0.5,"alertLeadSeconds":30.7,
-            "speedSource":7,"pgwDownload":"","mutedUntilMs":5,"simulationSpeed":2,"driveRecordingOn":false}""")
+            "speedSource":7,"pgwDownload":"IGO","mutedUntilMs":5,"simulationSpeed":2,"driveRecordingOn":false}""")
         val r = SettingsBackup.applySettings(cur, j)
         assertEquals(cur.copy(overspeedPct = 0.20, alertLeadSeconds = 30), r)
         assertEquals(60, SettingsBackup.applySettings(cur, JSONObject("""{"alertLeadSeconds":99}""")).alertLeadSeconds)
@@ -78,9 +78,10 @@ class SettingsBackupJsonTest {
             "units" to "METRIC", "voice" to false, "chime" to false, "overspeed_pct" to 0.123, "alert_lead_seconds" to 42,
             "announce_limit_changes" to false, "pgw_auto" to false, "pgw_wifi_only" to true, "speed_panel" to false,
             "satellite_map" to true, "osm_limits" to false, "osm_wifi_only" to false, "ev_efficient_routes" to true,
-            "avoid_tolls" to false, "muted_until" to 123_456_789L, "speed_source" to "PHONE_GPS", "pgw_download" to "IGO",
+            "avoid_tolls" to false, "muted_until" to 123_456_789L, "speed_source" to "PHONE_GPS", "ev_set_auto" to true,
             "sim_speed" to 4f, "drive_recording" to true, "camera_icons" to "DOWNLOAD",
-            "vehicle_height_cm" to 396, "bridge_margin_cm" to 30,
+            "vehicle_height_cm" to 396, "bridge_margin_cm" to 30, "fuel_type" to "ELECTRIC",
+            "vehicles" to JSONObject().put("heights", JSONObject(mapOf("Example Wagon" to 396))).put("current", "Example Wagon").toString(),
         )
         assertEquals(expected, p.asMap().mapKeys { it.key.name })
         assertEquals(all, SettingsCodec.read(p))
@@ -95,22 +96,20 @@ class SettingsBackupJsonTest {
         assertEquals(15, r.alertLeadSeconds)
         p[androidx.datastore.preferences.core.stringPreferencesKey("units")] = "FURLONGS"
         p[androidx.datastore.preferences.core.stringPreferencesKey("speed_source")] = "BIKE"
-        p[androidx.datastore.preferences.core.stringPreferencesKey("pgw_download")] = "FLOPPY"
         assertEquals(Units.IMPERIAL, SettingsCodec.read(p).units)
         assertEquals(SpeedSource.CAR_WHEN_AVAILABLE, SettingsCodec.read(p).speedSource)
-        assertEquals(PgwDownload.DEFAULT, SettingsCodec.read(p).pgwDownload)
     }
 
     @Test fun pgwStateRoundTripsAndNullsRemoveKeys() {
         val full = PgwState(
-            installedVersion = "24.101", installedPackage = 288, installedLayout = 3, latestVersion = "24.102", latestSummary = "New mobiles",
+            installedVersion = "24.101", installedLayout = 3, latestVersion = "24.102", latestSummary = "New mobiles",
             pendingVersion = "24.102", lastFeedCheckMs = 1_000L, lastSyncMs = 2_000L, lastResult = "Updated", feedEtag = "W/\"x\"", feedLastModified = "Mon",
             bridgeInstalled = "Low Bridges {2026-11-01 : 30}", bridgeSite = "Low Bridges {2026-11-01 : 30}", bridgeLastMs = 3_000L, bridgeResult = "Updated",
         )
         val p = mutablePreferencesOf()
         SettingsCodec.writePgw(p, full)
         assertEquals(
-            setOf("pgw_installed", "pgw_installed_package", "pgw_installed_layout", "pgw_latest", "pgw_latest_summary", "pgw_pending",
+            setOf("pgw_installed", "pgw_installed_layout", "pgw_latest", "pgw_latest_summary", "pgw_pending",
                 "pgw_feed_check", "pgw_last_sync", "pgw_result", "pgw_etag", "pgw_last_modified",
                 "bridge_installed", "bridge_site", "bridge_last", "bridge_result"),
             p.asMap().keys.map { it.name }.toSet(),

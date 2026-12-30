@@ -89,21 +89,6 @@ class ZipEntriesSafetyTest {
         assertEquals("Zip too large", e!!.message)
     }
 
-    @Test
-    fun pgwTypeFilesNeedThePgwNameAndAnIgoHeader() {
-        val entries = linkedMapOf(
-            "POCKETGPS_UK_GATSO.TXT" to igo,
-            "pocketgps_uk_readme.txt" to "Read me first".toByteArray(),
-            "pocketgps_uk_specs.csv" to igo,
-            "Release.txt" to "Version 24.101".toByteArray(),
-            "pocketgps_ie_mobile.txt" to igo,
-            "pocketgps_uk_sc.txt" to ByteArray(0),
-        )
-        val types = ZipEntries.pgwTypeFiles(entries)
-        assertEquals(listOf("gatso", "mobile"), types.keys.toList())
-        assertEquals(igo.toList(), types.getValue("gatso").toList())
-    }
-
     /** A lazy source whose reads are counted per key. */
     private class Counting(vararg values: Pair<String, String>) {
         val reads = HashMap<String, Int>()

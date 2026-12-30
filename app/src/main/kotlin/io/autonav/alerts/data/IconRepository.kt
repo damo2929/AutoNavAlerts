@@ -249,9 +249,8 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
         fun isSuppliedIcon(id: String) = isPgwIcon(id) || id.startsWith("user:imp_")
 
         /**
-         * The built-in icon for a PGW category when the download brought no icon of its own (the iGO
-         * package): by iGO type code (§5.2: 1 fixed, 3 red light, 4 average speed, 5 mobile, 11 red light + speed)
-         * or by OV2 type name (§5.2a). Pending mobile sites get the lighter "P" icon whatever the code (§5.2).
+         * The built-in icon for a PGW category when the download brought no icon of its own, by OV2 type name
+         * (§5.2a). Pending mobile sites get the lighter "P" icon whatever the code.
          */
         fun pgwIconFor(code: String, source: PoiSourceType): String {
             // TomTom OV2 type codes carry an optional "t" prefix (= temporary).
@@ -263,14 +262,7 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
                 ov2 == "REDLIGHT" -> CAMERA_REDLIGHT
                 ov2 == "SPECS" -> CAMERA_AVERAGE
                 ov2 == "MOBILE" -> CAMERA_MOBILE
-                // iGO TXT type codes (§5.2)
-                code == "1" -> CAMERA_FIXED
-                code == "3" -> CAMERA_REDLIGHT
-                code == "4" -> CAMERA_AVERAGE
-                code == "5" -> CAMERA_MOBILE
-                // 11 is the OV2 download's REDSPEED (§5.2a); §5.2 shows it as "Fixed camera (type 11)".
-                code == "11" -> CAMERA_REDLIGHT_SPEED
-                // An unknown code becomes a "Type N" category (§5.2) with the fixed-camera icon.
+                // An unknown type gets the fixed-camera icon.
                 else -> CAMERA_FIXED
             }
         }

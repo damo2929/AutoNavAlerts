@@ -7,9 +7,9 @@ import android.util.Log
 import androidx.car.app.CarContext
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.model.Trip
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavState
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.nav.NavInfo
+import io.autonav.alerts.nav.NavState
 import io.autonav.alerts.nav.NavUpdatesService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -85,7 +85,7 @@ class TripPublisher(
         eventLog.sample("trip.update", 5_000, EventLog.Channel.NAV, "Trip") {
             if (info.navState == NavState.REROUTING) "update loading (rerouting)"
             else "update step=\"${info.currentStep?.fullInstructionText ?: info.currentStep?.simpleRoadName ?: "-"}\" " +
-                "d=${info.distanceToCurrentStepMeters ?: -1} next=\"${info.remainingSteps?.firstOrNull()?.simpleRoadName ?: "-"}\" " +
+                "d=${info.distanceToCurrentStepMeters ?: -1} next=\"${info.remainingSteps.firstOrNull()?.simpleRoadName ?: "-"}\" " +
                 "toDest=${info.distanceToFinalDestinationMeters ?: -1}"
         }
     }

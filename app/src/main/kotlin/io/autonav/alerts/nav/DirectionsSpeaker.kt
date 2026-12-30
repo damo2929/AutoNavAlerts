@@ -3,8 +3,6 @@
 
 package io.autonav.alerts.nav
 
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavState
 import io.autonav.alerts.App
 import io.autonav.alerts.alerts.NavTts
 import io.autonav.alerts.core.alerts.AlertKind
@@ -79,9 +77,9 @@ class DirectionsSpeaker @Inject constructor(
                     imperial = imperial,
                     rerouting = info.navState == NavState.REROUTING,
                     destination = when (step.maneuver) {
-                        Maneuver.DESTINATION -> GuidancePrompter.Destination.AHEAD
-                        Maneuver.DESTINATION_LEFT -> GuidancePrompter.Destination.LEFT
-                        Maneuver.DESTINATION_RIGHT -> GuidancePrompter.Destination.RIGHT
+                        TurnType.DESTINATION -> GuidancePrompter.Destination.AHEAD
+                        TurnType.DESTINATION_LEFT -> GuidancePrompter.Destination.LEFT
+                        TurnType.DESTINATION_RIGHT -> GuidancePrompter.Destination.RIGHT
                         else -> null
                     },
                 ) ?: return@collectLatest

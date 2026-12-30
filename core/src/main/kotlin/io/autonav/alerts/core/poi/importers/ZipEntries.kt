@@ -88,19 +88,6 @@ object ZipEntries {
 
     /** Names of the files in a zip (and nested zips), from the directory only: nothing is inflated. */
     fun names(zip: File, maxDepth: Int = 2): List<String> = read(zip, maxDepth).use { it.keys.toList() }
-
-    private val PGW_FILE = Regex("""^pocketgps_[a-z]+_([a-z0-9]+)\.txt$""", RegexOption.IGNORE_CASE)
-
-    /**
-     * PGW camera files keyed by type stem, e.g. "gatso", "mobile", "redlight", "specs", "pmobile"
-     * (consolidated by type) or "sc" (single file). Licence/Release/help files are left out.
-     */
-    fun pgwTypeFiles(entries: Map<String, ByteArray>): Map<String, ByteArray> = LazyBytes.select(entries) { name ->
-        PGW_FILE.matchEntire(name)?.groupValues?.get(1)?.lowercase()?.takeIf {
-            val bytes = entries.getValue(name)
-            IgoTxtImporter().sniff(String(bytes, 0, minOf(200, bytes.size), Charsets.ISO_8859_1))
-        }
-    }
 }
 
 /**

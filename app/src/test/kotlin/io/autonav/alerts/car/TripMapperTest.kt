@@ -6,7 +6,7 @@ package io.autonav.alerts.car
 import androidx.car.app.navigation.model.Maneuver
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sdk
+import io.autonav.alerts.nav.TurnType as Sdk
 
 /** Pins the Navigation SDK → Car App Library manoeuvre mapping and the road-name spacing of the turn card (DESIGN.md §8 "Looking like Google Maps", §12.4). */
 class TripMapperTest {

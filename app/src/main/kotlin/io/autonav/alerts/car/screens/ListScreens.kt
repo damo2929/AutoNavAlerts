@@ -244,13 +244,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     init {
         reload()
-        // Posted, not run at once (lifecycleScope is Main.immediate): with the car already moving it would run
-        // before the push, and there would be no page to remove yet.
-        lifecycleScope.launch(Dispatchers.Main) {
-            session.deps.alerts().lastFix.first { it != null && it.speedMps > MOVING_MPS }
-            CarToast.makeText(carContext, "POI layers can only be changed while parked", CarToast.LENGTH_SHORT).show()
-            screenManager.remove(this@PoiLayersScreen)
-        }
+        closeOnMoving(session, "POI layers can only be changed while parked")
     }
 
     override suspend fun load(): List<PoiSetEntity> {
@@ -291,8 +285,6 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     private companion object {
         const val ICON_DP = 48
-        /** Above this the car is moving (the engine's own "stopped" mark, DESIGN.md §11). */
-        const val MOVING_MPS = 1.0
         val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_BRIDGE)
     }
 }

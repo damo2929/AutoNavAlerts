@@ -42,7 +42,7 @@ class AlertWordsTest {
 
     private fun fix(heading: Double?) = Fix(lat = lat, lon = lon, speedMps = 20.0, heading = heading, timeMs = 0L)
 
-    private fun set(source: PoiSourceType = PoiSourceType.PGW, format: String = "IGO:gatso") = PoiSetEntity(
+    private fun set(source: PoiSourceType = PoiSourceType.PGW, format: String = "OV2:gatso") = PoiSetEntity(
         id = 4, name = "PGW fixed cameras", source = source, format = format, defaultIconId = "builtin:camera_fixed",
         firstTemplate = "{category}", secondTemplate = "{category}", passingTemplate = "{category}",
         firstAlert = StageCols(true, DistanceMode.TIME, 242, 15), secondAlert = StageCols(true, DistanceMode.TIME, 142, 7),
@@ -95,7 +95,7 @@ class AlertWordsTest {
         assertTrue(AlertCoordinator.isMobileSite(set(), cat(code = "MOBILE", name = "x")))
         assertTrue(AlertCoordinator.isMobileSite(set(), cat(code = "pMobile", name = "x")))
         // By the file stem after "FORMAT:", including the OV2 per-speed files.
-        assertTrue(AlertCoordinator.isMobileSite(set(format = "IGO:mobile"), null))
+        assertTrue(AlertCoordinator.isMobileSite(set(format = "OV2:mobile"), null))
         assertTrue(AlertCoordinator.isMobileSite(set(format = "OV2:mobile_30"), null))
         assertTrue(AlertCoordinator.isMobileSite(set(format = "OV2:pmobile_var"), null))
         // A format with no stem, or a stem that only contains "mobile" later, isn't enough.
@@ -104,7 +104,7 @@ class AlertWordsTest {
         // By the category name (reports, hand imports).
         assertTrue(AlertCoordinator.isMobileSite(set(format = "REPORT"), cat(code = "2", name = "Mobile camera (reported)")))
         // The pending-mobile source on its own.
-        assertTrue(AlertCoordinator.isMobileSite(set(source = PoiSourceType.PGW_PENDING, format = "IGO:x"), null))
+        assertTrue(AlertCoordinator.isMobileSite(set(source = PoiSourceType.PGW_PENDING, format = "OV2:x"), null))
     }
 
     @Test fun aLowBridgeAlertsOnlyWhenTheVehiclePlusTheSafetyHeightReachesIt() {
@@ -168,7 +168,7 @@ class AlertWordsTest {
 
     @Test fun mobileSitesGetTheWiderSideTolerance() {
         // §11 step 4: vans park up to 100 m beside the road.
-        assertEquals(100.0, AlertCoordinator.resolve(poiAt(0.0), set(format = "IGO:mobile"), null).alert.sideToleranceM!!, 0.0)
+        assertEquals(100.0, AlertCoordinator.resolve(poiAt(0.0), set(format = "OV2:mobile"), null).alert.sideToleranceM!!, 0.0)
         assertEquals(100.0, AlertCoordinator.resolve(poiAt(0.0), set(), cat(code = "mobile")).alert.sideToleranceM!!, 0.0)
         assertNull(AlertCoordinator.resolve(poiAt(0.0), set(), cat()).alert.sideToleranceM)
     }

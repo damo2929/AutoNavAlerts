@@ -368,7 +368,24 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | X18 | **Delete downloaded limits**; Cancel during a download | The file goes and the card offers Download again; Cancel stops the job and the old file (if any) is unchanged |
 | X33 | **More → GPS**, left open while `tools/drive.py` runs, then with the car parked | The row **updates once a second** without reopening: requested/actual Hz, engine speed and dial speed with their sources, heading and its source. Parked, with nothing changing, the list **holds still**: no once-a-second flicker of the rows (the template is only re-sent when a line changed). **Driving, the unchanged rows may fade at a change but never move** (a burst of 90 DHU screenshots 0.1 s apart; DESIGN §8 "no shake") |
 | X34 | `tools/drive.py --hz 5 --rate-jitter --dropout 3,45` | More → GPS "Actual" and the `debug-nav` `Location fix … hz=` samples agree with the real rate; each 3 s dropout gives a `Location gap ms=…` line of about 3000 |
-| X35 | Limit change ahead on the A61 drive (OSM limits downloaded, X15–X17; `--limits`) | `alert-debug`: `limitAhead new=… d=… via=road` about **300–400 m** before each change the panel later shows, the **limit-change marker** on the map at the change (DHU screenshot: the new number in dark text on a light-grey square on the road ahead, no chevron on the speed panel; six frames 0.7 s apart while parked near a change are identical, U2), then `limitChanged 50→30` when the panel flips, and "Speed limit changes to thirty ahead" spoken **once** per change. With a route set, the lines say `via=route`. |
+| X35 | Limit change ahead on the A61 drive (OSM limits downloaded, X15–X17; `--limits`) | `alert-debug`: `limitAhead new=… d=… via=road` about **300–400 m** before each change the panel later shows, the **limit-change marker** on the map at the change (DHU screenshot: the new number in a white, red-ringed round sign on the road ahead, told apart from a camera icon near it, no chevron on the speed panel; six frames 0.7 s apart while parked near a change are identical, U2), then `limitChanged 50→30` when the panel flips, and "Speed limit changes to thirty ahead" spoken **once** per change. With a route set, the lines say `via=route`. |
+
+### 6.4b Fuel type and EV mode (DESIGN.md §10.6b)
+| # | Do | Expect |
+|---|---|---|
+| F1 | Settings → Permissions → **Allow**, then connect the DHU set to an electric car | `debug-nav`: `CarData fuel types=[10] … fuel=ELECTRIC`; More → Route options shows Energy-efficient routes on |
+| F2 | Turn it off, disconnect, connect again | Still off |
+| F2a | Settings → Vehicle → Fuel type **Petrol**, with that DHU connected | "Your car says Electric, so that is used."; Energy-efficient routes unchanged. With a DHU that reports no fuel, the setting decides |
+| F3 | In each real car | Note whether the car reports a fuel at all: `CarData fuel types=…` or `status=` |
+
+### 6.4c A new vehicle's height (DESIGN.md §6.5a)
+The first DHU connection of a fresh install asks; answer it once before other checks.
+| # | Do | Expect |
+|---|---|---|
+| V1 | Connect, stopped, no route, vehicle not seen before | After a few seconds "New vehicle" over the map, with **Enter height** and **Same: …** (or **Not now**); light and dark, RHD, all three sizes |
+| V2 | **Enter height**, type "5 4" | A row "Save 5ft 4in"; tapping it returns to the map, and Settings → Low bridges shows it |
+| V3 | Connect again | Not asked |
+| V4 | A new vehicle, and drive off with the question showing | It closes; asked again at the next connection; nothing is asked while moving or with a route |
 
 ### 6.4a Car speed and car GPS (start the DHU with `-c config/default_sensors.ini`)
 | # | Steps | Expected |
@@ -416,10 +433,10 @@ Before testing, allow the **microphone** in the phone's Settings tab (Permission
 ### 6.7 POI import and editing (phone)
 | # | Steps | Expected |
 |---|---|---|
-| I1 | **Import file**: your PGW iGO `pocketgps_uk_sc.txt` | About 17,000 POIs, 0 bad rows |
+| I1 | **Import file**: any iGO camera file (first line `X,Y,Type,Speed,DirType,Direction`) | Refused: "iGO camera files are no longer supported. Use the TomTom OV2 version." No set is made (DESIGN.md §5.2) |
 | I2 | Import the GPX from §4, a KML file, an OV2 file, and a zip containing one of them | Each imports, with the right counts |
 | I2a | Import PGW's free POI zip (tram and metro stops, clean air zones, level crossings: `*_PGPSW.ov2` with a `.bmp` each) | One set per file, each with its icon and a non-zero count (2026-10-25 zip: 22 sets, 2,953 POIs); no "Import failed: 0 bad rows out of 0" (DESIGN.md §5.6 skippers) |
-| I2b | Cameras tab → **Import file** with a zip of an iGO and a GPX file (not from PocketGPSWorld) | The same import dialog as the POIs tab; the sets appear on the Cameras tab, not POIs; the iGO set's cameras get their type's icons (fixed, mobile…); the same zip imported on the POIs tab makes separate POI sets (DESIGN.md §13 item 8) |
+| I2b | Cameras tab → **Import file** with a zip of an OV2 and a GPX file (not from PocketGPSWorld) | The same import dialog as the POIs tab; the sets appear on the Cameras tab, not POIs; the same zip imported on the POIs tab makes separate POI sets (DESIGN.md §13 item 8) |
 | I3 | Import a CSV and set the columns | The preview shows the first rows; the import reports its count |
 | I4 | A file with >20% bad rows | "Import failed: N bad rows out of M"; no set is created |
 | I5 | Set editor: 2nd alert at 100 yd | An error is shown and **Save** is disabled |

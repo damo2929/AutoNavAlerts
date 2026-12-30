@@ -11,7 +11,8 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import com.google.android.libraries.mapsplatform.turnbyturn.TurnByTurnManager
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
+import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo as SdkNavInfo
+import com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo as SdkStepInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -21,7 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * latest one is published through [navInfo], a process-wide StateFlow, for the turn card
  * (`TurnByTurnMapper`), the cluster trip (`TripPublisher`, §12.4) and the spoken directions
  * (`DirectionsSpeaker`). Declared in the manifest; the SDK creates it, so it isn't Hilt-managed
- * and keeps no injected state. Messages are handled on the main looper.
+ * and keeps no injected state. The SDK's classes stop here: everything downstream reads our own [NavInfo]
+ * (§19.6). Messages are handled on the main looper.
  */
 class NavUpdatesService : Service() {
     /** The SDK's decoder for the `NavInfo` bundle it sends in each message. */
@@ -32,7 +34,7 @@ class NavUpdatesService : Service() {
         override fun handleMessage(msg: Message) {
             if (msg.what == TurnByTurnManager.MSG_NAV_INFO) {
                 // A bundle that fails to decode (an SDK version skew) is dropped rather than crashing guidance.
-                runCatching { manager.readNavInfoFromBundle(msg.data) }.getOrNull()?.let { navInfo.value = it }
+                runCatching { manager.readNavInfoFromBundle(msg.data) }.getOrNull()?.let { navInfo.value = it.toNavInfo() }
             } else {
                 super.handleMessage(msg)
             }
@@ -52,3 +54,25 @@ class NavUpdatesService : Service() {
         val navInfo = MutableStateFlow<NavInfo?>(null)
     }
 }
+
+/** Google's update as our own model (DESIGN.md §19.6); the manoeuvre and state codes are the same numbers. */
+internal fun SdkNavInfo.toNavInfo() = NavInfo(
+    navState = navState,
+    currentStep = currentStep?.toStepInfo(),
+    remainingSteps = remainingSteps?.map { it.toStepInfo() }.orEmpty(),
+    distanceToCurrentStepMeters = distanceToCurrentStepMeters,
+    timeToCurrentStepSeconds = timeToCurrentStepSeconds,
+    distanceToFinalDestinationMeters = distanceToFinalDestinationMeters,
+    timeToFinalDestinationSeconds = timeToFinalDestinationSeconds,
+)
+
+private fun SdkStepInfo.toStepInfo() = StepInfo(
+    maneuver = maneuver,
+    stepNumber = stepNumber,
+    simpleRoadName = simpleRoadName,
+    fullInstructionText = fullInstructionText,
+    roundaboutTurnNumber = roundaboutTurnNumber,
+    maneuverBitmap = maneuverBitmap,
+    distanceFromPrevStepMeters = distanceFromPrevStepMeters,
+    timeFromPrevStepSeconds = timeFromPrevStepSeconds,
+)

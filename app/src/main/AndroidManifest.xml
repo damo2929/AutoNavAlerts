@@ -23,6 +23,8 @@
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <!-- The car's own speed from the head unit (DESIGN.md §10.6) -->
     <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
+    <!-- What the car runs on, to turn on EV mode for an electric car (DESIGN.md §10.6b) -->
+    <uses-permission android:name="com.google.android.gms.permission.CAR_FUEL" />
 
     <application
         android:name=".App"

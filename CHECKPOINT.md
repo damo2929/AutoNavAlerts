@@ -420,6 +420,22 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Bench notes:** `tools/drive.py` started through `setsid` must be stopped by its own process, not the pid file. On `mg` the More list can open scrolled down, so tap its rows at 1080p. A test needing Android Auto to think it is driving: `dhu "restrict all"`.
 - **Next:** versionCode 6 in the owner's MG: the car in the middle of the map, the last alert finished before the camera, POI layers opening when parked. Then ISSUES B15 to B17 and B21.
 
+## 4p. Branch `mapbox-navigation` (2026-12-30): the port off Google, started
+
+- **Why** (owner): to run on a degoogled phone with microG, using Mapbox's free tier. **Every user logs in to their own Mapbox account and makes their own token** (owner, same day). Design: DESIGN §19. Branched from `fix/limit-announcer-moving-check`, so the B16 fix is in it.
+- **Built and unit-tested** (core 556 with 6 env-gated skips, app 606): our own turn-by-turn model, and the Mapbox login (Settings → Mapbox account). The app still runs on Google; both SDKs are in the build, so the debug APK is 97 MB. Check the release APK against the 50 MB rule at stage 8.
+- **Not tested:** the login screen by eye, and the token check with a real token.
+- **Found:** the Mapbox libraries download with no secret token. AARE (github.com/prototux/AARE) replaces Google's Android Auto app on the phone; not yet tried with our app (§19.8).
+- **Cameras become Mapbox road objects** (owner, same day; §19.6a): Mapbox finds which cameras are ahead on our road, our engine keeps direction, stages, zones and speech. Designed, not built. No real PGW data until a traffic capture shows no position leaving the phone.
+- **Low bridges** (owner, same day): the vehicle height + safety height goes with every Mapbox route request; our own warnings stay (§19.6). Height only. Designed, not built.
+- **Speed limits move to Mapbox and the OpenStreetMap download goes** (owner, same day; §19.6c). Designed, not built; both are logged side by side first, and the owner sees the figures before the old code is deleted.
+- **Mapbox's own cameras beside PocketGPSWorld's** (owner, same day; §19.6d): both on, matched into one camera, PocketGPSWorld's direction always decides. Designed; blocked on access to Mapbox's road camera modules.
+- **A height for each vehicle** (owner, same day; §6.5a): asked on the car screen when a vehicle is new. Built, JVM-tested, not yet seen on a head unit; unknown whether the owner's cars give their make and model.
+- **iGO dropped** (owner, same day; §5.2): OV2 is the only PGW camera download, and an iGO file is refused with its reason.
+- **EV mode from the car** (owner, same day; §10.6b): an electric car turns on Energy-efficient routes once; Settings → Vehicle → Fuel type fills in when the car gives none, and the car wins. Built, JVM-tested; not seen on a head unit, and unknown whether the owner's cars report a fuel. **Charging zones** from PGW designed (§6.6), not built.
+- **Open for the owner:** the Mapbox vehicle licence (§19.3), the wordmark at bottom left (§19.5), avoiding unpaved roads (§19.6).
+- **Next:** stage 2 (location without Google), then the map, which needs the owner to log in to Mapbox on the emulator.
+
 ## 5. Decisions and rules the user has set (don't undo these)
 
 - **Never a built-in or fallback Maps key.** Each user's Maps use is billed to their own Google account; the maintainer never pays for other users.
@@ -433,7 +449,7 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
   - PGW data is never put in the repo or the app. Each user signs in with their **own** subscription, and the data stays in private storage that is excluded from backup.
   - **No icon credit or licence in the app** (owner, 2026-10-25): our own camera icons are the default and a download's bitmaps are the user's own copy (DESIGN §5.2a). Their artwork still never enters the repo (hard rule 6).
 - **PGW:**
-  - Default download is **TomTom OV2, "UK speed zoned complete" (package 1)**. iGO (package 288) can be chosen on the Cameras tab.
+  - Default download is **TomTom OV2, "UK speed zoned complete" (package 1)**, the only one since iGO was dropped on 2026-12-30.
   - **Every file in a download becomes its own set. Never merge** (see memory `pgw-one-set-per-file`). The same applies to manual zip imports.
   - Sync is automatic: a daily RSS conditional GET, and when a new release appears the app logs in and downloads. A swap is held while you're navigating. Free POI files are loaded by hand only.
 - **Imports:** **no set-name prompt**. Names come from the file names, and icons from matching `.bmp`/`.png` files in the zip.
@@ -486,7 +502,7 @@ tools/check-nav-sdk-features.sh --latest       # optional: Navigation SDK featur
 ```
 Real-data checks use the user's own downloads, which are never committed:
 ```bash
-PGW_OV2_ZIP=/path/to/ov2.zip PGW_ZIP=/path/to/igo.zip ./gradlew :core:test --no-configuration-cache
+PGW_OV2_ZIP=/path/to/ov2.zip PGW_ZIP=/path/to/ov2.zip ./gradlew :core:test --no-configuration-cache
 ```
 Useful logs:
 ```bash

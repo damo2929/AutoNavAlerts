@@ -11,9 +11,9 @@ import androidx.car.app.testing.TestCarContext
 import androidx.core.graphics.drawable.IconCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavInfo
-import com.google.android.libraries.mapsplatform.turnbyturn.model.NavState
-import com.google.android.libraries.mapsplatform.turnbyturn.model.StepInfo
+import io.autonav.alerts.nav.NavInfo
+import io.autonav.alerts.nav.NavState
+import io.autonav.alerts.nav.StepInfo
 import io.autonav.alerts.R
 import io.autonav.alerts.testing.apiLevel
 import org.junit.Assert.assertEquals
@@ -24,7 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import com.google.android.libraries.mapsplatform.turnbyturn.model.Maneuver as Sdk
+import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
  * `TripMapper` against a real `CarContext` (DESIGN.md §8 "Navigating" and "Looking like Google Maps", §12.4): the
@@ -40,16 +40,17 @@ class TripMapperCarTest {
     private val miles = TripMapper(car, imperial = true)
     private val km = TripMapper(car, imperial = false)
 
-    private fun step(road: String? = "Main Rd/A61", text: String? = "Turn left onto Main Rd", maneuver: Int = Sdk.TURN_LEFT, block: StepInfo.Builder.() -> Unit = {}) =
-        StepInfo.builder().setManeuver(maneuver).setSimpleRoadName(road).setFullInstructionText(text).apply(block).build()
+    private fun step(road: String? = "Main Rd/A61", text: String? = "Turn left onto Main Rd", maneuver: Int = Sdk.TURN_LEFT, block: StepInfo.() -> StepInfo = { this }) =
+        StepInfo(maneuver = maneuver, simpleRoadName = road, fullInstructionText = text).block()
 
     private fun info(
         state: Int = NavState.ENROUTE, current: StepInfo? = step(), next: StepInfo? = null,
         toStep: Int? = 150, toStepS: Int? = 20, toDest: Int? = 12_000, toDestS: Int? = 900,
-    ): NavInfo = NavInfo.builder().setNavState(state).setCurrentStep(current)
-        .setRemainingSteps(next?.let { arrayOf(it) } ?: emptyArray())
-        .setDistanceToCurrentStepMeters(toStep).setTimeToCurrentStepSeconds(toStepS)
-        .setDistanceToFinalDestinationMeters(toDest).setTimeToFinalDestinationSeconds(toDestS).build()
+    ): NavInfo = NavInfo(
+        navState = state, currentStep = current, remainingSteps = listOfNotNull(next),
+        distanceToCurrentStepMeters = toStep, timeToCurrentStepSeconds = toStepS,
+        distanceToFinalDestinationMeters = toDest, timeToFinalDestinationSeconds = toDestS,
+    )
 
     private fun Distance.shown() = displayDistance to displayUnit
 
@@ -123,7 +124,7 @@ class TripMapperCarTest {
     }
 
     @Test fun roundaboutCarriesAnExitNumberNeverZero() {
-        fun exit(n: Int?) = miles.routingInfo(info(current = step(maneuver = Sdk.ROUNDABOUT_LEFT_CLOCKWISE) { setRoundaboutTurnNumber(n) }))!!
+        fun exit(n: Int?) = miles.routingInfo(info(current = step(maneuver = Sdk.ROUNDABOUT_LEFT_CLOCKWISE) { copy(roundaboutTurnNumber = n) }))!!
             .currentStep!!.maneuver!!
         assertEquals(Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW, exit(3).type)
         assertEquals(3, exit(3).roundaboutExitNumber)
@@ -136,7 +137,7 @@ class TripMapperCarTest {
         assertEquals(IconCompat.TYPE_RESOURCE, plain.type)
         assertEquals(R.drawable.ic_action_navigate, plain.resId)
         val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val sdk = miles.routingInfo(info(current = step { setManeuverBitmap(bmp) }))!!.currentStep!!.maneuver!!.icon!!.icon!!
+        val sdk = miles.routingInfo(info(current = step { copy(maneuverBitmap = bmp) }))!!.currentStep!!.maneuver!!.icon!!.icon!!
         assertEquals(IconCompat.TYPE_BITMAP, sdk.type)
     }
 
@@ -182,7 +183,7 @@ class TripMapperCarTest {
     }
 
     @Test fun tripAddsTheNextStepMeasuredFromTheCar() {
-        val next = step(road = "High St", maneuver = Sdk.TURN_RIGHT) { setDistanceFromPrevStepMeters(400).setTimeFromPrevStepSeconds(40) }
+        val next = step(road = "High St", maneuver = Sdk.TURN_RIGHT) { copy(distanceFromPrevStepMeters = 400, timeFromPrevStepSeconds = 40) }
         val t = miles.trip(info(next = next, toStep = 150, toStepS = 20), "Tesco")!!
         assertEquals(listOf("Main Rd / A61", "High St"), t.steps.map { it.cue.toString() })
         // 150 m + 400 m = 550 m = 0.34 mi; 20 s + 40 s.
