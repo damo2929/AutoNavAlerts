@@ -6,7 +6,10 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 - **Speed limit changes ahead are shown as round, red-ringed signs** on the car map, like the ones on the road, instead of grey boxes (DESIGN §8.4a).
 - **iGO camera files are no longer supported**: PocketGPSWorld cameras always come from the TomTom OV2 download, and importing an iGO file says why it is refused (DESIGN §5.2).
-- **The car screen asks how tall a new vehicle is**, the first time you connect to it and only while stopped. Each vehicle keeps its own height for the low bridge alerts (DESIGN §6.5a).
+- **The car screen asks how tall a new vehicle is**, the first time you connect to it and only while stopped. Each vehicle keeps its own height for the low bridge alerts. Type it in feet and inches or in metres; **Show heights in** picks the one you see, whatever units the app uses for speed (DESIGN §6.5a).
+- The speed limit on the car screen has its unit under it, like the speed (DESIGN §8.4).
+- **Units follow the country you're in**: mph in the UK, km/h in Ireland and the rest of Europe, from the GPS. Settings → Car screen → Units still lets you fix them (DESIGN §13.5).
+- The phone's position comes from Android's own GPS, not Google's location service (DESIGN §19.4).
 - **An electric car turns on Energy-efficient routes by itself**, if it tells Android Auto what it runs on, or if you pick Electric under Settings → Vehicle → Fuel type. The car's own answer comes first. Turn it off and it stays off. This needs a new permission, "Car fuel type" (DESIGN §10.6b).
 
 ## 2026-12-27

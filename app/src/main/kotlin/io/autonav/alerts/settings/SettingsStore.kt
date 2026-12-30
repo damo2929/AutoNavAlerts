@@ -39,6 +39,9 @@ enum class SpeedSource { CAR_WHEN_AVAILABLE, PHONE_GPS }
 /** What the vehicle runs on (DESIGN.md §10.6b), as the car reports it or as chosen in Settings; NOT_SET is only ever the setting. */
 enum class FuelType(val label: String) { NOT_SET("Not set"), PETROL("Petrol"), DIESEL("Diesel"), HYBRID("Hybrid"), ELECTRIC("Electric"), OTHER("Other") }
 
+/** The unit heights are shown in (DESIGN.md §6.5a): the app's own units, or one chosen apart from mph and km/h. */
+enum class HeightUnits(val label: String) { APP("As the app"), FEET("Feet and inches"), METRES("Metres") }
+
 /**
  * The vehicles this phone has been connected to (DESIGN.md §6.5a): [current] is the last one's name, "" for a car that
  * gives none and null before any; [heights] is each one's height in cm, 0 when the driver chose not to give one.
@@ -70,6 +73,8 @@ enum class CameraIconStyle { OURS, DOWNLOAD }
 data class AppSettings(
     /** mph and miles, or km/h and km, on the car screen and in speech (§7.2 `{units}`). */
     val units: Units = Units.IMPERIAL,
+    /** [units] follow the country the car is in (§13.5); off once the driver picks mph or km/h. */
+    val unitsAuto: Boolean = true,
     /** Spoken camera alerts. Off silences speech only; cards still show, and directions are always spoken (§12.3). */
     val voiceOn: Boolean = true,
     /** A chime before the passing alert (§11.1). */
@@ -118,11 +123,20 @@ data class AppSettings(
     val vehicleHeightCm: Int = 0,
     /** Each vehicle's own height; [vehicleHeightCm] is the one in use (§6.5a). Change both through [Vehicles]. Not in the backup. */
     val vehicles: Vehicles = Vehicles(),
+    /** The driver's own unit for heights; read it through [heightIn] (§6.5a). */
+    val heightUnits: HeightUnits = HeightUnits.APP,
     /** The safety height added to [vehicleHeightCm] for low bridges, 0–100 cm on a slider, default 8 (about 3 in; §6.5). */
     val bridgeMarginCm: Int = io.autonav.alerts.core.poi.BridgeHeight.DEFAULT_MARGIN_CM,
     /** Record every fix to a CSV for bench replay (DESIGN.md §15.5). Not in the settings backup. */
     val driveRecordingOn: Boolean = false,
-)
+) {
+    /** The unit to show and say heights in: [heightUnits], or the app's [units]. */
+    val heightIn: Units get() = when (heightUnits) {
+        HeightUnits.APP -> units
+        HeightUnits.FEET -> Units.IMPERIAL
+        HeightUnits.METRES -> Units.METRIC
+    }
+}
 
 /**
  * The PocketGPSWorld sync state (DESIGN.md §6.1 step 4, §6.2), kept by `PgwFeedCheckWorker` and `PgwSyncWorker`
@@ -323,6 +337,7 @@ private inline fun <reified E : Enum<E>> enum(key: String, json: String, noinlin
  */
 internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
     enum<Units>("units", "units", { it.units }, { copy(units = it) }),
+    bool("units_auto", "unitsAuto", { it.unitsAuto }, { copy(unitsAuto = it) }),
     bool("voice", "voiceOn", { it.voiceOn }, { copy(voiceOn = it) }),
     bool("chime", "chimeOn", { it.chimeOn }, { copy(chimeOn = it) }),
     double("overspeed_pct", "overspeedPct", -0.05..0.20, { it.overspeedPct }, { copy(overspeedPct = it) }),
@@ -340,6 +355,7 @@ internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
     bool("pgw_wifi_only", "pgwWifiOnly", { it.pgwWifiOnly }, { copy(pgwWifiOnly = it) }),
     int("vehicle_height_cm", "vehicleHeightCm", 0..600, { it.vehicleHeightCm }, { copy(vehicleHeightCm = it) }),
     int("bridge_margin_cm", "bridgeMarginCm", io.autonav.alerts.core.poi.BridgeHeight.MARGIN_RANGE_CM, { it.bridgeMarginCm }, { copy(bridgeMarginCm = it) }),
+    enum<HeightUnits>("height_units", "heightUnits", { it.heightUnits }, { copy(heightUnits = it) }),
     enum<FuelType>("fuel_type", "fuelType", { it.fuelType }, { copy(fuelType = it) }),
     plain(longPreferencesKey("muted_until"), { it.mutedUntilMs }, { copy(mutedUntilMs = it) }),
     plain(floatPreferencesKey("sim_speed"), { it.simulationSpeed }, { copy(simulationSpeed = it) }),

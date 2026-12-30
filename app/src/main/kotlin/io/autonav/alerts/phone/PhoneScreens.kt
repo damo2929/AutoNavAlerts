@@ -77,6 +77,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.google.android.libraries.navigation.NavigationApi
+import io.autonav.alerts.car.screens.heightUnitName
 import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.ResolvedPoi
 import io.autonav.alerts.core.alerts.AlertKind
@@ -102,6 +103,7 @@ import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.pgw.ReportSubmitWorker
 import io.autonav.alerts.reports.CameraReportRepository
 import io.autonav.alerts.nav.CarDataSource
+import io.autonav.alerts.settings.HeightUnits
 import io.autonav.alerts.settings.Vehicles
 import io.autonav.alerts.settings.FuelType
 import io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
@@ -666,7 +668,7 @@ fun BridgesScreen(deps: PhoneDeps) {
                 Text("Low bridges", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
                 Section("Your vehicle") {
                     if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
-                    else Text("${heightText(vehicle, settings.units)} + ${marginText(settings.bridgeMarginCm, settings.units)} safety height")
+                    else Text("${heightText(vehicle, settings.heightIn)} + ${marginText(settings.bridgeMarginCm, settings.heightIn)} safety height")
                     if (vehicle != null && settings.vehicles.needsHeight) Help("Your last vehicle is new. Check its height in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge heights alert for your vehicle; the rest show on the map only.")
                 }
@@ -725,19 +727,24 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
     var hasLogin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { hasLogin = deps.settings.pgwCredentials() != null }
     val current = s.vehicleHeightCm.takeIf { it > 0 }
+    // The unit the height is typed in, which may not be the one it is shown in (DESIGN.md §6.5a).
+    val shown = s.heightIn
+    var units by remember(shown) { mutableStateOf(shown) }
     // The fields start from the saved height and are applied with Save, so half-typed numbers never alert.
-    var feet by remember(current, s.units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() / 12).toString() } ?: "") }
-    var inches by remember(current, s.units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() % 12).toString() } ?: "") }
-    var metres by remember(current, s.units) { mutableStateOf(current?.let { "%.2f".format(java.util.Locale.ROOT, it / 100.0) } ?: "") }
-    val typed = if (s.units == Units.METRIC) heightCmFromMetres(metres) else heightCmFromFeet(feet, inches)
+    var feet by remember(current, units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() / 12).toString() } ?: "") }
+    var inches by remember(current, units) { mutableStateOf(current?.let { ((it / 2.54).roundToInt() % 12).toString() } ?: "") }
+    var metres by remember(current, units) { mutableStateOf(current?.let { "%.2f".format(java.util.Locale.ROOT, it / 100.0) } ?: "") }
+    val typed = if (units == Units.METRIC) heightCmFromMetres(metres) else heightCmFromFeet(feet, inches)
     // What the last Save or Clear did, so a press always shows its result (owner, 2026-11-01: "why can't I save the height?").
     var saved by remember { mutableStateOf<String?>(null) }
     // The height belongs to the vehicle last connected (DESIGN.md §6.5a).
     s.vehicles.current?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-    Text(if (current != null) "Vehicle height: ${heightText(current, s.units)}" else "Vehicle height: not set (no low-bridge alerts)")
+    Text(if (current != null) "Vehicle height: ${heightText(current, shown)}" else "Vehicle height: not set (no low-bridge alerts)")
     if (s.vehicles.needsHeight) Help("This is a new vehicle. Check the height and press Save.", color = MaterialTheme.colorScheme.primary)
+    Text("Type it in", style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(Units.entries.map { it to heightUnitName(it) }, units) { units = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s.units == Units.METRIC) {
+        if (units == Units.METRIC) {
             OutlinedTextField(metres, { metres = it }, label = { Text("Metres") }, singleLine = true, modifier = Modifier.weight(1f),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
         } else {
@@ -749,7 +756,7 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(enabled = typed != null, onClick = {
-            typed?.let { cm -> set { Vehicles.withHeight(it, cm) }; saved = "Saved: ${heightText(cm, s.units)}" }
+            typed?.let { cm -> set { Vehicles.withHeight(it, cm) }; saved = "Saved: ${heightText(cm, shown)}" }
         }) { Text("Save") }
         OutlinedButton(enabled = current != null, onClick = { set { Vehicles.withHeight(it, 0) }; saved = "Cleared: no low-bridge alerts" }) { Text("Clear") }
     }
@@ -757,7 +764,11 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
         saved != null -> Ok(saved!!)
         typed == null && (feet.isNotBlank() || inches.isNotBlank() || metres.isNotBlank()) -> Help("Type a height up to 6 m (19ft 8in).", color = MaterialTheme.colorScheme.error)
     }
-    Text("Safety height: ${marginText(s.bridgeMarginCm, s.units)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+    // The conversion is shown while typing, before Save.
+    if (saved == null && units != shown) typed?.let { Help("= ${heightText(it, shown)}") }
+    Text("Show heights in", style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(HeightUnits.entries.map { it to it.label }, s.heightUnits) { u -> set { it.copy(heightUnits = u) } }
+    Text("Safety height: ${marginText(s.bridgeMarginCm, shown)}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
     androidx.compose.material3.Slider(
         value = s.bridgeMarginCm.toFloat(),
         onValueChange = { v -> set { it.copy(bridgeMarginCm = v.roundToInt()) } },
@@ -1393,7 +1404,12 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         SetupSections(activity, deps)
         // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9). Satellite is the same setting as the car's Satellite button.
         Section("Car screen") {
-            ChoiceChips(listOf(Units.IMPERIAL to "mph, miles, yards", Units.METRIC to "km/h, km, m"), s.units) { u -> set { it.copy(units = u) } }
+            Text("Units", style = MaterialTheme.typography.titleSmall)
+            // Null is "by country" (DESIGN.md §13.5): the car session sets the units from its position.
+            ChoiceChips(listOf(null to "By country", Units.IMPERIAL to "mph, miles", Units.METRIC to "km/h, km"), if (s.unitsAuto) null else s.units) { u ->
+                set { it.copy(units = u ?: it.units, unitsAuto = u == null) }
+            }
+            if (s.unitsAuto) Help("Now ${if (s.units == Units.IMPERIAL) "mph and miles" else "km/h and km"}. Changes when you drive into another country in Europe.")
             SwitchRow("Show speed and limit on the map", s.speedPanelOn) { v -> set { it.copy(speedPanelOn = v) } }
             SwitchRow("Satellite map in the car", s.satelliteMap) { v -> set { it.copy(satelliteMap = v) } }
             // docs/SETTINGS.md §1.4; DESIGN.md §7.1.

@@ -279,7 +279,7 @@ class RoutePreviewScreen(
             return withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val points = deps.guidance().routePointsNow().map { io.autonav.alerts.core.geo.LatLngPoint(it.latitude, it.longitude) }
                 io.autonav.alerts.core.nav.RouteBridges.onRoute(points, bridges)?.let {
-                    BridgeWarning(it.count to it.lowestCm, bridgeLineText(it, s.units), bridgeLineText(it, s.units, spoken = true))
+                    BridgeWarning(it.count to it.lowestCm, bridgeLineText(it, s.units, s.heightIn), bridgeLineText(it, s.units, s.heightIn, spoken = true))
                 }
             }
         }
@@ -292,14 +292,15 @@ class RoutePreviewScreen(
 
         /**
          * The preview's low-bridge line (DESIGN.md §6.5): "Low bridge 6ft 3in in 3.2 mi", "3 low bridges, first in
-         * 3.2 mi, lowest 6ft 3in", or without a height when none is known; in the user's [units]. [spoken] gives it in
+         * 3.2 mi, lowest 6ft 3in", or without a height when none is known; the distance in [units], the height in [heightIn]. [spoken] gives it in
          * words for the reroute speech: "3 low bridges, the first in 3 miles, lowest 6 feet 3 inches".
          */
         internal fun bridgeLineText(
-            on: io.autonav.alerts.core.nav.RouteBridges.OnRoute, units: io.autonav.alerts.core.alerts.Units, spoken: Boolean = false,
+            on: io.autonav.alerts.core.nav.RouteBridges.OnRoute, units: io.autonav.alerts.core.alerts.Units,
+            heightIn: io.autonav.alerts.core.alerts.Units = units, spoken: Boolean = false,
         ): String {
             val imperial = units == io.autonav.alerts.core.alerts.Units.IMPERIAL
-            val h = on.lowestCm?.let { if (spoken) spokenHeight(it, imperial) else io.autonav.alerts.phone.heightText(it, units) }
+            val h = on.lowestCm?.let { if (spoken) spokenHeight(it, heightIn == io.autonav.alerts.core.alerts.Units.IMPERIAL) else io.autonav.alerts.phone.heightText(it, heightIn) }
             val d = if (spoken) io.autonav.alerts.core.alerts.AlertTemplateRenderer(units).spokenDistance(on.firstAlongM)
                 else CarUi.formatDistance(on.firstAlongM.roundToInt(), imperial)
             return when {

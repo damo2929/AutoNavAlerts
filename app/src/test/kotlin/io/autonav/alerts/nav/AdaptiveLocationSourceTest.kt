@@ -5,11 +5,11 @@ package io.autonav.alerts.nav
 
 import android.app.Application
 import android.location.Location
+import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.Priority
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.diag.DriveRecorder
 import io.autonav.alerts.diag.EventLog
@@ -32,8 +32,8 @@ import java.time.Duration
  * taken); the car's GPS used at once while it is the live feed and the phone then only recorded; the phone
  * taking over 3 s after the car goes quiet; the car taking back only on its second fix in a row; every flip
  * logged and the track reset; the car's raw speed preferred while fresh; the delivered rate in
- * `LocationStats`; a simulated drive ignoring both real feeds. Phone fixes are handed to the fused provider's
- * callback directly; the boot clock is the Robolectric main looper's. Upholds AGENTS.md §3.2 "phone GPS at
+ * `LocationStats`; a simulated drive ignoring both real feeds. Phone fixes are handed to the GPS
+ * listener directly; the boot clock is the Robolectric main looper's. Upholds AGENTS.md §3.2 "phone GPS at
  * the rate the phone offers, never forced faster".
  */
 @RunWith(AndroidJUnit4::class)
@@ -53,7 +53,7 @@ class AdaptiveLocationSourceTest {
     /** A fix 25 m further north than the last one: a car moving at 25 m/s on a one-second feed. */
     private fun next(provider: String): Location { north += 25.0; return FakeCar.fix(53.38 + north / 111_195.0, -1.47, provider) }
 
-    private fun phone(loc: Location = next("phone")): Location { source.callback.onLocationResult(LocationResult.create(listOf(loc))); return loc }
+    private fun phone(loc: Location = next("phone")): Location { source.listener.onLocationChanged(loc); return loc }
     private fun carFix(loc: Location = next("car")): Location { car.sendLocation(loc); return loc }
     private fun advance(ms: Long) = looper.idleFor(Duration.ofMillis(ms))
     private fun navLines(): List<String> {
@@ -66,13 +66,23 @@ class AdaptiveLocationSourceTest {
         assertEquals(1, AdaptiveLocationSource.GPS_HZ)
         assertEquals(1_000L, req.intervalMillis)
         assertEquals("never drops a faster fix the phone offers", 0L, req.minUpdateIntervalMillis)
-        // setMaxUpdateDelayMillis(0) reads back as the interval: Play services' way of saying "no batching".
-        assertEquals(req.intervalMillis, req.maxUpdateDelayMillis)
-        assertFalse(req.isBatched)
-        assertEquals(Priority.PRIORITY_HIGH_ACCURACY, req.priority)
-        assertFalse(req.isWaitForAccurateLocation)
+        assertEquals("no batching", 0L, req.maxUpdateDelayMillis)
+        assertEquals("not only when moving", 0f, req.minUpdateDistanceMeters, 0f)
+        assertEquals(LocationRequest.QUALITY_HIGH_ACCURACY, req.quality)
         assertEquals(1, source.stats.value.requestedHz)
         assertTrue(navLines().any { it.endsWith("request interval=1000ms min=0") })
+    }
+
+    @Test fun theRequestGoesToAndroidsGpsAndStopTakesItBack() {
+        val lm = shadowOf(app.getSystemService(LocationManager::class.java))
+        assertEquals(listOf(source.listener), lm.getLocationUpdateListeners(LocationManager.GPS_PROVIDER))
+        source.stop()
+        assertTrue(lm.getLocationUpdateListeners(LocationManager.GPS_PROVIDER).isEmpty())
+    }
+
+    @Test fun locationSwitchedOffOnThePhoneIsLogged() {
+        source.listener.onProviderDisabled(LocationManager.GPS_PROVIDER)
+        assertTrue(navLines().any { it.endsWith("gps provider off") })
     }
 
     @Test fun theRequestIsSentOnceAndNeverChangedWhileRunning() {

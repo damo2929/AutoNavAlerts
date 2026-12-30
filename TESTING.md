@@ -143,7 +143,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
    - **Driving the app's own route (`--route app`):** set the route in the app (route preview or guidance, DHU up, debug build), then `tools/drive.py --route app --limits --once`. It asks the app for the Navigation SDK's current route (the bench hook `--ez route true`, step 5a, writes `files/bench/route.csv`) and drives exactly that, so the drive never leaves the guided route. Without it the drive follows OSRM's route, which can differ completely from Google's (2026-11-01, a long route: OSRM 136 km by A roads, Google 182 km by motorway), and the SDK keeps rerouting. `--route FILE` drives a saved copy (`lat,lon` per line); keep exported routes out of the repo. Order: route preview → wait for `routeStatus=OK` in `debug-nav` → Go → `drive.py --route app`.
    - **Route:** fetched once at start from the public OSRM demo router (`router.project-osrm.org`), driving profile, full geometry. Only the waypoints are sent. It's a free demo service: fine for a bench, not for heavy use. "Routing failed" means OSRM couldn't route between the points (usually a waypoint off the road network).
    - **Positions:** every `mph × 0.447 / hz` metres along the route, sent with `adb emu geo fix <lon> <lat> 20 12 <knots>` (altitude 20 m, 12 satellites, speed in knots). The emulator takes no heading. Its `gps` location reports `bear=0.0` (north) on every fix, while the fused one has a bearing worked out from the movement (`dumpsys location`). The app now ignores a GPS bearing more than 60° from the track it has moved along (DESIGN.md §11); before that, every camera on a road heading away from north failed the direction check on the bench. `adb emu geo nmea` is accepted but **ignored** by current emulator images, so NMEA can't add a heading.
-   - **Check it's moving:** `adb -e shell dumpsys location | grep 'last location=Location\[fused'` should show the position changing and `vel=` near your speed in m/s (13.4 at 30 mph).
+   - **Check it's moving:** `adb -e shell dumpsys location | grep 'last location=Location\[gps'` should show the position changing and `vel=` near your speed in m/s (13.4 at 30 mph).
    - **Running it in the background:** `nohup python3 -u tools/drive.py … > /tmp/autonav-bench/drive.log 2>&1 &` (the `-u` makes its one-line summary appear in the log straight away).
    - **Passing real cameras:** the camera database is in the app's private storage. On a debug build copy it out with `adb -e exec-out run-as uk.damiendye.autonav cat databases/poi.db > poi.db` (also `poi.db-wal` and `poi.db-shm`, or recent changes are missing), and keep it **out of the repo** (PGW data). For each chosen camera, add a waypoint about **120 m before it** (opposite its `bearing`) and one **on it**, so OSRM drives through it in the enforced direction; then check the route really passes them (within 25 m, heading within 45° of the bearing). Keep the waypoints out of the repo too: they give the cameras' places away.
    - **Jumps:** starting a new route far from the last position makes the car "teleport". The car map used to stay stuck where it was; it now follows again on its own within about 5–10 s (DESIGN.md §8, follow watchdog). A jump of more than 1 km between fixes now ends any average-speed zone (DESIGN.md §11 step 8).
@@ -151,7 +151,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
      - `--noise M`: position wander of about M metres, drifting slowly like a real receiver (AR(1)), not white jitter. `--noise 6` is a fair phone on a dashboard.
      - `--speed-noise P`: the reported speed varies by ±P%.
      - `--dropout S,EVERY`: no fixes for S seconds every EVERY seconds (a tunnel, a bridge).
-     - `--rate-jitter`: irregular fix spacing around `--hz`, as the fused provider delivers it.
+     - `--rate-jitter`: irregular fix spacing around `--hz`, as a real phone delivers it.
      - `--hold N`: sit at the start point for N seconds before moving (a parked car; add `--noise` for parked wander).
      - `--stop-at "lon,lat" --for N`: stop at that point on the route for N seconds, then carry on.
      - `--crawl-mph N --from "lon,lat" --to "lon,lat"`: crawl at N mph between those two points (queueing past a camera), the normal `--mph` elsewhere.
@@ -382,10 +382,11 @@ Work through these and tick off each expected result. "DHU" means the car screen
 The first DHU connection of a fresh install asks; answer it once before other checks.
 | # | Do | Expect |
 |---|---|---|
-| V1 | Connect, stopped, no route, vehicle not seen before | After a few seconds "New vehicle" over the map, with **Enter height** and **Same: …** (or **Not now**); light and dark, RHD, all three sizes |
-| V2 | **Enter height**, type "5 4" | A row "Save 5ft 4in"; tapping it returns to the map, and Settings → Low bridges shows it |
+| V1 | Connect, stopped, no route, vehicle not seen before | After a few seconds "How tall is your …?" over the map, with **Feet and inches**, **Metres**, **Same as now: …** (when a height is set) and **Don't ask for this vehicle**; light and dark, RHD, all three sizes |
+| V2 | **Feet and inches**, type "5 4"; on another vehicle **Metres**, type "1.62" | "Save 5ft 4in" and "Save 1.62 m"; tapping it returns to the map, and Settings → Low bridges shows it |
 | V3 | Connect again | Not asked |
 | V4 | A new vehicle, and drive off with the question showing | It closes; asked again at the next connection; nothing is asked while moving or with a route |
+| V5 | Units **By country**: drive south over the Irish border (made-up GPS), then back | About 10 s after the border the panel, its sign and the alerts change to km/h, then back to mph; `Session units=… (by country)` once each way. With **mph** picked, nothing changes |
 
 ### 6.4a Car speed and car GPS (start the DHU with `-c config/default_sensors.ini`)
 | # | Steps | Expected |

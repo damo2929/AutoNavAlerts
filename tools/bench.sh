@@ -63,8 +63,8 @@ phone() {
   setsid nohup "$EMU" -avd "$AVD" -cores "$CORES" -gpu "$GPU" $GPU_FLAGS -no-snapshot-save -netdelay none -netspeed full \
     >"$LOGDIR/emulator.log" 2>&1 < /dev/null &
   echo "Starting emulator (log: $LOGDIR/emulator.log)…"
-  $ADB wait-for-device
-  until [ "$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 3; done
+  $ADB -e wait-for-device
+  until [ "$($ADB -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 3; done
   echo "Emulator booted: $(serial)"
 }
 

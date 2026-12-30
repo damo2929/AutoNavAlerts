@@ -11,7 +11,6 @@ mapboxNavigation = "3.37.1"
 # in 33.7.2); protobuf-javalite from Cronet (GHSA-735f-pc8j-v9w8, fixed in 3.25.5).
 guava = "33.7.2-android"
 protobufJavalite = "3.25.9"
-playServicesLocation = "21.4.0"
 playServicesAuth = "22.0.0"
 room = "2.8.5"
 work = "2.12.0"
@@ -41,7 +40,6 @@ mapbox-navigation-maps = { module = "com.mapbox.navigationcore:ui-maps-ndk27", v
 google-places = { module = "com.google.android.libraries.places:places", version.ref = "places" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavalite" }
-play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }

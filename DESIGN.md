@@ -103,7 +103,7 @@ flowchart TB
   SLW --> OLF[("osm_limits file (§8.4a)")]
   OLF --> SLR["SpeedLimitRepository: LimitIndex, LimitLookahead (:core)"]
   subgraph loc["Location (§10)"]
-    FLP["FusedLocationProvider, 1 Hz asked"] --> ALS["AdaptiveLocationSource"]
+    FLP["LocationManager GPS_PROVIDER, 1 Hz asked"] --> ALS["AdaptiveLocationSource"]
     CDS["CarDataSource: car speed and GPS, fastest rate"] --> ALS
     ALS -- "FixEstimator (:core): speed, heading" --> FIX["Fix"]
   end
@@ -145,7 +145,7 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-  participant SRC as FusedLocationProvider or CarDataSource
+  participant SRC as LocationManager or CarDataSource
   participant ALS as AdaptiveLocationSource
   participant FE as FixEstimator (core)
   participant AC as AlertCoordinator (alert thread)
@@ -237,7 +237,8 @@ app/src/main/kotlin/io/autonav/alerts/
     DirectionsSpeaker.kt      Speaks the directions via NavTts while the SDK's voice is off; falls back to the SDK's voice (§12.3)
     EcoRoutes.kt              Energy-efficient route token from the Routes API, on the user's own key (§8.3a)
     LimitAnnouncer.kt         When to announce a limit change ahead (§8.4a)
-    AdaptiveLocationSource.kt The phone's fused location at its own rate (phoneRequest(), the one §10.2 request), the car's GPS while fresh, the simulator on the bench → Fix via FixEstimator; EstimateMapper; LocationStats for More → GPS (§10)
+    AdaptiveLocationSource.kt The phone's GPS at its own rate (phoneRequest(), the one §10.2 request), the car's GPS while fresh, the simulator on the bench → Fix via FixEstimator; EstimateMapper; LocationStats for More → GPS (§10)
+    MapboxLocationFeed.kt     Hands the engine's fixes to Mapbox as its device location (§19.4)
     CarDataSource.kt          Car speed and car GPS from CarHardwareManager at UPDATE_RATE_FASTEST; listenTo(hw, executor) registers the listeners; the freshness rules in the companion (§10.6, §10.7)
   osm/
     SpeedLimitRepository.kt   The on-phone limit file: limitAt, roadAhead; LimitIndex and LimitLookahead from core (§8.4a)
@@ -839,8 +840,9 @@ Android Auto can't give the height: the Car App Library's `fetchExteriorDimensio
 
 - **Which vehicle:** make, model and year as one name. A car that says nothing within 5 s is "this vehicle", one entry shared by every car that says nothing: they can't be told apart, so for those the height is asked once and changed by hand.
 - **Each vehicle keeps its own height** (`vehicles`: the last connected one, and a height per name). Connecting to a known one puts its height into use. A height saved in Settings belongs to the vehicle last connected, named on the card. Not in the settings backup; the vehicle's name is never logged.
-- **A new vehicle is asked about on the car screen**, over the clear map, when the car is not moving and no route is running: "New vehicle: … How tall is it? Include a roof box or bikes." **Enter height** opens typed entry, which shows the height it understood before saving. **Same: 5ft 4in** keeps the height in use; with none set the button is **Not now**.
-- **It closes when the car moves**, like POI layers. Closed, passed over or Not now: asked again at the next connection, and Settings and the Bridges tab say the height is still needed. "Don't ask for this vehicle" on the entry page ends it; that vehicle then has no height and no bridge alerts.
+- **A new vehicle is asked about on the car screen**, over the clear map, when the car is not moving and no route is running: "How tall is your …?" A list, so every answer is one tap: **Feet and inches** and **Metres** (owner, same day: "should ask height in meters or feet and inches"; the app's own units first), **Same as now: 5ft 4in** when a height is in use, and **Don't ask for this vehicle**, which leaves it with no height and no bridge alerts. Either unit opens typed entry, which shows the height it understood before saving.
+- **Typed in one unit, shown in the other** (owner, same day: the car's papers may only give metres, so "the users should be able to provide their preferred unit and the app convert"). The unit typed in is picked each time, in the car and on the phone. **Show heights in** (`heightUnits`: As the app's units (default), Feet and inches, Metres) is the driver's own choice, apart from mph or km/h. Every height is converted to it: the saved height, the safety height, the Bridges tab, the route preview's bridge line and the reroute speech. The save row shows both when they differ: "Save 5ft 4in", "1.62 m". Heights are kept in centimetres, so changing the unit never changes the height. A bridge's own name stays as PocketGPSWorld gives it, in feet and inches.
+- **It closes when the car moves**, like POI layers. Closed, or Back: asked again at the next connection, and Settings and the Bridges tab say the height is still needed.
 - **Until answered the last height stays in use**, since some height warns of more than none. It may be wrong for the new vehicle, which is why it asks.
 
 ### 6.6 Congestion charge, clean air and low emission zones (owner, 2026-12-30; designed, not built)
@@ -1127,7 +1129,7 @@ What was learned, kept for any future attempt: Data Portability scopes can't be 
 - **What it shows**: always on the map, in the **bottom-right corner** of the visible area (16 px in), clear of the turn card and the media panel (the user asked for bottom right, 2026-10-12; it was bottom left). The map buttons are in a column at the top right, so nothing else uses that corner:
   - **Current speed** in your units (mph/km/h), from `AdaptiveLocationSource` (§10.2): the **same fix the alert engine used**, showing the car's display speed when the car gives one (`displaySpeedMps ?: speedMps`, §10.6), so the dial and the engine can't silently diverge. It updates on every fix, up to 10 Hz, with the number rounded and steadied to avoid flicker.
   - **Road speed limit as Google Maps reports it**, in a UK/EU-style red-ringed sign (or US style, chosen by region).
-  - **Look** (owner, 2026-10-23, like Google Maps): one white pill with a light grey edge, 56 dp high, the limit ring (46 dp) on the left, the speed and its unit on the right.
+  - **Look** (owner, 2026-10-23, like Google Maps): one white pill with a light grey edge, 64 dp high (56 until 2026-12-30), the limit ring (44 dp) on the left, the speed on the right, **each with its unit under it** (owner, 2026-12-30: "speed limit should have the unit under it too").
   - **Colour**: the pill stays white; the **speed number** turns **amber** when over the limit by the minor threshold and **red** when over by the major threshold, as Google's does. The thresholds are 5% and 10% (`SpeedAlertOptions(5f, 10f, 5.0)` in `NavSession`, hard-coded as built; making them settings was designed, not built).
 - **Where the limit comes from**, in this order (the first that has one wins):
   1. **Google**, while you're over its limit: `SpeedingListener.onSpeedingUpdated(percentageAboveLimit, severity)` gives the percentage over, so the limit is worked out (speed ÷ (1 + %)) and kept for 60 s. **It is snapped to a real limit** (code review on the bench, 2026-10-23: "how come we have a 45 mph speed limit?"; a stale or small % at a steady 45 mph gave 45 and 35, which aren't UK limits): in mph to 20, 30, 40, 50, 60 or 70, in km/h to the nearest 10 from 20 to 130, and only from a speeding update in the last 2 s. The speed used is the engine's (GPS or the car's raw speed), not the dashboard figure the panel shows, which reads a few % high (code review, 2026-10-23). Google exposes no limit at all below it, and `NavigationViewForAuto` has no speed-limit icon option (SDK 8.0.0). No marker.
@@ -1281,7 +1283,7 @@ See §12.3. Media is **ducked, never paused**.
 | Feed | Source | Used for |
 |---|---|---|
 | Road-snapped | Navigation SDK `RoadSnappedLocationProvider` | Map car marker, guidance |
-| Raw adaptive | `FusedLocationProviderClient`, `PRIORITY_HIGH_ACCURACY`, asked at 1 Hz, any faster fix accepted (§10.2) | POI alert engine |
+| Raw adaptive | `LocationManager` `GPS_PROVIDER` (Google's fused provider until 2026-12-30, §19.4), asked at 1 Hz, any faster fix accepted (§10.2) | POI alert engine |
 
 Raw fixes are used for alerts because the SDK's road-snapped rate isn't under our control. The alert maths need a rate we choose so trigger distances are accurate.
 
@@ -1304,7 +1306,7 @@ stateDiagram-v2
 
 ### 10.2 Rate: what the phone offers, never forced
 **The phone's GPS is taken at the rate the phone offers** (owner, 2026-10-24: "we should be using the rate that the car or phone can offer not forcing it", watching a bench drive fed at a forced 10 Hz stutter: the Navigation SDK glides the car between fixes and restarts that glide on every fix, so bunched fast fixes made the car jump). The request asks for the natural GPS rate, **1 fix a second** (`AdaptiveLocationSource.GPS_HZ`), and **accepts any faster fix the phone already delivers** (`setMinUpdateIntervalMillis(0)`): it never drives the chip faster than it would run on its own, and never throws away a fix. At every speed, stopped or moving, and whether or not the car's GPS is in use. Before this (2026-10-12 to 2026-10-24) the phone was always asked for 10 Hz; that choice was for freshness after a restart (a slow rate left the car map at 0,0 until the next fix), which the 1 s interval still gives. The car's own GPS and speed stay at the fastest rate the car provides (§10.6–10.7).
-- **Request**: `LocationRequest.Builder(PRIORITY_HIGH_ACCURACY, 1000 ms).setMinUpdateIntervalMillis(0).setMaxUpdateDelayMillis(0).setWaitForAccurateLocation(false)`, sent once when location starts. Fixes come in on the `adaptive-location` thread's Looper.
+- **Request**: Android's own `LocationRequest.Builder(1000 ms).setQuality(QUALITY_HIGH_ACCURACY).setMinUpdateIntervalMillis(0).setMinUpdateDistanceMeters(0).setMaxUpdateDelayMillis(0)` on `GPS_PROVIDER`, sent once when location starts. Fixes come in on the `adaptive-location` thread's Looper.
 - **What arrives**: 1 Hz from most phone chips; more when another app or the chip itself runs faster. The rate actually delivered (a moving average of the time between fixes) is shown in the car's **More → GPS** row as "Requested 1 Hz · actual …". The request is never changed while running.
 - **Speed** (`FixEstimator` in `:core`, its speed half; the heading half is §10.6a): the median of the last 3 `Location.speed` values when `hasSpeed()`; **a reported 0 is a real 0**. Displacement ÷ time is used **only when the fix carries no speed** (`!hasSpeed()`), against a reference fix at least **1 s** old, and only when the displacement exceeds max(3 m, the fix's accuracy) **on two fixes in a row** (one jitter spike can't become a speed); the displacement speed is itself the **median of its last 3 windows**, and standing still for 5 s re-anchors the reference so drift can't build up (as built, 2026-10-13); fixes with accuracy > 30 m are ignored. (Before, a reported 0 with 10 Hz jitter became distance ÷ 0.1 s: 1 m of jitter read as 22 mph while parked, which fed the engine, the panel, the report guard and the heading; found 2026-10-12.) The `Fix` records `speedSource` (gps / displacement / carRaw / simulated).
 - **Power**: at the phone's own rate the GPS costs what any navigation app costs (§14); the earlier forced 10 Hz cost more, mostly when slow or parked with the car screen open.
@@ -1631,7 +1633,7 @@ The phone app has **four tabs: POIs · Cameras · Reports · Settings**. There's
    - Each group shows its total cameras and number of sets, a **group switch** (turns every set in the group on or off; on while any set in it is on) and an expand arrow. Expanded, it lists the sets as on the POIs tab: switch, tap to edit, swipe left to delete.
    - A summary line above the groups gives the total, e.g. "19,826 cameras in 33 sets".
 9. **Settings** (one scrolling page of cards, in this order; **every control has at most one short line of help** on the phone, the full explanation lives in docs/SETTINGS.md; owner, 2026-10-13):
-   - **Car screen**: units (mph/km/h and miles/km), speed panel show/hide, **Satellite map in the car**.
+   - **Car screen**: units (by country, mph or km/h; §13.5), speed panel show/hide, **Satellite map in the car**.
    - Alerts: voice on/off (the alerts only; directions are always spoken, §12.3), chime on/off, overspeed %, the **alert lead-time slider** ("First alert: N s ahead · second alert at N/2 s", 15–60 s, with the worked distances at 30/50/70 mph; §11.1), **Announce speed limit changes ahead** (on; §8.4a). (Default stage modes and floors for new sets: designed, not built; new sets get the §11.1 defaults.)
    - Over-limit warning: −5% to +20% slider, default −0.1%.
    - Speed and location source: car when available / phone only (§10.6).
@@ -1787,6 +1789,14 @@ After that, users never set anything up: they press **Create a key with my Googl
 5. A summary: "Restored settings, Maps key, PGW login and 31 camera sets. 2 sets weren't found: download the cameras first, then restore again." Restoring twice is safe; it just applies the same values again.
 
 **Order on a new phone**: install → **Restore from backup** (key and PGW login come back) → accept the navigation terms → Cameras → download → **Restore from backup** again so the PGW sets get their alert settings.
+
+### 13.5 Units by country
+**Built 2026-12-30** (owner: "speed units should be worked out from the country your in by GPS").
+- **Settings → Car screen → Units: By country (default), mph or km/h.** By country, the car's position picks them: mph, miles and yards in the UK, the Isle of Man and the Channel Islands; km/h, km and metres in the rest of Europe. Picking mph or km/h fixes them.
+- **On the phone, with no lookup** (`UnitsByCountry` in `:core`): a line drawn through the sea round Great Britain, and Northern Ireland's border, which the app already holds (§8.4a; it stays when the OSM limits go, §19.6c).
+- **Changes after 10 s on the other side**, so a road weaving along the Irish border doesn't flip the panel. The first fix of a session counts at once. debug-nav: `Session units=METRIC (by country)`.
+- **It sets the one `units` setting everything reads**: the panel and its sign, the alerts, the turn card, the spoken directions, and the heights when they follow the app (§6.5a). Off the car it stays as it was.
+- **Outside Europe the last units stay**; pick them by hand. Mapbox gives a unit with each road's limit, so the speed-limit stage (§19.6c) can cover the rest of the world.
 
 ## 14. Power budget
 
@@ -2148,9 +2158,9 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - **Open, owner to settle with Mapbox before anyone but the owner uses it:** the terms (31 March 2024) ask for a separate licence for an application "primarily intended for use within vehicles", for development as well as production. The free tier does not waive that.
 
 ### 19.4 Location: one position for everything
-- The phone's GPS comes from Android's `LocationManager` (`GPS_PROVIDER`), not the fused provider. Rate rules are unchanged (§10.2): asked at 1 Hz, no minimum interval.
-- The engine's fixes are handed to Mapbox through a `DeviceLocationProvider`, so the map, the guidance and the alerts always use the same position, including the car's GPS (§10.7). Google's SDK followed the phone while the alerts could follow the car.
-- Simulated drives use the same path, marked as mock.
+- The phone's GPS comes from Android's `LocationManager` (`GPS_PROVIDER`), not the fused provider. Rate rules are unchanged (§10.2): asked at 1 Hz, no minimum interval, no batching. **Built 2026-12-30.** What it costs: the GPS alone has no position from Wi-Fi or phone masts, so the first fix takes longer indoors or in a car park; the car's own GPS (§10.7) covers a car that shares it. With location switched off on the phone, debug-nav says `gps provider off`.
+- The engine's fixes (position, speed and heading after `FixEstimator`, the car's raw speed when fresh) are handed to Mapbox through a `DeviceLocationProvider` (`nav/MapboxLocationFeed.kt`, registered as `MIXED`), so the map, the guidance and the alerts always use the same position, including the car's GPS (§10.7). Google's SDK followed the phone while the alerts could follow the car.
+- Simulated drives use the same path, marked `is_mock`, as Mapbox asks.
 
 ### 19.5 Map and camera
 - **We own the camera.** On each fix it is set to the car's position, the heading, the tilt, the followed zoom and the padding from `CarPlace`. The car is therefore in the middle by construction (hard rule 13).
@@ -2297,7 +2307,7 @@ Google's traffic and place data, energy-efficient routes, one-press key creation
 
 ### 19.10 Stages (each builds and passes its tests before the next)
 1. Our own turn-by-turn model (`nav/TurnByTurn.kt`); the screens, trip and speech read it. **Built 2026-12-30.**
-2. Location from `LocationManager`; the Mapbox feed.
+2. Location from `LocationManager`; the Mapbox feed. **Built 2026-12-30** (the feed is first used in stage 4).
 3. Mapbox account login and token (§19.7a; `settings/MapboxAccount.kt`, **built 2026-12-30**, shown above the Google key until stage 8), set-up card, Google sign-in out.
 4. Map surface, camera, markers, attribution.
 5. Routes (with the vehicle height), preview, guidance, arrival, reroute.

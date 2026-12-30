@@ -38,7 +38,7 @@ interface CarDeps {
     fun navigator(): NavigatorHolder
     /** Destinations, route choice, start and stop of guidance, reroute events (§3, §9.3). */
     fun guidance(): GuidanceController
-    /** Fused and car location at the phone's own rate (§10). */
+    /** The phone's GPS at its own rate, and the car's (§10). */
     fun location(): AdaptiveLocationSource
     /** The alert engine's front end: nearby POIs, verdicts, the active alert, per-set mute (§11, §12). */
     fun alerts(): AlertCoordinator

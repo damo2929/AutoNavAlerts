@@ -258,6 +258,16 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         push(LayoutProbeScreen(carContext, surface, eventLog))
     }
 
+    private val unitsByCountry = io.autonav.alerts.core.geo.UnitsByCountry()
+
+    /** Units by country (DESIGN.md §13.5): written only when they change, and never over the driver's own choice. Main thread. */
+    private suspend fun followCountryUnits(fix: io.autonav.alerts.core.alerts.Fix) {
+        val units = unitsByCountry.onFix(fix.lat, fix.lon, fix.timeMs) ?: return
+        if (!settings.unitsAuto || settings.units == units) return
+        deps.settings().update { if (it.unitsAuto) it.copy(units = units) else it }
+        session("units=$units (by country)")
+    }
+
     /** A `Session …` line in debug-nav (§15.5): create, destroy, the host's stop, the SDK listener. */
     private fun session(msg: String) = eventLog.record(EventLog.Channel.NAV, "Session", msg)
 
@@ -350,6 +360,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             // Speed feeds the "moved faster than 5 mph in the last 2 minutes" block on sending (§8.5).
             m.lastFix?.let { deps.driving().onSpeed(it.speedMps) }
             markers.redraw(m)
+            m.lastFix?.let { followCountryUnits(it) }
             updateSpeedPanel(m.lastFix?.speedMps, m.active)
         }.launchIn(lifecycleScope)
         // Limit changes ahead (DESIGN.md §8.4a): once a second, never per fix.

@@ -22,7 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The speed panel (DESIGN.md §8.4): the 112 × 56 dp pill, the speed with its unit, the limit ring that is
+ * The speed panel (DESIGN.md §8.4): the 120 × 64 dp pill, the speed and the limit each with its unit, the limit ring that is
  * always there ("–" when no limit is known), the source dot (none for Google, blue for a camera or zone, grey
  * for OpenStreetMap), the amber/red speed number from the SDK's severity, the display-unit conversion of a
  * camera's limit, and a redraw only when a shown value changed. Runs on the Robolectric main thread at xhdpi
@@ -45,12 +45,12 @@ class SpeedPanelViewTest {
     /** The source dot: a filled circle (the ring is stroked). */
     private fun RecordingCanvas.dots() = circles.filter { it.style == Paint.Style.FILL }
 
-    @Test fun measuresAsA112By56DpPill() {
+    @Test fun measuresAsA120By64DpPill() {
         frame()
-        assertEquals(224, panel.measuredWidth)
-        assertEquals(112, panel.measuredHeight)
-        assertEquals(112, SpeedPanelView.WIDTH_DP)
-        assertEquals(56, SpeedPanelView.HEIGHT_DP)
+        assertEquals(240, panel.measuredWidth)
+        assertEquals(128, panel.measuredHeight)
+        assertEquals(120, SpeedPanelView.WIDTH_DP)
+        assertEquals(64, SpeedPanelView.HEIGHT_DP)
     }
 
     @Test fun drawsNothingBeforeTheFirstFix() {
@@ -59,11 +59,11 @@ class SpeedPanelViewTest {
         assertTrue("no speed, no pill: an empty pill would be a dead element", frame().ops.isEmpty())
     }
 
-    @Test fun showsTheLimitTheSpeedAndTheUnitInThatOrder() {
+    @Test fun showsTheLimitAndTheSpeedEachWithItsUnit() {
         panel.update(47, 50, Source.GOOGLE, Severity.NONE, "mph")
         val f = frame()
-        assertEquals(listOf("50", "47", "mph"), f.texts.map { it.text })
-        assertEquals(ink, f.texts[1].color)
+        assertEquals(listOf("50", "mph", "47", "mph"), f.texts.map { it.text })
+        assertEquals(ink, f.texts[2].color)
         // One white pill with its light-grey edge.
         assertEquals(listOf(Color.WHITE, Color.rgb(218, 220, 224)), f.roundRects.map { it.color })
         // The red ring, and no source dot for Google's limit.
@@ -75,28 +75,28 @@ class SpeedPanelViewTest {
     @Test fun speedTextIsLargerThanTheUnit() {
         panel.update(47, 50, Source.GOOGLE, Severity.NONE, "km/h")
         val t = frame().texts
-        assertEquals("km/h", t[2].text)
-        assertEquals(48f, t[1].size, 0.01f)
-        assertEquals(22f, t[2].size, 0.01f)
+        assertEquals(listOf("km/h", "km/h"), listOf(t[1].text, t[3].text))
+        assertEquals(48f, t[2].size, 0.01f)
+        assertEquals(22f, t[3].size, 0.01f)
         assertEquals(40f, t[0].size, 0.01f)
     }
 
     @Test fun minorSeverityTurnsTheSpeedAmber() {
         panel.update(33, 30, Source.GOOGLE, Severity.MINOR, "mph")
         val t = frame().texts
-        assertEquals(amber, t[1].color)
+        assertEquals(amber, t[2].color)
         assertEquals("the limit number stays dark", ink, t[0].color)
     }
 
     @Test fun majorSeverityTurnsTheSpeedRed() {
         panel.update(36, 30, Source.GOOGLE, Severity.MAJOR, "mph")
-        assertEquals(red, frame().texts[1].color)
+        assertEquals(red, frame().texts[2].color)
     }
 
     @Test fun overACameraLimitWithoutTheSdkSeverityStaysNormal() {
         // §8.4 "Colour": being over a camera or OSM limit doesn't colour the panel; only the SDK's severity does.
         panel.update(45, 30, Source.CAMERA, Severity.NONE, "mph")
-        assertEquals(ink, frame().texts[1].color)
+        assertEquals(ink, frame().texts[2].color)
     }
 
     @Test fun aCameraOrZoneLimitHasABlueDot() {
@@ -115,7 +115,7 @@ class SpeedPanelViewTest {
         // The limit sign is always there (owner, 2026-10-12): "–" in a grey ring when nothing is known.
         panel.update(52, null, Source.CAMERA, Severity.NONE, "mph")
         val f = frame()
-        assertEquals(listOf("–", "52", "mph"), f.texts.map { it.text })
+        assertEquals(listOf("–", "mph", "52", "mph"), f.texts.map { it.text })
         assertEquals(osmGrey, f.texts[0].color)
         assertEquals(greyRing, f.circles.single().color)
         assertTrue("the source dot belongs to a limit, not to the dash", f.dots().isEmpty())

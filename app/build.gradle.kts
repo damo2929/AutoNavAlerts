@@ -129,7 +129,6 @@ dependencies {
     implementation(libs.google.navigation)
     implementation(libs.mapbox.navigation)
     implementation(libs.mapbox.navigation.maps)
-    implementation(libs.play.services.location)
     implementation(libs.play.services.auth)
     // The Navigation SDK bundles its own Maps classes; Places must not pull in play-services-maps.
     implementation(libs.google.places) {

@@ -43,7 +43,7 @@ Each control has at most one short line of help on the phone. The detail is here
 
 | Control | Options | Default | What it changes |
 |---|---|---|---|
-| Units | **mph, miles, yards** or **km/h, km, m** | mph, miles, yards | The speed panel and its limit sign. Distances in spoken and on-screen alerts. Distances on the turn card and arrival time. The speed choices for a report on the car screen (20 to 70 mph, or 30 to 120 km/h). The distance fields when you edit a POI set |
+| Units | **By country**, **mph, miles** or **km/h, km** | By country | By country, the car's position picks them: mph in the UK, the Isle of Man and the Channel Islands, km/h in the rest of Europe, about 10 seconds after you cross. Outside Europe the last units stay, so pick them by hand. They set the speed panel and its limit sign. Distances in spoken and on-screen alerts. Distances on the turn card and arrival time. The speed choices for a report on the car screen (20 to 70 mph, or 30 to 120 km/h). The distance fields when you edit a POI set |
 
 Camera speed limits keep the unit they were imported in.
 PocketGPSWorld UK data is in mph.
@@ -75,7 +75,8 @@ A camera facing the other way still never alerts (section 3.3).
 | Setting | Default | What it does |
 |---|---|---|
 | **Fuel type** | Not set | Petrol, Diesel, Hybrid, Electric or Other. Used when your car doesn't tell Android Auto what it runs on. If it does, the car's answer is used instead and the page says so. **Electric** turns on Energy-efficient routes. |
-| **Vehicle height** | Not set | Your vehicle's height, in feet and inches or metres (by your units). Type it and press **Save**; **Clear** removes it. With none set, no low bridge alerts. **Each vehicle keeps its own height:** the first time you connect to one, the car screen asks for it while you are stopped, and the right height comes back whenever you connect. The card names the vehicle last connected. Cars that don't tell Android Auto their make and model share one height. |
+| **Vehicle height** | Not set | Your vehicle's height, in feet and inches or in metres: pick either, whatever units the app uses. Type it and press **Save**; **Clear** removes it. With none set, no low bridge alerts. **Each vehicle keeps its own height:** the first time you connect to one, the car screen asks for it while you are stopped, and the right height comes back whenever you connect. The card names the vehicle last connected. Cars that don't tell Android Auto their make and model share one height. |
+| **Show heights in** | As the app | The unit heights are shown and spoken in: the app's own units, feet and inches, or metres. You can type a height in either and it is converted, so a car manual that only gives metres is fine. A bridge's name stays in feet and inches, as PocketGPSWorld gives it. |
 | **Safety height** | 8 cm (3 in) | A slider from 0 to 1 m. Low bridges alert when they are no higher than your vehicle plus this. |
 | **Force re-download low bridges** | — | Downloads the low bridges again whatever the version. Not while navigating. |
 

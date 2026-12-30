@@ -13,7 +13,7 @@ import android.view.View
 
 /**
  * Current speed next to the road's limit (DESIGN.md §8.4), in one white pill like Google Maps':
- * the limit ring on the left, the speed and its unit on the right. The speed turns amber/red with
+ * the limit ring on the left, the speed on the right, each with its unit under it. The speed turns amber/red with
  * the Navigation SDK's SpeedingListener severity. A limit that isn't Google's has a small dot so it
  * isn't mistaken for Google's figure: blue for a camera or zone, grey for OpenStreetMap (§8.4a).
  * The panel sits bottom-right (§8). A change of limit ahead is marked on the map, not here
@@ -60,7 +60,7 @@ class SpeedPanelView(context: Context, scale: Float = 1f) : View(context) {
      * @param limit the road's limit in [unit], or null for the "–" ring.
      * @param source where [limit] came from; ignored when [limit] is null.
      * @param severity the speeding state that colours the speed number.
-     * @param unit "mph" or "km/h", shown under the speed.
+     * @param unit "mph" or "km/h", shown under the limit and under the speed.
      */
     fun update(speed: Int?, limit: Int?, source: Source, severity: Severity, unit: String) {
         if (speed == this.speed && limit == this.limit && source == this.source &&
@@ -76,7 +76,7 @@ class SpeedPanelView(context: Context, scale: Float = 1f) : View(context) {
         setMeasuredDimension((WIDTH_DP * density).toInt(), (HEIGHT_DP * density).toInt())
     }
 
-    /** The pill, the limit ring with its number and source dot, and the speed with its unit; runs only after [update] found a change. */
+    /** The pill, the limit ring with its number, source dot and unit, and the speed with its unit; runs only after [update] found a change. */
     override fun onDraw(canvas: Canvas) {
         // Nothing until the first fix: an empty pill would be a dead element (hard rule 2).
         val s = speed ?: return
@@ -90,10 +90,9 @@ class SpeedPanelView(context: Context, scale: Float = 1f) : View(context) {
 
         // The limit sign is always there (DESIGN.md §8.4): "–" in a grey ring when it isn't known.
         val l = limit
-        val pad = (h - RING_DP * density) / 2
         val rr = RING_DP * density / 2
-        val cx = pad + rr
-        val cy = h / 2
+        val cx = h / 2
+        val cy = RING_TOP_DP * density + rr
         // A UK/EU-style red ring (§8.4), grey while no limit is known.
         ring.strokeWidth = 5 * density
         ring.color = if (l == null) Color.rgb(158, 158, 158) else Color.rgb(217, 48, 37)
@@ -108,6 +107,10 @@ class SpeedPanelView(context: Context, scale: Float = 1f) : View(context) {
             Source.GOOGLE -> Unit
         }
 
+        // The unit under the sign and under the speed, on one line.
+        small.textSize = 11 * density
+        canvas.drawText(unit, cx, UNIT_BASELINE_DP * density, small)
+
         // The speed and its unit, coloured like Google's when speeding.
         val sx = (cx + rr + w) / 2 - 2 * density
         text.color = when (severity) {
@@ -116,16 +119,18 @@ class SpeedPanelView(context: Context, scale: Float = 1f) : View(context) {
             Severity.MAJOR -> Color.rgb(217, 48, 37)
         }
         text.textSize = 24 * density
-        canvas.drawText(s.toString(), sx, h * 0.56f, text)
-        small.textSize = 11 * density
-        canvas.drawText(unit, sx, h * 0.84f, small)
+        canvas.drawText(s.toString(), sx, cy - (text.ascent() + text.descent()) / 2, text)
+        canvas.drawText(unit, sx, UNIT_BASELINE_DP * density, small)
     }
 
     companion object {
-        /** The pill: 56 dp high (§8.4 "Look"), twice as wide, so the ring and the speed each get a square. */
-        const val WIDTH_DP = 112
-        const val HEIGHT_DP = 56
-        /** The limit ring's diameter (§8.4: 46 dp). */
-        private const val RING_DP = 46
+        /** The pill (§8.4 "Look"). */
+        const val WIDTH_DP = 120
+        const val HEIGHT_DP = 64
+        /** The limit ring's diameter and its distance from the pill's top. */
+        private const val RING_DP = 44
+        private const val RING_TOP_DP = 4
+        /** The line both units stand on, from the pill's top. */
+        private const val UNIT_BASELINE_DP = 59
     }
 }

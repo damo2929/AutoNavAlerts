@@ -434,7 +434,9 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **iGO dropped** (owner, same day; §5.2): OV2 is the only PGW camera download, and an iGO file is refused with its reason.
 - **EV mode from the car** (owner, same day; §10.6b): an electric car turns on Energy-efficient routes once; Settings → Vehicle → Fuel type fills in when the car gives none, and the car wins. Built, JVM-tested; not seen on a head unit, and unknown whether the owner's cars report a fuel. **Charging zones** from PGW designed (§6.6), not built.
 - **Open for the owner:** the Mapbox vehicle licence (§19.3), the wordmark at bottom left (§19.5), avoiding unpaved roads (§19.6).
-- **Next:** stage 2 (location without Google), then the map, which needs the owner to log in to Mapbox on the emulator.
+- **Stage 2 built** (§19.4): the phone's GPS from Android's `LocationManager`, seen working on the emulator and DHU (1 fix a second, car centred). `play-services-location` is gone. The Mapbox feed (`MapboxLocationFeed`) compiles but nothing uses it until the map stage, and it has no test: Mapbox's classes load native code, so it needs the emulator.
+- **Units by country** (owner, same day; §13.5) and **heights typed in either unit, shown in the driver's own** (§6.5a): built, tested. Seen on the DHU at 1080p with the media card: mph to km/h and back across the Irish border. The new-vehicle question came up and saved a height; not yet looked at in light and dark or at the other sizes.
+- **Next:** the map (stage 4), which needs the owner to log in to Mapbox on the emulator.
 
 ## 5. Decisions and rules the user has set (don't undo these)
 
