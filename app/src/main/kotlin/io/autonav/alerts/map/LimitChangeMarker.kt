@@ -10,12 +10,6 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.model.BitmapDescriptor
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
 import io.autonav.alerts.data.CameraIconPainter
 
 /**
@@ -31,15 +25,23 @@ import io.autonav.alerts.data.CameraIconPainter
  *
  * @param density the car display's density, for the 36 dp sign.
  */
-class LimitChangeMarker(private val density: Float) {
+class LimitChangeMarker(density: Float) {
+    /** Pixels a dp; the signs are made again for another screen. */
+    var density = density
+        set(v) { if (field != v) { field = v; images.clear() } }
+
     /** The map to draw on; null before the map is ready or after the surface is released. */
-    var map: GoogleMap? = null
+    var map: MarkerMap? = null
+        set(value) {
+            if (field !== value) { marker = null; shownValue = null }
+            field = value
+        }
     private val main = Handler(Looper.getMainLooper())
-    private var marker: Marker? = null
+    private var marker: MarkerMap.Drawn? = null
     private var shownValue: Int? = null
-    private var shownAt: LatLng? = null
+    private var shownAt: Pair<Double, Double>? = null
     /** One image per limit value, made on first use and kept (a few values over a drive). */
-    private val images = HashMap<Int, BitmapDescriptor>()
+    private val images = HashMap<Int, Bitmap>()
 
     /**
      * Shows [value] at ([lat], [lon]), or clears the marker with a null [value].
@@ -49,19 +51,17 @@ class LimitChangeMarker(private val density: Float) {
      */
     fun show(value: Int?, lat: Double, lon: Double) {
         if (value == null || lat.isNaN() || lon.isNaN()) { clear(); return }
-        val at = LatLng(lat, lon)
+        val at = lat to lon
         // A few metres of drift between evaluations isn't a change worth a redraw.
-        val moved = shownAt?.let { io.autonav.alerts.core.geo.Geo.distanceM(it.latitude, it.longitude, lat, lon) > MOVE_M } ?: true
+        val moved = shownAt?.let { io.autonav.alerts.core.geo.Geo.distanceM(it.first, it.second, lat, lon) > MOVE_M } ?: true
         if (value == shownValue && !moved) return
         shownValue = value
         shownAt = at
         main.post {
             val m = map ?: return@post
-            val icon = images.getOrPut(value) { BitmapDescriptorFactory.fromBitmap(draw(value)) }
-            marker = marker?.apply {
-                position = at
-                setIcon(icon)
-            } ?: m.addMarker(MarkerOptions().position(at).icon(icon).anchor(0.5f, 0.5f).zIndex(Z))
+            marker?.remove()
+            marker = m.addMarker(MarkerSpec(lat, lon, images.getOrPut(value) { draw(value) }, Z))
+            m.commit()
         }
     }
 
@@ -70,7 +70,7 @@ class LimitChangeMarker(private val density: Float) {
         if (shownValue == null && marker == null) return
         shownValue = null
         shownAt = null
-        main.post { marker?.remove(); marker = null }
+        main.post { marker?.remove(); marker = null; map?.commit() }
     }
 
     /**

@@ -71,12 +71,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.CommonStatusCodes
-import com.google.android.gms.common.api.Scope
-import com.google.android.libraries.navigation.NavigationApi
 import io.autonav.alerts.car.screens.heightUnitName
 import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.ResolvedPoi
@@ -110,7 +104,6 @@ import io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MAX_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MIN_ALERT_LEAD_SECONDS
 import io.autonav.alerts.settings.MapboxAccount
-import io.autonav.alerts.settings.MapsKeyCreator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,7 +121,7 @@ import io.autonav.alerts.settings.SpeedSource
 
 // The phone app's screens (DESIGN.md §13; every setting in docs/SETTINGS.md), hosted one per tab
 // by MainActivity, plus the cards and dialogs they use. Camera reports are reviewed and sent from
-// here only, never in the car (AGENTS.md §3.1 rule 8). The Maps key is the user's own, saved by
+// here only, never in the car (AGENTS.md §3.1 rule 8). The Mapbox token is the user's own, saved by
 // the setup sections; there is no built-in or fallback key (rule 5; DESIGN.md §1.4).
 //
 // The composables in the order they appear on the phone (tab, then top to bottom):
@@ -165,35 +158,24 @@ import io.autonav.alerts.settings.SpeedSource
 // --- Setup -------------------------------------------------------------------------------------
 
 /**
- * The setup steps (Maps key, permissions, navigation terms, Android Auto), shown at the top of the
- * Settings tab (DESIGN.md §13 item 1; docs/SETTINGS.md §2). Emits its sections into the caller's
- * scrolling column. Once setup is complete (key saved, foreground permissions and background
- * location granted, terms accepted) the four sections fold into one "Setup" row with Show.
+ * The setup steps (Mapbox account, permissions, Android Auto), shown at the top of the Settings tab (DESIGN.md §13
+ * item 1, §19.7a; docs/SETTINGS.md §2). Emits its sections into the caller's scrolling column. Once setup is complete
+ * the sections fold into one "Setup" row with Show.
  *
- * Upholds AGENTS.md §3.1 rule 5: the key is the user's own, pasted or created in their account,
- * with no fallback; and the only Navigation SDK call here (the terms dialog) is disabled until a
- * key is saved, so nothing reaches the SDK before `applyApiKey()` (DESIGN.md §1.4).
+ * Upholds AGENTS.md §3.1 rule 5: the account is the user's own, with no fallback.
  *
- * State: `refresh` re-reads the key, terms and permission state after each result and whenever
- * the Activity resumes (the user may have changed things in Android settings).
+ * State: `refresh` re-reads the account and permission state after each result and whenever the Activity resumes (the
+ * user may have changed things in Android settings).
  */
 @Composable
 private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
-    var keyText by remember { mutableStateOf("") }
-    var hasKey by remember { mutableStateOf(false) }
-    var termsOk by remember { mutableStateOf(false) }
-    var termsAcceptedAt by remember { mutableStateOf<Long?>(null) }
-    var termsMessage by remember { mutableStateOf<String?>(null) }
+    var loggedIn by remember { mutableStateOf(false) }
     var askedOnce by remember { mutableStateOf(false) }
     LaunchedEffect(refresh) {
-        hasKey = deps.settings.mapsApiKey() != null
-        // An acceptance the SDK already remembers is copied into our own record, so it sticks.
-        if (deps.navigator.sdkTermsAccepted()) deps.navigator.recordTermsAccepted()
-        termsOk = deps.navigator.termsAccepted()
-        termsAcceptedAt = deps.settings.navTermsAcceptedAt()
+        loggedIn = deps.settings.mapboxToken() != null
     }
     // Refresh statuses when returning from the permission dialog or system Settings.
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
@@ -203,32 +185,16 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
 
     // Re-read on every result and whenever the app comes back to the front (e.g. from Settings).
     val st = remember(refresh) { PermState.read(ctx) }
-    // Setup done: the four sections fold into one row, so the settings start at the top (DESIGN.md §13 item 1).
-    val complete = hasKey && termsOk && st.missingForeground().isEmpty() && st.background
+    // Setup done: the sections fold into one row, so the settings start at the top (DESIGN.md §13 item 1).
+    val complete = loggedIn && st.missingForeground().isEmpty() && st.background
     var showSetup by remember { mutableStateOf(false) }
     if (complete) Section("Setup") {
-        ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Maps key saved, permissions allowed, navigation terms accepted.", Modifier.weight(1f)) }
+        ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Logged in to Mapbox, permissions allowed.", Modifier.weight(1f)) }
     }
     if (complete && !showSetup) return
 
-    MapboxAccountSection(activity, deps)
-
-    // Step 0 (DESIGN.md §13 item 1): the user's own key, or nothing. No built-in or fallback key exists (AGENTS.md §3.1 rule 5; DESIGN.md §1.4).
-    Section("Google Maps API key") {
-        if (hasKey) Ok("✓ Your key is saved.")
-        else Err("No key yet: the map, search and navigation won't work until you add one.")
-        CreateKeyWithGoogle(activity, deps, onCreated = { refresh++ })
-        HorizontalDivider()
-        Help("Or paste a key you already have. It needs the Navigation SDK, Maps SDK for Android and Places API (New); the Routes API adds other routes and energy-efficient ones.")
-        OutlinedTextField(keyText, { keyText = it }, label = { Text("API key") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Save stores the key Keystore-encrypted; keyChanged() makes the SDK and Places re-apply it on next use (DESIGN.md §1.4).
-            Btn("Save key", scope, enabled = keyText.isNotBlank()) { deps.saveKey(keyText); keyText = ""; refresh++ }
-            // Remove leaves the app with no key at all: map, search and navigation stop until one is added again (rule 5).
-            if (hasKey) Btn("Remove", scope, outlined = true) { deps.saveKey(null); refresh++ }
-        }
-    }
+    // Step 0 (DESIGN.md §13 item 1): the user's own account, or nothing (AGENTS.md §3.1 rule 5).
+    MapboxAccountSection(activity, deps, onChanged = { refresh++ })
 
     // Steps 1 to 3 (DESIGN.md §13 item 1; docs/SETTINGS.md §2 "Permissions"): foreground grants in one request, background location after.
     Section("Permissions") {
@@ -254,31 +220,7 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         Help("\"All the time\" keeps camera alerts working while another app (like music) fills the car screen.")
     }
 
-    // Step 4 (DESIGN.md §13 item 1). The dialog is a Navigation SDK call, so the button stays disabled until a key is saved: no SDK call before applyApiKey() (DESIGN.md §1.4; AGENTS.md §3.1 rule 5).
-    Section("Navigation terms") {
-        if (termsOk) {
-            Ok("✓ Accepted" + (termsAcceptedAt?.let { " on " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "") +
-                ". You won't be asked again.")
-        } else {
-            Text("Google's navigation terms must be accepted on the phone before using the car screen.")
-            termsMessage?.let { Err(it) }
-            if (!hasKey) Help("Add your Google Maps API key above first.")
-            Button(enabled = hasKey, onClick = {
-                termsMessage = null
-                runCatching {
-                    NavigationApi.showTermsAndConditionsDialog(activity, "AutoNavAlerts") { accepted ->
-                        if (accepted) {
-                            // Record it ourselves too, so it's a one-time step.
-                            scope.launch { deps.navigator.recordTermsAccepted(); refresh++ }
-                            termsOk = true
-                        } else termsMessage = "You declined the terms. Navigation can't start until they're accepted."
-                    }
-                }.onFailure { termsMessage = "Couldn't open the terms: ${it.message}" }
-            }) { Text("Review and accept") }
-        }
-    }
-
-    // Step 5 (DESIGN.md §13 item 1): developer mode and Unknown sources are only for sideloaded developer builds; a Play install needs neither.
+    // Step 4 (DESIGN.md §13 item 1): developer mode and Unknown sources are only for sideloaded developer builds; a Play install needs neither.
     Section("Android Auto") {
         Text("Installed from Google Play? There is nothing to turn on: pick AutoNavAlerts as your navigation app on the car screen. " +
             "A sideloaded developer build also needs Android Auto's developer mode (tap the version number repeatedly) " +
@@ -300,7 +242,7 @@ private fun CarConnectionSection() {
         "Installed from Google Play (the internal-testing link): nothing to turn on in Android Auto.",
         "Sideloaded developer build only: in Android Auto settings tap Version about 10 times for developer mode, then ⋮ → Developer settings → tick Unknown sources.",
         "Android Auto → Customise Launcher → make sure AutoNavAlerts is ticked (a sideloaded build is not kept in this list; that doesn't stop it appearing on the car).",
-        "Open AutoNavAlerts on the phone once: Maps key saved, permissions allowed, navigation terms accepted.",
+        "Open AutoNavAlerts on the phone once: logged in to Mapbox, permissions allowed.",
         "Connect to the car: a data cable for a wired car, or Bluetooth and Wi-Fi on for wireless. Open the car's app grid and pick AutoNavAlerts.",
         "Not there? Android Auto only picks up a newly installed or updated app when it next connects: disconnect and reconnect once.",
         "Still missing: Android settings → Apps → Android Auto → Force stop, then reconnect.",
@@ -316,127 +258,6 @@ private fun CarConnectionSection() {
         "When done: Android Auto ⋮ → Stop head unit server, before driving.",
     ))
     OpenAndroidAutoButton()
-}
-
-/**
- * "Create a key with my Google account" (DESIGN.md §13.1): asks for the cloud-platform scope with a
- * Google account on the phone, then [MapsKeyCreator] makes the project, links billing, turns the APIs
- * on and creates a restricted key. The access token is only kept in memory while this screen is open.
- */
-@Composable
-private fun CreateKeyWithGoogle(activity: Activity, deps: PhoneDeps, onCreated: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val auth = remember { Identity.getAuthorizationClient(activity) }
-    var confirm by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf<String?>(null) }
-    var done by remember { mutableStateOf<String?>(null) }
-    var stop by remember { mutableStateOf<MapsKeyCreator.Stop?>(null) }
-    var token by remember { mutableStateOf<String?>(null) }
-
-    // Runs DESIGN.md §13.1 steps 1 to 5 with the token; [billing] is the account the user picked when they had several. Each step is safe to repeat, so Try again carries on.
-    fun createWith(accessToken: String, billing: String? = null) {
-        token = accessToken
-        busy = true; stop = null; done = null
-        scope.launch {
-            try {
-                val c = deps.keyCreator.create(accessToken, billing) { progress = it }
-                deps.saveKey(c.key)
-                done = "✓ Key created in your Google Cloud project ${c.projectId} and saved."
-                onCreated()
-            } catch (e: MapsKeyCreator.Stop) {
-                stop = e
-            } catch (e: Exception) {
-                stop = MapsKeyCreator.Stop.Refused("Couldn't create the key: ${e.message ?: e.javaClass.simpleName}", null)
-            } finally {
-                busy = false; progress = null
-            }
-        }
-    }
-
-    // Maps a Google Identity failure to the message and buttons DESIGN.md §13.1 "Errors" asks for.
-    fun signInProblem(e: Exception): MapsKeyCreator.Stop {
-        val code = (e as? ApiException)?.statusCode
-        // An unregistered app comes back as DEVELOPER_ERROR, or as INTERNAL_ERROR with UNREGISTERED_ON_API_CONSOLE.
-        val unregistered = code == CommonStatusCodes.DEVELOPER_ERROR || e.message.orEmpty().contains("UNREGISTERED", ignoreCase = true)
-        return when {
-            unregistered -> MapsKeyCreator.Stop.NotSetUp()
-            code == CommonStatusCodes.CANCELED -> MapsKeyCreator.Stop.Refused("Google sign-in was cancelled.", null)
-            else -> MapsKeyCreator.Stop.Refused("Google sign-in failed${code?.let { " (code $it)" } ?: ""}: ${e.message.orEmpty()}", null)
-        }
-    }
-
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        runCatching { auth.getAuthorizationResultFromIntent(result.data) }
-            .onSuccess { r ->
-                val t = r.accessToken
-                if (t != null) createWith(t) else stop = MapsKeyCreator.Stop.Refused("Google didn't return access.", null)
-            }
-            .onFailure { stop = signInProblem(it as? Exception ?: Exception(it)) }
-    }
-
-    fun signIn() {
-        stop = null
-        // The scope on its own (DESIGN.md §13.1): with the default "include granted scopes" Google merged
-        // this app's older grants into the request and refused it ("Incremental auth is not allowed").
-        val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(MapsKeyCreator.SCOPE)))
-            .setOptOutIncludingGrantedScopes(true)
-            .build()
-        auth.authorize(request)
-            .addOnSuccessListener { r ->
-                val pending = r.pendingIntent
-                if (r.hasResolution() && pending != null) launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-                else r.accessToken?.let { createWith(it) }
-            }
-            .addOnFailureListener { stop = signInProblem(it) }
-    }
-
-    Help("Let the app make your own key in your own Google Cloud account, using a Google account on this phone.")
-    // An unregistered app disables the button for the rest of the visit: pressing again only showed the account picker and failed the same way (DESIGN.md §13.1 Errors).
-    Button(enabled = !busy && stop !is MapsKeyCreator.Stop.NotSetUp, onClick = { confirm = true }) {
-        Text(if (busy) "Creating key…" else "Create a key with my Google account")
-    }
-    progress?.let { Help(it) }
-    done?.let { Ok(it) }
-    stop?.let { s ->
-        Err(s.message.orEmpty())
-        when (s) {
-            is MapsKeyCreator.Stop.ChooseBilling -> s.accounts.forEach { a ->
-                OutlinedButton(onClick = { token?.let { createWith(it, a.name) } ?: signIn() }) { Text(a.displayName) }
-            }
-            is MapsKeyCreator.Stop.NoBilling -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.BILLING_CREATE_URL) }) { Text("Add billing account") }
-                Button(onClick = { signIn() }) { Text("Try again") }
-            }
-            is MapsKeyCreator.Stop.NotSetUp -> Unit // the guided steps below open instead
-            is MapsKeyCreator.Stop.Refused -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                s.consoleUrl?.let { url ->
-                    OutlinedButton(onClick = { activity.openUrl(url) }) { Text("Open in Google Cloud") }
-                }
-                Button(onClick = { signIn() }) { Text("Try again") }
-            }
-        }
-    }
-
-    // The guided set-up (DESIGN.md §13.2) opens by itself when sign-in isn't registered; otherwise it's collapsed under a toggle.
-    var guided by remember { mutableStateOf(false) }
-    LaunchedEffect(stop) { if (stop is MapsKeyCreator.Stop.NotSetUp) guided = true }
-    TextButton(onClick = { guided = !guided }) {
-        Text((if (guided) "▲ " else "▼ ") + "Set it up yourself in Google Cloud (step by step)")
-    }
-    if (guided) GuidedKeySetup(activity, deps, onSaved = { done = "✓ Key saved."; stop = null; onCreated() })
-
-    // Says what will be made in the user's Google Cloud, and that Google may charge, before anything starts (DESIGN.md §13.1).
-    if (confirm) ConfirmDialog("Create your Maps key?", "Continue", onConfirm = { confirm = false; signIn() }, onDismiss = { confirm = false }) {
-        Text("After you choose a Google account, the app will, in that account's Google Cloud:\n\n" +
-            "• create a project called \"AutoNavAlerts\" (or reuse it)\n" +
-            "• link it to your billing account\n" +
-            "• turn on the Navigation SDK, Maps SDK for Android, Places API (New) and Routes API\n" +
-            "• create a key that only this app can use\n\n" +
-            "Google Maps needs a billing account, and Google may charge for use beyond its free allowance. " +
-            "Only the key is kept on this phone, never your Google sign-in.")
-    }
 }
 
 /**
@@ -485,7 +306,7 @@ internal class PermState(private val ok: Map<Perm, Boolean>) {
  * clipboard is read only when Paste is pressed.
  */
 @Composable
-private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps) {
+private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
     var loggedIn by remember { mutableStateOf(false) }
@@ -501,15 +322,18 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps) {
         checking = true
         problem = (deps.mapbox.logIn(token) as? MapboxAccount.Result.Refused)?.reason
         checking = false
-        if (problem == null) typed = ""
+        if (problem == null) { typed = ""; deps.mapboxNav.accountChanged(); onChanged() }
         refresh++
     }
 
     Section("Mapbox account") {
         if (loggedIn) {
             Ok(account?.let { "✓ Billed to the Mapbox account $it." } ?: "✓ Your Mapbox token is saved.")
-            Btn("Log out", scope, outlined = true) { deps.mapbox.logOut(); problem = null; refresh++ }
+            Btn("Log out", scope, outlined = true) { deps.mapbox.logOut(); deps.mapboxNav.accountChanged(); problem = null; refresh++; onChanged() }
             Help("This removes the token from this phone. To delete the token itself, use Mapbox's site.")
+            // Mapbox's terms: whoever uses the app can turn its usage statistics off (DESIGN.md §19.5).
+            var telemetry by remember { mutableStateOf(com.mapbox.common.TelemetryUtils.getEventsCollectionState()) }
+            SwitchRow("Share usage statistics with Mapbox", telemetry) { v -> telemetry = v; com.mapbox.common.TelemetryUtils.setEventsCollectionState(v, null) }
         } else {
             Err("Not logged in yet.")
             Help("Maps, search and routes are billed to your own Mapbox account. Each month has a free amount. " +
@@ -537,72 +361,10 @@ private fun PermLine(label: String, ok: Boolean) {
     Text((if (ok) "✓ " else "✗ ") + label, color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
 }
 
-/** Saves (or with null removes) the Maps key and tells the Navigation SDK, the one way a key changes from the phone (DESIGN.md §1.4 "Changing the key"). */
-private suspend fun PhoneDeps.saveKey(key: String?) {
-    settings.setMapsApiKey(key)
-    navigator.keyChanged()
-}
-
 /** Opens this app's page in Android settings, for when Android has stopped showing the permission prompt. */
 private fun openAppSettings(ctx: Context) {
     ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
-/**
- * The guided set-up (DESIGN.md §13.2): the user does each step in Google Cloud in their browser,
- * signed in to their own account, then pastes the key. Needs no registration of this app.
- */
-@Composable
-private fun GuidedKeySetup(activity: Activity, deps: PhoneDeps, onSaved: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val sha1 = remember { deps.keyCreator.signingSha1() }
-    var pasteMessage by remember { mutableStateOf<String?>(null) }
-    fun copy(label: String, text: String) =
-        activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
-
-    @Composable
-    fun Step(n: Int, text: String, buttons: @Composable () -> Unit) {
-        Text("$n. $text", style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-    }
-    // The usual step: one Open button for its Console page.
-    @Composable
-    fun Step(n: Int, text: String, url: String) = Step(n, text) { OutlinedButton(onClick = { activity.openUrl(url) }) { Text("Open") } }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Help("Each Open button shows the page in your browser, signed in to your Google account. Do the steps in order: " +
-            "Google Cloud applies each page to the project you created in step 1.")
-        Step(1, "Create a project, for example \"AutoNavAlerts\".", MapsKeyCreator.CONSOLE_PROJECT_CREATE)
-        Step(2, "Link a billing account to it (add one first if you have none). Google Maps needs billing.", MapsKeyCreator.CONSOLE_BILLING)
-        Step(3, "Turn on these APIs: press Enable on each page. The Routes API is optional: it adds other routes to the preview, and energy-efficient ones.") {
-            OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_NAVIGATION) }) { Text("Navigation SDK") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_MAPS_ANDROID) }) { Text("Maps SDK for Android") }
-            OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_PLACES) }) { Text("Places API (New)") }
-        }
-        OutlinedButton(onClick = { activity.openUrl(MapsKeyCreator.CONSOLE_ROUTES) }) { Text("Routes API") }
-        Step(4, "Create credentials → API key. Then edit the key: under Application restrictions pick Android apps and add this " +
-            "app's package name and SHA-1; under API restrictions pick the APIs from step 3.", MapsKeyCreator.CREDENTIALS_URL)
-        Help("Package: ${activity.packageName}")
-        // The SHA-1 of the certificate this APK is signed with, read from PackageManager, so the key's restriction matches this build (DESIGN.md §13.3).
-        Help("SHA-1: $sha1")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { copy("Package name", activity.packageName) }) { Text("Copy package") }
-            OutlinedButton(onClick = { copy("SHA-1", sha1) }) { Text("Copy SHA-1") }
-        }
-        // Only a string shaped like a Google key (AIza + 35 characters) is saved (DESIGN.md §13.2 step 5).
-        Step(5, "Copy the key in Google Cloud, then come back here.") {
-            Button(onClick = {
-                val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
-                val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString()?.trim().orEmpty()
-                if (MapsKeyCreator.looksLikeKey(text)) scope.launch { deps.saveKey(text); pasteMessage = null; onSaved() }
-                else pasteMessage = "The clipboard doesn't hold a Google API key (they start with \"AIza\"). Copy the key in Google Cloud first."
-            }) { Text("Paste key from clipboard") }
-        }
-        pasteMessage?.let { Err(it) }
-    }
 }
 
 // --- POI sets ----------------------------------------------------------------------------------
@@ -1448,8 +1210,6 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.4b; DESIGN.md §8.3a.
         Section("Routing") {
             SwitchRow("Avoid tolls", s.avoidTolls) { v -> set { it.copy(avoidTolls = v) } }
-            SwitchRow("Energy-efficient routes (EV)", s.evEfficientRoutes) { v -> set { it.copy(evEfficientRoutes = v) } }
-            Help("With EV routes on, the preview offers Fastest and Energy-efficient (Routes API on your key) and you pick before Go.")
         }
         // docs/SETTINGS.md §1.4a; DESIGN.md §8.4a.
         Section("Speed limits (OpenStreetMap)") { OsmLimitsSection(activity, deps, s) { b -> set(b) } }
@@ -1461,7 +1221,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.7; DESIGN.md §13.4. The file holds the key and PGW password in plain text, so the card warns before the button.
         Section("Backup") {
             val saver = rememberSaveTo("application/json", "Settings backup saved", "Couldn't save the backup") { uri -> deps.backup.writeTo(activity, uri) }
-            Help("Settings, your Maps key, your Mapbox token, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
+            Help("Settings, your Mapbox token, your PocketGPSWorld login and each set's alert settings, as a JSON file. Not camera data, reports or places.")
             Help("The file holds your key, token and password in plain text: keep it private.", color = MaterialTheme.colorScheme.error)
             Button(onClick = { saver.launch(SettingsBackup.fileName()) }) { Text("Save settings backup…") }
 
@@ -1485,9 +1245,9 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                     preview = null
                     scope.launch {
                         restoreMessage = runCatching { deps.backup.restore(text) }.fold({ r ->
-                            // A restored key is applied the same way as a pasted one (DESIGN.md §1.4, §13.4 step 4).
-                            if (r.mapsKey) deps.navigator.keyChanged()
-                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Maps key".takeIf { r.mapsKey }, "Mapbox login".takeIf { r.mapbox }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
+                            // A restored token is applied the same way as a pasted one (DESIGN.md §13.4 step 4, §19.7a).
+                            if (r.mapbox) deps.mapboxNav.accountChanged()
+                            val parts = listOfNotNull("settings".takeIf { r.settings }, "Mapbox login".takeIf { r.mapbox }, "PGW login".takeIf { r.pgwLogin }, "${r.sets} sets")
                             "Restored " + parts.joinToString(", ").replace(Regex(", ([^,]+)$"), " and $1") + "." +
                                 (if (r.setsNotFound > 0) " ${r.setsNotFound} sets weren't found: download the cameras first, then restore again." else "")
                         }, { "Couldn't restore: ${it.message}" })
@@ -1495,7 +1255,6 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                 }) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Backup made ${p.createdAt?.take(16)?.replace('T', ' ') ?: "(no date)"}" + (p.appVersion?.let { " by version $it" } ?: ""))
-                        Text("Maps API key: " + if (p.hasMapsKey) "included" else "not included")
                         Text("Mapbox token: " + if (p.hasMapbox) "included" else "not included")
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
                         Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")

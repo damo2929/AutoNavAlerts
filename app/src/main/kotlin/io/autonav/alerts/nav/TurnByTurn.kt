@@ -3,12 +3,12 @@
 
 package io.autonav.alerts.nav
 
-import android.graphics.Bitmap
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * The turn-by-turn state as the app sees it (DESIGN.md §19.6): what the turn card, the cluster trip and
  * the spoken directions read, whichever navigation engine is behind it. The engine's own classes are
- * turned into these in one place ([NavUpdatesService] today), so no screen depends on an SDK.
+ * turned into these in one place ([MapboxTurns]), so no screen depends on an SDK.
  *
  * Immutable values, safe on any thread. Distances are metres and times seconds, from the car; null = not known yet.
  */
@@ -23,7 +23,20 @@ data class NavInfo(
     val timeToCurrentStepSeconds: Int? = null,
     val distanceToFinalDestinationMeters: Int? = null,
     val timeToFinalDestinationSeconds: Int? = null,
+    /** The lanes before [currentStep], left to right; empty when Mapbox gives none yet. */
+    val lanes: List<LaneInfo> = emptyList(),
 )
+
+/** A manoeuvre as Mapbox names it, for its own picture ([degrees]: the way round a roundabout). */
+data class TurnPicture(val type: String?, val modifier: String?, val degrees: Double?, val drivingSide: String?)
+
+/** One lane: the ways it goes, whether it is one to take, and which of its ways then. In Mapbox's words ("left", "slight right"). */
+data class LaneInfo(val directions: List<String>, val active: Boolean, val activeDirection: String?, val drivingSide: String?)
+
+/** The turn-by-turn feed: written by `GuidanceController`, read by the turn card, the cluster trip and the spoken directions. Null with no route. */
+object NavFeed {
+    val navInfo = MutableStateFlow<NavInfo?>(null)
+}
 
 /** One manoeuvre of the route. */
 data class StepInfo(
@@ -37,8 +50,8 @@ data class StepInfo(
     val fullInstructionText: String? = null,
     /** Which exit to take at a roundabout, counted from 1. */
     val roundaboutTurnNumber: Int? = null,
-    /** The engine's own arrow, or null for our generic one. */
-    val maneuverBitmap: Bitmap? = null,
+    /** What its picture is drawn from, or null for our generic one. */
+    val picture: TurnPicture? = null,
     val distanceFromPrevStepMeters: Int? = null,
     val timeFromPrevStepSeconds: Int? = null,
 )
@@ -51,10 +64,7 @@ object NavState {
     const val STOPPED = 3
 }
 
-/**
- * The kinds of manoeuvre. While the Google SDK is still in the build the numbers are its own, so its codes
- * pass straight through (`TurnByTurnParityTest`).
- */
+/** The kinds of manoeuvre. Each clockwise roundabout kind is followed by its counter-clockwise one, which [MapboxTurns] relies on. */
 object TurnType {
     const val UNKNOWN = 0
     const val DEPART = 1

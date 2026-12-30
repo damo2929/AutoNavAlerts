@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Damien Dye
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Mapbox ships its views in light colours only: these are the same names for the dark (DESIGN.md §19.5a). -->
+    <color name="colorSurface">#1E2733</color>
+    <color name="colorOnSurface">#E8ECF1</color>
+    <!-- The turn banner. -->
+    <color name="colorSecondary">#24384F</color>
+    <!-- Outlines, and the trip's time: light enough to read on the surface. -->
+    <color name="colorSecondaryVariant">#7E9CBE</color>
+    <color name="mapbox_sub_maneuver_background_color">#1A2939</color>
+    <color name="mapbox_upcoming_maneuver_background_color">#1A2939</color>
+    <color name="mapbox_speed_info_border_color">#7E9CBE</color>
+    <color name="speed_ok">#E8ECF1</color>
+    <color name="speed_over">#FF8A7D</color>
+</resources>

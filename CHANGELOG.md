@@ -4,6 +4,11 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## 2026-12-30 (not released yet)
 
+- **Maps, routes, guidance, traffic and search are Mapbox's**, on your own Mapbox account; nothing from Google is left in the app (branch `mapbox-navigation` only; DESIGN §19).
+- **A new car screen, made of Mapbox's own panels**, with as much map as possible: the turn at the top left, the limit and your speed side by side at the top, the trip with Stop at the bottom left, the road's name at the bottom right. Satellite, + and − come up when you tap the map. All of it follows the car's light or dark (DESIGN §19.5a).
+- **A camera alert no longer pushes the trip or the road's name off the screen** where they all fit (DESIGN §19.5a).
+- **Routes avoid roads too low for your vehicle** where Mapbox knows the height, if you set one (DESIGN §19.6). Not yet tried on a real low bridge.
+- **Recents moved into Search**, with their address, each place once (DESIGN §8.2).
 - **Speed limit changes ahead are shown as round, red-ringed signs** on the car map, like the ones on the road, instead of grey boxes (DESIGN §8.4a).
 - **iGO camera files are no longer supported**: PocketGPSWorld cameras always come from the TomTom OV2 download, and importing an iGO file says why it is refused (DESIGN §5.2).
 - **The car screen asks how tall a new vehicle is**, the first time you connect to it and only while stopped. Each vehicle keeps its own height for the low bridge alerts. Type it in feet and inches or in metres; **Show heights in** picks the one you see, whatever units the app uses for speed (DESIGN §6.5a).

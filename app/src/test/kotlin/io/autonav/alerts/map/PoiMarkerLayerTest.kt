@@ -8,10 +8,6 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.android.gms.maps.model.BitmapDescriptor
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.android.gms.maps.model.MarkerOptions
 import io.autonav.alerts.alerts.ActiveAlert
 import io.autonav.alerts.alerts.AlertCoordinator
 import io.autonav.alerts.alerts.MarkerState
@@ -35,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.lang.reflect.Proxy
 import java.util.IdentityHashMap
 
 /**
@@ -52,14 +47,13 @@ import java.util.IdentityHashMap
 class PoiMarkerLayerTest {
     private val looper = shadowOf(Looper.getMainLooper())
     private val icons = IconRepository(ApplicationProvider.getApplicationContext<Application>())
-    private val labels = IdentityHashMap<BitmapDescriptor, String>()
+    private val labels = IdentityHashMap<Bitmap, String>()
     private val map = FakeMap()
 
     private val layer = PoiMarkerLayer(
         icons, BASE,
-        toDescriptor = { bmp -> fakeDescriptor(Emphasis.entries.first { icons.marker(ICON, null, it, BASE) === bmp }.name) },
-        arrowOf = { dir, emphasis, px -> fakeDescriptor("arrow:$dir:$emphasis:$px") },
-    ).also { it.target = map }
+        arrowOf = { dir, emphasis, px -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also { labels[it] = "arrow:$dir:$emphasis:$px" } },
+    ).also { it.map = map }
 
     private val set = PoiSetEntity(
         id = 1, name = "Cameras", source = PoiSourceType.FILE, format = "CSV", defaultIconId = ICON,
@@ -68,49 +62,37 @@ class PoiMarkerLayerTest {
         lastUpdated = 0,
     )
 
-    /** A BitmapDescriptor the test can tell apart: the SDK's constructor takes an obfuscated interface, so a proxy stands in. */
-    private fun fakeDescriptor(label: String): BitmapDescriptor {
-        val ctor = BitmapDescriptor::class.java.constructors.single()
-        val type = ctor.parameterTypes.single()
-        val handler = java.lang.reflect.InvocationHandler { proxy, m, args ->
-            when (m.name) {
-                "hashCode" -> System.identityHashCode(proxy)
-                "equals" -> proxy === args?.get(0)
-                "toString" -> label
-                else -> null
-            }
-        }
-        return (ctor.newInstance(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler)) as BitmapDescriptor).also { labels[it] = label }
-    }
+    /** Which picture this is: an arrow of ours, or a camera icon by its emphasis. */
+    private fun label(bmp: Bitmap): String = labels[bmp] ?: Emphasis.entries.first { icons.marker(ICON, null, it, BASE) === bmp }.name
 
     /** One drawn marker on the fake map, with what it was last given. */
-    internal inner class FakeDrawn(val name: String, var icon: String, var z: Float, var turned: Float, val flat: Boolean) : PoiMarkerLayer.Drawn {
+    internal inner class FakeDrawn(val name: String, var icon: String, var z: Float, var turned: Float, val flat: Boolean) : MarkerMap.Drawn {
         var removed = false
         override fun remove() { removed = true; map.calls += "remove:$name" }
-        override fun setIcon(icon: BitmapDescriptor) { this.icon = labels.getValue(icon); map.calls += "icon:$name" }
+        override fun setIcon(icon: Bitmap) { this.icon = label(icon); map.calls += "icon:$name" }
         override fun setZIndex(z: Float) { this.z = z; map.calls += "z:$name" }
         override fun setRotation(degrees: Float) { turned = degrees; map.calls += "rot:$name" }
     }
 
     /** The map: a 0.1° square round the car at zoom 15, every call written down. */
-    internal inner class FakeMap : PoiMarkerLayer.MarkerMap {
+    internal inner class FakeMap : MarkerMap {
         val calls = ArrayList<String>()
         val drawn = ArrayList<FakeDrawn>()
         var draws = 0
-        var bounds = LatLngBounds(LatLng(CAR_LAT - 0.05, CAR_LON - 0.05), LatLng(CAR_LAT + 0.05, CAR_LON + 0.05))
+        var bounds = GeoBox(CAR_LAT - 0.05, CAR_LON - 0.05, CAR_LAT + 0.05, CAR_LON + 0.05)
         override var zoom = 15f
-        override fun screenBounds(): LatLngBounds { draws++; return bounds }
-        override fun addMarker(options: MarkerOptions): PoiMarkerLayer.Drawn {
-            val name = (if (options.isFlat) "arrow" else "icon") + ":" + idAt(options.position)
+        override fun screenBounds(): GeoBox { draws++; return bounds }
+        override fun addMarker(spec: MarkerSpec): MarkerMap.Drawn {
+            val name = (if (spec.flat) "arrow" else "icon") + ":" + pois.values.single { it.lat == spec.lat && it.lon == spec.lon }.id
             calls += "add:$name"
-            return FakeDrawn(name, labels.getValue(options.icon!!), options.zIndex, options.rotation, options.isFlat).also { drawn += it }
+            return FakeDrawn(name, label(spec.icon), spec.z, spec.rotation, spec.flat).also { drawn += it }
         }
+        override fun commit() = Unit
         fun live(): List<FakeDrawn> = drawn.filter { !it.removed }
         fun live(name: String): FakeDrawn = live().single { it.name == name }
     }
 
     private val pois = HashMap<Long, PoiEntity>()
-    private fun idAt(p: LatLng): Long = pois.values.single { it.lat == p.latitude && it.lon == p.longitude }.id
 
     /** A camera [northM] metres north of the car (and [eastM] east). */
     private fun poi(id: Long, northM: Double, dir: DirectionType = DirectionType.ANY, bearing: Float? = null, eastM: Double = 0.0, s: PoiSetEntity = set): ResolvedPoi {
@@ -235,7 +217,7 @@ class PoiMarkerLayerTest {
     }
 
     @Test fun theTenPercentMarginKeepsAnEdgeMarker() {
-        map.bounds = LatLngBounds(LatLng(CAR_LAT - 0.01, CAR_LON - 0.01), LatLng(CAR_LAT + 0.01, CAR_LON + 0.01))
+        map.bounds = GeoBox(CAR_LAT - 0.01, CAR_LON - 0.01, CAR_LAT + 0.01, CAR_LON + 0.01)
         // 0.01° is about 1112 m; the margin adds 10 % of the 0.02° span (about 222 m) beyond it.
         draw(MarkerState(listOf(poi(1, 1_250.0), poi(2, 1_400.0)), lastFix = fix))
         assertEquals(listOf("icon:1"), map.live().map { it.name })
@@ -293,7 +275,7 @@ class PoiMarkerLayerTest {
         val nearby = listOf(poi(1, 100.0, DirectionType.ONE_WAY, 0f), poi(2, 200.0))
         draw(MarkerState(nearby, lastFix = fix))
         val second = FakeMap()
-        layer.target = second
+        layer.map = second
         draw(MarkerState(nearby, lastFix = fix))
         assertEquals("the new map gets every marker again", 3, second.calls.count { it.startsWith("add:") })
         layer.clear()
@@ -302,7 +284,7 @@ class PoiMarkerLayerTest {
     }
 
     @Test fun noMapDrawsNothingAndDoesNotThrow() {
-        layer.target = null
+        layer.map = null
         draw(MarkerState(listOf(poi(1, 100.0)), lastFix = fix))
         assertEquals(0, map.draws)
     }

@@ -4,14 +4,10 @@ kotlin = "2.4.21"
 ksp = "2.3.12"
 coroutines = "1.11.0"
 carApp = "1.8.0"
-navigationSdk = "8.2.0"
-places = "6.1.0"
 mapboxNavigation = "3.37.1"
-# Transitive pins for security fixes: Guava from Places and the Car App Library (GHSA-xxph-c9ww-hj94, fixed
-# in 33.7.2); protobuf-javalite from Cronet (GHSA-735f-pc8j-v9w8, fixed in 3.25.5).
-guava = "33.7.2-android"
-protobufJavalite = "3.25.9"
-playServicesAuth = "22.0.0"
+# What Mapbox's views are built on.
+appcompat = "1.7.1"
+constraintlayout = "2.2.1"
 room = "2.8.5"
 work = "2.12.0"
 hilt = "2.60.1"
@@ -34,13 +30,12 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 
 androidx-car-app = { module = "androidx.car.app:app", version.ref = "carApp" }
 androidx-car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "carApp" }
-google-navigation = { module = "com.google.android.libraries.navigation:navigation", version.ref = "navigationSdk" }
 mapbox-navigation = { module = "com.mapbox.navigationcore:navigation-ndk27", version.ref = "mapboxNavigation" }
+mapbox-navigation-tripdata = { module = "com.mapbox.navigationcore:tripdata-ndk27", version.ref = "mapboxNavigation" }
+mapbox-navigation-components = { module = "com.mapbox.navigationcore:ui-components-ndk27", version.ref = "mapboxNavigation" }
+androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
+androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "constraintlayout" }
 mapbox-navigation-maps = { module = "com.mapbox.navigationcore:ui-maps-ndk27", version.ref = "mapboxNavigation" }
-google-places = { module = "com.google.android.libraries.places:places", version.ref = "places" }
-guava = { module = "com.google.guava:guava", version.ref = "guava" }
-protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavalite" }
-play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }

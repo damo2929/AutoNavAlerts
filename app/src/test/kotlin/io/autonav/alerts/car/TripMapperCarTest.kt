@@ -6,32 +6,33 @@ package io.autonav.alerts.car
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.car.app.model.Distance
+import androidx.car.app.navigation.model.LaneDirection
 import androidx.car.app.navigation.model.Maneuver
 import androidx.car.app.testing.TestCarContext
 import androidx.core.graphics.drawable.IconCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.autonav.alerts.nav.LaneInfo
 import io.autonav.alerts.nav.NavInfo
 import io.autonav.alerts.nav.NavState
 import io.autonav.alerts.nav.StepInfo
+import io.autonav.alerts.nav.TurnPicture
 import io.autonav.alerts.R
 import io.autonav.alerts.testing.apiLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
- * `TripMapper` against a real `CarContext` (DESIGN.md §8 "Navigating" and "Looking like Google Maps", §12.4): the
- * distances the host's turn card, travel-estimate card and cluster show (whole miles from 10, tenths from 0.2,
- * yards to the nearest 10; the metric twin), the road-only cue, the roundabout exit the host insists on, the trip
- * with its second step for two-manoeuvre clusters, and the display key that decides a re-send (hard rule 3: a
- * metre of drift is no change). JVM test thread.
+ * `TripMapper` against a real `CarContext` (DESIGN.md §12.4, §19.5a): distances as the cluster shows them (whole miles from
+ * 10, tenths from 0.2, yards to the nearest 10; the metric twin), the road-only cue, the roundabout exit the host insists
+ * on, Mapbox's turn and lane pictures, and the trip with its second step for two-manoeuvre clusters. JVM test thread.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class)
@@ -90,70 +91,43 @@ class TripMapperCarTest {
         assertEquals(1000.0 to Distance.UNIT_METERS, km.distance(999).shown())
     }
 
-    @Test fun turnCardIsTheRoadOnlyWithTheSlashSpacedAndTheDistanceToTheStep() {
-        val r = miles.routingInfo(info())!!
-        assertEquals("Main Rd / A61", r.currentStep!!.cue.toString().substringBefore("\n"))
-        assertEquals("Main Rd/A61", r.currentStep!!.road.toString())
-        assertEquals(160.0 to Distance.UNIT_YARDS, r.currentDistance!!.shown())
-        assertEquals(Maneuver.TYPE_TURN_NORMAL_LEFT, r.currentStep!!.maneuver!!.type)
-        assertNull("no next step from the SDK, none on the card", r.nextStep)
-    }
-
-    @Test fun turnCardFallsBackToTheFullInstructionWithoutARoad() {
-        val dest = step(road = null, text = "Arrive at Tesco", maneuver = Sdk.DESTINATION)
-        assertEquals("Arrive at Tesco", miles.routingInfo(info(current = dest, toDestS = null))!!.currentStep!!.cue.toString())
-        val blank = step(road = "  ", text = "Continue")
-        assertEquals("Continue", miles.routingInfo(info(current = blank, toDestS = null))!!.currentStep!!.cue.toString())
-        val nothing = step(road = null, text = null, maneuver = Sdk.STRAIGHT)
-        assertEquals("", miles.routingInfo(info(current = nothing, toDestS = null))!!.currentStep!!.cue.toString())
-    }
-
-    @Test fun turnCardShowsTheNextStepWhenTheSdkHasOne() {
-        val next = step(road = "High St", maneuver = Sdk.TURN_RIGHT)
-        val r = miles.routingInfo(info(next = next))!!
-        assertEquals("High St", r.nextStep!!.cue.toString())
-        assertEquals(Maneuver.TYPE_TURN_NORMAL_RIGHT, r.nextStep!!.maneuver!!.type)
-    }
-
-    @Test fun noTurnCardBeforeTheFirstStep() {
-        assertNull(miles.routingInfo(info(current = null)))
-    }
-
-    @Test fun missingStepDistanceShowsAsZero() {
-        assertEquals(0.0 to Distance.UNIT_YARDS, miles.routingInfo(info(toStep = null))!!.currentDistance!!.shown())
+    @Test fun aStepIsTheRoadElseTheFullInstruction() {
+        fun cue(s: StepInfo) = miles.trip(info(current = s), "X")!!.steps[0].cue.toString()
+        assertEquals("Arrive at Tesco", cue(step(road = null, text = "Arrive at Tesco", maneuver = Sdk.DESTINATION)))
+        assertEquals("Continue", cue(step(road = "  ", text = "Continue")))
+        assertEquals("", cue(step(road = null, text = null, maneuver = Sdk.STRAIGHT)))
     }
 
     @Test fun roundaboutCarriesAnExitNumberNeverZero() {
-        fun exit(n: Int?) = miles.routingInfo(info(current = step(maneuver = Sdk.ROUNDABOUT_LEFT_CLOCKWISE) { copy(roundaboutTurnNumber = n) }))!!
-            .currentStep!!.maneuver!!
+        fun exit(n: Int?) = miles.trip(info(current = step(maneuver = Sdk.ROUNDABOUT_LEFT_CLOCKWISE) { copy(roundaboutTurnNumber = n) }), "X")!!
+            .steps[0].maneuver!!
         assertEquals(Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW, exit(3).type)
         assertEquals(3, exit(3).roundaboutExitNumber)
         assertEquals(1, exit(null).roundaboutExitNumber)
         assertEquals(1, exit(0).roundaboutExitNumber)
     }
 
-    @Test fun manoeuvreIconIsTheSdksBitmapElseOurNavigateIcon() {
-        val plain = miles.routingInfo(info())!!.currentStep!!.maneuver!!.icon!!.icon!!
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theTurnsPictureIsMapboxsElseOurNavigateIcon() {
+        fun icon(p: TurnPicture?) = miles.trip(info(current = step { copy(picture = p) }), "X")!!.steps[0].maneuver!!.icon!!.icon!!
+        val plain = icon(null)
         assertEquals(IconCompat.TYPE_RESOURCE, plain.type)
         assertEquals(R.drawable.ic_action_navigate, plain.resId)
-        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val sdk = miles.routingInfo(info(current = step { copy(maneuverBitmap = bmp) }))!!.currentStep!!.maneuver!!.icon!!.icon!!
-        assertEquals(IconCompat.TYPE_BITMAP, sdk.type)
+        fun drawn(type: String, modifier: String?, degrees: Double? = null, side: String = "left") = icon(TurnPicture(type, modifier, degrees, side)).also { assertEquals(IconCompat.TYPE_BITMAP, it.type) }.bitmap!!
+        val left = drawn("turn", "left"); val right = drawn("turn", "right")
+        assertFalse("something is drawn", left.sameAs(Bitmap.createBitmap(left.width, left.height, left.config!!)))
+        assertFalse("left is not right", left.sameAs(right))
+        assertFalse("a roundabout goes the way the country drives", drawn("roundabout", "straight", 180.0).sameAs(drawn("roundabout", "straight", 180.0, "right")))
     }
 
-    /** The trip under the road on the turn card (§8, owner 2026-10-27). */
-    @Test fun tripSummaryIsTimeDistanceAndArrival() {
-        assertTrue(miles.tripSummary(info(toDest = 40_000, toDestS = 2_400))!!.startsWith("40 min · 25 mi · "))
-        assertTrue(km.tripSummary(info(toDest = 3_400, toDestS = 3_900))!!.startsWith("1 hr 5 min · 3.4 km · "))
-        assertNull(miles.tripSummary(info(toDestS = null)))
-        assertNull(miles.tripSummary(info(toDest = null)))
-    }
-
-    @Test fun turnCardBottomGrowsWithWrappedLinesAndTheNextStep() {
-        val base = miles.turnCardBottomDp(info())!!
-        assertEquals(base + 32, miles.turnCardBottomDp(info(current = step(road = "A".repeat(40))))!!)
-        assertEquals(base + 56, miles.turnCardBottomDp(info(next = step(road = "High St")))!!)
-        assertNull(miles.turnCardBottomDp(info(current = null)))
+    @Test fun lanesGoToTheClusterWithTheirPicture() {
+        assertNull(miles.trip(info(), "X")!!.steps[0].lanesImage)
+        val lanes = listOf(LaneInfo(listOf("left"), true, "left", "left"), LaneInfo(listOf("straight", "right"), false, null, "left"))
+        val s = miles.trip(info().copy(lanes = lanes), "X")!!.steps[0]
+        assertEquals(listOf(listOf(true), listOf(false, false)), s.lanes.map { l -> l.directions.map { it.isRecommended } })
+        assertEquals(LaneDirection.SHAPE_NORMAL_LEFT, s.lanes[0].directions[0].shape)
+        val bmp = s.lanesImage!!.icon!!.bitmap!!
+        assertEquals("one square a lane", 2 * bmp.height, bmp.width)
     }
 
     @Test fun travelEstimateHasDistanceTimeAndArrival() {
@@ -206,27 +180,5 @@ class TripMapperCarTest {
     @Test fun noTripWithoutAStepOrAnEstimate() {
         assertNull(miles.trip(info(current = null), "X"))
         assertNull(miles.trip(info(toDestS = null), "X"))
-    }
-
-    @Test fun displayKeyIgnoresDriftTheCardWouldNotShow() {
-        // 150 m and 149 m both show as 160 yd; 12 000 m and 12 010 m both as 7.5 mi.
-        assertEquals(miles.displayKey(info(toStep = 150, toDest = 12_000)), miles.displayKey(info(toStep = 149, toDest = 12_010)))
-        // Seconds within the same minute left are no change either.
-        assertEquals(miles.tripSummary(info(toDestS = 900))!!.substringBeforeLast(" · "), miles.tripSummary(info(toDestS = 925))!!.substringBeforeLast(" · "))
-    }
-
-    @Test fun displayKeyChangesWithWhatTheCardsShow() {
-        val base = miles.displayKey(info())
-        assertNotEquals("step distance as shown", base, miles.displayKey(info(toStep = 400)))
-        assertNotEquals("destination distance as shown", base, miles.displayKey(info(toDest = 13_000)))
-        assertNotEquals("minutes left", base, miles.displayKey(info(toDestS = 1_000)))
-        assertNotEquals("cue", base, miles.displayKey(info(current = step(road = "High St"))))
-        assertNotEquals("manoeuvre", base, miles.displayKey(info(current = step(maneuver = Sdk.TURN_RIGHT))))
-        assertNotEquals("next step", base, miles.displayKey(info(next = step(road = "High St"))))
-        assertNotEquals("nav state", base, miles.displayKey(info(state = NavState.REROUTING)))
-    }
-
-    @Test fun displayKeyFollowsTheUnits() {
-        assertNotEquals(miles.displayKey(info()), km.displayKey(info()))
     }
 }

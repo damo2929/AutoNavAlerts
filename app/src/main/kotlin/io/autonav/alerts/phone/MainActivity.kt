@@ -32,7 +32,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.autonav.alerts.R
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.PoiRepository
-import io.autonav.alerts.nav.NavigatorHolder
+import io.autonav.alerts.nav.MapboxNav
 import io.autonav.alerts.pgw.PgwClient
 import io.autonav.alerts.pgw.PgwScheduler
 import io.autonav.alerts.alerts.NavTts
@@ -55,7 +55,7 @@ import javax.inject.Inject
  *
  * Camera reports are reviewed and sent from here, on the phone, and nowhere else (AGENTS.md §3.1
  * rule 8). No Maps or Navigation SDK call is made before a key is saved (rule 5): the Settings
- * tab's guards and `NavigatorHolder` see to that (DESIGN.md §1.4).
+ * tab's guards and `MapboxNav` see to that (DESIGN.md §19.7a).
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -78,11 +78,10 @@ class MainActivity : ComponentActivity() {
                 var tab by rememberSaveable { mutableIntStateOf(requestedTab.coerceAtLeast(TAB_POIS)) }
                 // True once the opening tab is decided, so a rotation doesn't bounce the user back to Settings.
                 var chosen by rememberSaveable { mutableStateOf(requestedTab >= 0) }
-                // With no tab asked for, open Settings while setup is unfinished (no key or terms), else POIs.
+                // With no tab asked for, open Settings while setup is unfinished (not logged in to Mapbox), else POIs.
                 LaunchedEffect(Unit) {
                     if (!chosen) {
-                        // termsAccepted() checks the app's own record first and only asks the SDK once a key is applied (DESIGN.md §1.4).
-                        if (deps.settings.mapsApiKey() == null || !deps.navigator.termsAccepted()) tab = TAB_SETTINGS
+                        if (deps.settings.mapboxToken() == null) tab = TAB_SETTINGS
                         chosen = true
                     }
                 }
@@ -140,10 +139,10 @@ class MainActivity : ComponentActivity() {
  * process-wide Hilt singletons shared with the car service (DESIGN.md §2).
  */
 class PhoneDeps @Inject constructor(
-    /** Settings, the encrypted Maps key and PGW login, and the setup state (DESIGN.md §13; docs/SETTINGS.md). */
+    /** Settings, the encrypted Mapbox token and PGW login, and the setup state (DESIGN.md §13; docs/SETTINGS.md). */
     val settings: SettingsStore,
-    /** Navigation SDK gatekeeper: the terms record and `keyChanged()`; every SDK call goes through its key guard (DESIGN.md §1.4). */
-    val navigator: NavigatorHolder,
+    /** Mapbox in the app: told when the user logs in or out (DESIGN.md §19.6). */
+    val mapboxNav: MapboxNav,
     /** POI sets and import (POIs and Cameras tabs; DESIGN.md §4, §5). */
     val pois: PoiRepository,
     /** Built-in and user icons, as bitmaps for the set cards and the picker (DESIGN.md §7.1). */
@@ -158,8 +157,6 @@ class PhoneDeps @Inject constructor(
     val tts: NavTts,
     /** Whether sending reports is blocked (connected to the car or moving; DESIGN.md §8.5). */
     val driving: io.autonav.alerts.reports.DrivingState,
-    /** Create a key with my Google account, and the signing SHA-1 for the guided set-up (DESIGN.md §13.1, §13.2). */
-    val keyCreator: io.autonav.alerts.settings.MapsKeyCreator,
     /** The user's own Mapbox account: the token check, log in and log out (DESIGN.md §19.7a). */
     val mapbox: io.autonav.alerts.settings.MapboxAccount,
     /** The settings backup file: save, preview and restore (DESIGN.md §13.4). */

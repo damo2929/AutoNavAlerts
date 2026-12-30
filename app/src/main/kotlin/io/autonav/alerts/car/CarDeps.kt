@@ -15,7 +15,7 @@ import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.PoiRepository
 import io.autonav.alerts.nav.AdaptiveLocationSource
 import io.autonav.alerts.nav.GuidanceController
-import io.autonav.alerts.nav.NavigatorHolder
+import io.autonav.alerts.nav.MapboxNav
 import io.autonav.alerts.places.PlacesSearch
 import io.autonav.alerts.reports.CameraReportRepository
 import io.autonav.alerts.settings.SettingsStore
@@ -34,8 +34,8 @@ import io.autonav.alerts.settings.SettingsStore
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface CarDeps {
-    /** The lazily created Navigation SDK `Navigator`, the terms state and the Maps key hand-over (§3). */
-    fun navigator(): NavigatorHolder
+    /** The user's Mapbox token, the one navigation, and the car's place on its road (§19.6). */
+    fun mapbox(): MapboxNav
     /** Destinations, route choice, start and stop of guidance, reroute events (§3, §9.3). */
     fun guidance(): GuidanceController
     /** The phone's GPS at its own rate, and the car's (§10). */
@@ -50,7 +50,7 @@ interface CarDeps {
     fun icons(): IconRepository
     /** POI sets and their Room access (§4). */
     fun pois(): PoiRepository
-    /** Places autocomplete, text search and resolution, plus recents and favourites (§8.2). */
+    /** Search: suggestions, text search and resolution, plus recents and favourites (§8.2). */
     fun places(): PlacesSearch
     /** The camera-report queue and the local "My reports" set (§8.5). */
     fun reports(): CameraReportRepository

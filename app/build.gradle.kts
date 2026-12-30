@@ -119,6 +119,11 @@ java {
     }
 }
 
+// No Google Play services (DESIGN.md §19.2): the app must run without them. Mapbox's one use of them, Cronet, has a stand-in of its own.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms")
+}
+
 dependencies {
     implementation(project(":core"))
 
@@ -126,21 +131,12 @@ dependencies {
 
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.projected)
-    implementation(libs.google.navigation)
     implementation(libs.mapbox.navigation)
     implementation(libs.mapbox.navigation.maps)
-    implementation(libs.play.services.auth)
-    // The Navigation SDK bundles its own Maps classes; Places must not pull in play-services-maps.
-    implementation(libs.google.places) {
-        exclude(group = "com.google.android.gms", module = "play-services-maps")
-    }
-
-    // Security fixes in libraries Google's bring in, raised to the patched versions (libs.versions.toml).
-    constraints {
-        implementation(libs.guava)
-        implementation(libs.protobuf.javalite)
-    }
-
+    implementation(libs.mapbox.navigation.tripdata)
+    implementation(libs.mapbox.navigation.components)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

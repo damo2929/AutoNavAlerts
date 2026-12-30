@@ -169,26 +169,24 @@ data class PgwState(
 )
 
 /**
- * All persisted settings (DESIGN.md §3 `settings/SettingsStore.kt`): user settings, the PGW sync state, the
- * navigation-terms record and the secrets, in one Preferences DataStore. A Hilt singleton; every call is a
+ * All persisted settings (DESIGN.md §3 `settings/SettingsStore.kt`): user settings, the PGW sync state
+ * and the secrets, in one Preferences DataStore. A Hilt singleton; every call is a
  * suspend function or a Flow and DataStore does its I/O on its own thread, so callers may be on any
  * dispatcher. Secrets are stored encrypted with [SecretBox] and come back as null when missing or unreadable.
- * Upholds hard rule 5 (AGENTS.md §3.1): [mapsApiKey] is the only source of a Maps key and there is no
+ * Upholds hard rule 5 (AGENTS.md §3.1): [mapboxToken] is the only source of a Mapbox token and there is no
  * fallback; and hard rule 6: the PGW login is the user's own, entered once (§6.2a).
  */
 @Singleton
 class SettingsStore @Inject constructor(@ApplicationContext private val context: Context) {
     private val ds get() = context.dataStore
 
-    /** The DataStore keys for the terms record and the secrets; the settings and the PGW state have theirs in [SettingsCodec]. `_enc` keys hold [SecretBox] output. */
+    /** The DataStore keys for the secrets; the settings and the PGW state have theirs in [SettingsCodec]. `_enc` keys hold [SecretBox] output. */
     private object K {
-        val mapsKey = stringPreferencesKey("maps_api_key_enc")
         val mapboxToken = stringPreferencesKey("mapbox_token_enc")
         val mapboxAccount = stringPreferencesKey("mapbox_account")
         val pgwUser = stringPreferencesKey("pgw_user_enc")
         val pgwPass = stringPreferencesKey("pgw_pass_enc")
         val pgwCookies = stringPreferencesKey("pgw_cookies_enc")
-        val termsAcceptedAt = longPreferencesKey("nav_terms_accepted_at")
     }
 
     /** Live settings; emits again after every [update]. The alert coordinator keeps the latest value rather than reading per fix (§4.3). */
@@ -216,18 +214,6 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
         ds.edit { p -> SettingsCodec.writePgw(p, s) }
     }
 
-    // --- Navigation SDK terms (accepted once, DESIGN.md §13) --------------------------------
-
-    /**
-     * When the user accepted Google's navigation terms in this app, or null if never. The app's own record is
-     * checked before any SDK call (§1.4 "No SDK call before the key"); it is written to the backup as
-     * information only and never restored (§13.4), since the terms must be accepted on each install.
-     */
-    suspend fun navTermsAcceptedAt(): Long? = ds.data.first()[K.termsAcceptedAt]?.takeIf { it > 0 }
-
-    /** Records acceptance; called by the phone once the SDK's terms dialog returns accepted. */
-    suspend fun setNavTermsAccepted(atMs: Long) { ds.edit { it[K.termsAcceptedAt] = atMs } }
-
     // --- Secrets ---------------------------------------------------------------------------
 
     /** Decrypts a stored secret; null when absent or unreadable (a lost Keystore key reads as "not set", see [SecretBox.decrypt]). */
@@ -238,15 +224,8 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
         ds.edit { p -> if (v.isNullOrEmpty()) p.remove(k) else p[k] = SecretBox.encrypt(v) }
     }
 
-    /**
-     * The user's own Maps key (created by the app or pasted). There's deliberately no built-in or
-     * build-time fallback: every user's Maps use is billed to their own Google account (DESIGN.md §1.4).
-     */
-    suspend fun mapsApiKey(): String? = getSecret(K.mapsKey)?.takeIf { it.isNotBlank() }
-    /** Saves (trimmed) or removes the key. The caller then tells `NavigatorHolder.keyChanged()` so the SDK re-applies it (§1.4 "Changing the key"). */
-    suspend fun setMapsApiKey(key: String?) = putSecret(K.mapsKey, key?.trim())
-
-    /** The user's own Mapbox public token (DESIGN.md §19.7a), or null until they log in. No fallback, like [mapsApiKey]. */
+    /** The user's own Mapbox public token (DESIGN.md §19.7a), or null until they log in. There is deliberately no built-in or
+     * build-time fallback: every user's use is billed to their own account. */
     suspend fun mapboxToken(): String? = getSecret(K.mapboxToken)?.takeIf { it.isNotBlank() }
     /** The Mapbox account that pays, for display; null when logged out or when the token came from a backup. */
     suspend fun mapboxAccount(): String? = ds.data.first()[K.mapboxAccount]

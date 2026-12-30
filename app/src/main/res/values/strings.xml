@@ -14,6 +14,7 @@
     <string name="car_search_contacts">Search contacts…</string>
     <string name="car_search_contacts_hint">Search your contacts</string>
     <string name="car_contacts_type_name">Type or say a contact\'s name</string>
+    <string name="car_all_recents">All recents</string>
     <string name="car_search_empty">Search for a place or address</string>
     <string name="car_no_contacts">No contacts with a postal address</string>
     <string name="car_which_address">Which address for %1$s?</string>

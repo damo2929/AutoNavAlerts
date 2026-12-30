@@ -200,7 +200,7 @@ app/src/main/kotlin/io/autonav/alerts/
     CarDeps.kt                The car side's handle on the Hilt singletons (sessions and screens are built by the host) (§2)
     TripMapper.kt             NavInfo → RoutingInfo, TravelEstimate, Trip; displayKey so a template is re-sent only on change (§8, §12.4)
     TripPublisher.kt          NavigationManager.navigationStarted / updateTrip / navigationEnded from the session, whichever screen is on top (§9.3, §12.4)
-    screens/HomeScreen.kt     The map: free drive or guidance; action strip Search · Report · Recents · More; one-tap Report (§8, §8.5)
+    screens/HomeScreen.kt     The map: free drive or guidance; action strip Search · Report · More; one-tap Report (§8, §8.5)
     screens/SearchScreen.kt   SearchTemplate: Places autocomplete, recents in the empty state, contacts above the results (§8, §8.2, §8.3)
     screens/RoutePreviewScreen.kt  Route alternatives, Go; Back abandons the preview (§8, §8.3a)
     screens/LayoutProbeScreen.kt  The route planner's template, loading, opened for a moment when the host has sent no map area, so that it does (§8)
@@ -920,7 +920,7 @@ All screens use **NavigationTemplate-family** templates, so the map always stays
 ```mermaid
 flowchart LR
   Home["HomeScreen (NavigationTemplate)"] -- "Search" --> Search["SearchScreen"]
-  Home -- "Recents" --> Recents["RecentsScreen"]
+  Search -- "All recents" --> Recents["RecentsScreen"]
   Home -- "More" --> More["MoreScreen"]
   Home -- "Report, one tap: saved at once" --> Voice["VoiceCommentScreen"]
   Search -- "pick a place" --> Preview["RoutePreviewScreen"]
@@ -932,7 +932,6 @@ flowchart LR
   More --> Layers["PoiLayersScreen"]
   More --> Options["RouteOptionsScreen"]
   More --> Records["AlertsRecordsScreen"]
-  More --> Recents
   Preview -- "Go: startGuidance" --> Home
   Preview -- "Back: abandonPreview" --> Home
   StopX["Stop X under the turn card"] -- "stopGuidance(DRIVER)" --> Home
@@ -943,7 +942,7 @@ flowchart LR
 
 **The trip on the turn card, and our Stop X** (owner, 2026-10-27: "put the time and remaining distance on the nav card at the top", then "Top only, drop bottom card" knowing it removes Google's X; built then on `more_playing`, never merged, brought over 2026-12-24): the host's travel-estimate card is **no longer sent** (`NavigationTemplate` gets no `setDestinationTravelEstimate`), so the bottom-left card and Google's X go. The **remaining time, distance and arrival** are on the **turn card**, on a line of their own under the road ("Derby Rd / A61", then "40 min · 25 mi · 22:52"; a newline in the step's cue, `TripMapper.routingInfo`), and only there. The **one stop** is ours, `stopGuidance(DRIVER)`: a **round dark X on the map just under the turn card** (owner: "place the stop X under the nav card"; the **owner's one exception to hard rule 4**, buttons on the right only), shown only while a route is guided. It is a 56 dp `MapButtonView`, its left edge in line with the card's and its top 12 px under the card's bottom, **worked out from what we send** (owner: "why is it so far from the card?" after a fixed 300 dp): the host doesn't report the card's size, but all its text is ours and we send no lane images, so `TripMapper.turnCardBottomDp` adds up the card as measured on the DHU (top 12, the distance header 69, 32 dp a text line of about 36 characters, 56 dp for the next-step strip). 300 dp stays as the fallback before the first card. Below car API 5 the map takes no taps, so Stop is on the strip in Recents' place; never both. The alert banner may now use the bottom left, where the trip card was (§12.1). The cluster and rail keep their own `Trip` estimate (§12.4). **The next paragraph's stop rule is as it stood before this.**
 
-**Action strip** (up to 4): Search · **Report** · Recents · More (owner, 2026-10-12). **There is no stop action of ours** (owner, 2026-10-13: "we just need one, the Google provided one"): the host draws its own **travel-estimate card** at the bottom-left from the `Trip` we publish (§9.3), with Google's **X** on it, and that X is the one cancel on the car screen. It reaches us as `NavigationManagerCallback.onStopNavigation` → `stopGuidance(HOST)`; arrival ends guidance by itself (Arrival row above). The card stays through a reroute: the last travel estimate is sent again while the SDK reroutes or before its next update, so the X never blinks out mid-route (code review, 2026-10-23). While a route is set, Recents leaves the strip to keep the screen estate (it stays in More and in Search's empty state), so the strip reads Search · Report · More. A "Stop navigation" / "Done" text action was tried (2026-10-12/13) and dropped: it was the second cancel next to Google's. Mute is in More ("Mute alerts for 30 min"); the alert banner on the map has no buttons (§12.1). People (§17, not built) will live in More. **All its actions are persistent** (`Action.FLAG_IS_PERSISTENT`), so the host never fades them out: the user wants the four top-right buttons always on screen.
+**Action strip**: Search · **Report** · More. **Recents left it** (owner, 2026-12-30: "we can lose the recents ui element since we can have recents on the nav option"): Search, with nothing typed, shows the six latest places and, under them, **All recents**, which opens the whole list with delete and Clear all (§8.2). The strip is then the same in free drive and with a route. Before that: Search · Report · Recents · More (owner, 2026-10-12). **There is no stop action of ours** (owner, 2026-10-13: "we just need one, the Google provided one"): the host draws its own **travel-estimate card** at the bottom-left from the `Trip` we publish (§9.3), with Google's **X** on it, and that X is the one cancel on the car screen. It reaches us as `NavigationManagerCallback.onStopNavigation` → `stopGuidance(HOST)`; arrival ends guidance by itself (Arrival row above). The card stays through a reroute: the last travel estimate is sent again while the SDK reroutes or before its next update, so the X never blinks out mid-route (code review, 2026-10-23). While a route is set, Recents leaves the strip to keep the screen estate (it stays in More and in Search's empty state), so the strip reads Search · Report · More. A "Stop navigation" / "Done" text action was tried (2026-10-12/13) and dropped: it was the second cancel next to Google's. Mute is in More ("Mute alerts for 30 min"); the alert banner on the map has no buttons (§12.1). People (§17, not built) will live in More. **All its actions are persistent** (`Action.FLAG_IS_PERSISTENT`), so the host never fades them out: the user wants the four top-right buttons always on screen.
 **Hard rule: nothing is shown on the car screen that doesn't work, and nothing is shown twice** (owner, 2026-10-13): no touch reaches the SDK view, so every SDK-drawn control is dead on Android Auto and is turned off and hidden (step 6 above); our own views only exist where they take a tap or show live data (speed panel, banner, buttons). **One element per job, to keep the screen estate**: the host's turn card is the only turn card (no SDK header), our Stop X under the turn card is the only stop (since 2026-10-27; the travel-estimate card with Google's X is no longer sent, and the SDK's own ETA card stays off), our column's recenter is the only recenter, our speed panel the only speed and limit, the banner the only alert surface on the map (no message card for it). A UI change isn't done until a DHU screenshot during guidance shows nothing dead and nothing duplicated (TESTING.md §6.2, U1).
 **Hard rule: all our on-screen buttons are on the right-hand side only** (owner, 2026-10-12): the satellite toggle and the zoom/recenter column are anchored to the right edge (`Gravity.END`) from the moment they're added, under the action strip, and `applyPadding` only adjusts their right and top margins from the visible area. (Anchored from the left, they sat at the top-left until the host reported the visible area.) The speed panel is bottom-right; nothing of ours goes on the left, **except the Stop X under the turn card** (the owner's one exception, 2026-10-27). **Driver side** (owner, 2026-10-23, after comparing Google Maps on the DHU with the seat set to Left and to Right): Google Maps mirrors its buttons, search and zoom to the driver's side and moves its speed pill to the far corner; the host's own cards (turn card, travel-estimate card) stay on the left for every app either way. Ours **stay on the right whatever the seat**: in a UK right-hand-drive car that is already the driver's side. No seat detection, no mirroring.
 
@@ -1069,7 +1068,9 @@ Each redraw:
 **Car screen use**:
 - With the search box empty, the `SearchTemplate` shows **Home**, **Work**, then favourites and recents ordered by `lastUsedAt`. The car's list limit applies (`ConstraintManager.CONTENT_LIMIT_TYPE_LIST`): Android Auto 18.3 gives **1000**, parked and with driving restrictions on alike (bench, 2026-12-26; this said "usually 6 rows while driving", never measured). Another host may give fewer.
 - Each row shows the name and address (as built; the distance and a "G" origin badge for Google Maps imports were designed, not built).
-- Recents are also on the HomeScreen action strip as **"Recents"**, which opens `RecentsScreen`: a `PlaceListNavigationTemplate` showing markers on the map.
+- **Every recent says where it is** (owner, 2026-12-30: "recent destinations should have details not just labled "destination""). A search pick keeps its address as well as its name. A place opened by position alone (a `geo:` link) is looked up with Mapbox's reverse geocoding before its preview, for at most 1.5 s, so the preview, the arrival message and the recent all name it; with no answer it is "Place at 52.51800, 0.14900". Recents saved before this are filled in, a few at a time, when the list is opened. The stored position never changes.
+- **Each place once** (2026-12-30): recents with the same name within 50 m are one place; the newest stays.
+- **All recents** in Search (owner, 2026-12-30; it was a button on the map before) opens `RecentsScreen`: a `PlaceListNavigationTemplate` showing markers on the map.
 
 **Deleting from the car screen**:
 - Each row in `RecentsScreen` has a **secondary action** (`Row.addAction`, car API ≥ 6) with a delete icon. Tapping it removes the row straight away and shows a "Removed …" toast (as built; the 5 s `Alert` with **Undo** was designed, not built).
@@ -2163,18 +2164,53 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - Simulated drives use the same path, marked `is_mock`, as Mapbox asks.
 
 ### 19.5 Map and camera
-- **We own the camera.** On each fix it is set to the car's position, the heading, the tilt, the followed zoom and the padding from `CarPlace`. The car is therefore in the middle by construction (hard rule 13).
-- `CarCentreCheck` stays as the check. `FollowWatchdog`, the zoom lock, the settle re-follows and "SDK controls off" existed for Google's camera and views, and go.
-- `MapPanel`, the layout probe, the overlays, taps and gestures are unchanged: they concern the host, not the map engine.
-- Style: Mapbox's navigation day and night styles, following the car. Satellite is the satellite-streets style with the traffic layer added. **Traffic is on in both.** The 17.5 zoom cap came from Google's traffic drawing; it stays until measured on the bench.
-- Markers: one point-annotation layer for icons and one, below it and aligned to the map, for the direction arrows. The diff in `PoiMarkerLayer` and its emphasis rules (hard rule 1) are unchanged.
-- **Attribution:** Mapbox requires its wordmark and attribution on the map. Neither is a button. They go bottom left, the one corner we leave free, which needs the owner's agreement as an exception to hard rule 4. The telemetry opt-out is a switch in the phone's Settings.
+- `MapSurface` keeps its VirtualDisplay, Presentation, overlays, taps, gestures, `MapPanel` and layout probe: they concern the host, not the map engine. A Mapbox `MapView` takes the place of Google's view. It is made only once the user's own token is applied (`MapboxNav.applyToken`, hard rule 5).
+- **Mapbox's navigation camera, held to our frame** (§19.5a): the car, its heading, a 45° tilt, the followed zoom and `CarPlace`'s padding, whose middle is the car's spot. The car is therefore centred by construction (hard rule 13), and `CarPlace` has one padding, not one for each of Google's two follow cameras. A position that changes nothing visible moves nothing (hard rule 3).
+- The position is Mapbox's road-snapped one (`MapboxNav.position`), worked out from our own fixes (§19.4). The car marker and the camera glide to it together, both by Mapbox's own animation.
+- `CarCentreCheck` stays as the check. `FollowWatchdog`, the zoom lock, the settle re-follows, the rebuild and "SDK controls off" existed for Google's camera and views, and **are deleted**.
+- **Zoom numbers stay the owner's** (start 16, cap 17.5, a set's minimum zoom). Mapbox counts one lower for the same view, so one is taken off where the number is handed over and nowhere else.
+- **Route preview:** the camera shows the whole route in the free part of the map, then follows again.
+- Style: Mapbox's navigation day and night styles, following the car. Satellite is satellite-streets with Mapbox's traffic layer added. **Traffic is on in both.**
+- Markers: two point-annotation layers, the icons and under them the flat direction arrows, and one under those for the limit-change sign. `PoiMarkerLayer` draws through our own `MarkerMap`, so its diff and its emphasis rules (hard rule 1) are unchanged. Each redraw goes to Mapbox as one batch.
+- **Attribution:** the Mapbox logo and "© Mapbox © OpenStreetMap" at the bottom left of the map. Not buttons. **The second exception to hard rule 4** (owner, 2026-12-30, with the plan); Mapbox's terms require them. The telemetry opt-out is a switch in the phone's Mapbox account card.
+
+### 19.5a Mapbox's own navigation UI (owner, 2026-12-30: "use mapbox navi UI where possible"; "you're still not using native mapbox UI elements, you still emulate google maps")
+**What the driver sees on the map is Mapbox's own views, in Mapbox's own look.** On this branch this replaces §8 "Looking like Google Maps", the teal turn card, our speed panel, pills and round buttons.
+
+**As much map as possible** (owner, same day: "make best use of the screen while showing as much map as possible"): one slim row along the top, one along the bottom, two buttons, and bare map between. It started from Mapbox's [landscape layout](https://docs.mapbox.com/android/navigation/v2/guides/drop-in-ui/); its views are used whole and drawn slimmer. The smallest map, 800×480 beside the music card, is designed first.
+
+| Where | What | Mapbox's |
+|---|---|---|
+| Top left | The next turn, its lanes and road shields. "Rerouting…" takes its place | `MapboxManeuverView`, `MapboxStatusView` |
+| Top centre | The limit (our unit in it) and the speed, side by side (owner) | `MapboxSpeedInfoView` |
+| Bottom left | Time, distance and arrival, with Stop at the end | `MapboxTripProgressView` |
+| Bottom right | The road we are on, where it fits | `MapboxRoadNameView` |
+| Bottom centre | **A camera alert**, tapped away. The trip and the road's name stay beside it wherever they all fit (owner, 2026-12-30: "on screens where everything fits don't do that"): it is measured with its own text, and moves off the car's middle before anything goes. On a row too narrow the road's name goes first, and the trip only when the alert's text needs its place | `MapboxStatusView` |
+| Right | Sound (mutes speech for 30 minutes; More's row goes, hard rule 2). While guiding, overview and back; otherwise recenter, once panned | `MapboxAudioGuidanceButton`, `MapboxCameraModeButton`, `MapboxRecenterButton` |
+| Right, for 8 s after a tap on the map | Satellite, + and − | `MapboxExtendableButton` |
+| Map | Camera, route, turn arrow, the car | `NavigationCamera`, `MapboxRouteLineApi`, `MapboxRouteArrowApi`, Mapbox's marker |
+
+- **Every panel and button follows the car's light or dark** (owner, 2026-12-30: "ensure all UI pannels and buttons follow the light dark colour scheme"). Mapbox ships its views in light colours only, so `values-night/map_panels.xml` gives its colour names dark values: turn, trip, road name, buttons, camera alert and the plate round the speed. The limit's sign stays white with a red ring, as at the roadside. A change while driving redraws them at once, also an alert that is showing.
+- **All in one class, `map/MapboxPanels.kt`,** in the car's light or dark, scaled for the car screen (`OverlayScale`). Views can't be touched on Android Auto, so `MapSurface.onClick` finds what was tapped, as before.
+- **Held to the owner's rules:** the car in the middle of the map (`CarPlace`'s padding, the focal point in its centre), our zoom and tilt; buttons on the right (Stop and Mapbox's logo excepted); one element per job, so **Android Auto's own turn card is not sent while guiding**, and with it goes the moving of the car for that card.
+- **Still ours, because Mapbox has nothing for it:** the pictures of the camera markers and the limit-change sign, on Mapbox's marker layers; the attribution text, since Mapbox's is a button no tap reaches.
+- **Still Android Auto's:** the buttons along the top, lists, search and the route preview, which the driver has to be able to touch; and the instrument cluster, fed by `TripPublisher` with Mapbox's turn icons (`MapboxTurnIconsApi`).
+- **Google Play:** its car app quality rule NF-2 wants turn directions, lanes and arrival time in Android Auto's card, not drawn on the map. This branch breaks it on purpose. It can't pass a public Play review like this; that doesn't matter when installed directly, which a phone without Google needs anyway. Hard rule 10 has this one exception.
+- **Size:** map, marker, text and views are all drawn at the car screen's own scale (`OverlayScale`), so the map looks as it does on a phone. **The zoom starts at 17**, near Mapbox's own (its follow camera goes no closer than 17.35 on the owner's scale); it was 16 (owner, 2026-12-26). The 17.5 cap stays.
+- **Lost with our own views:** the dot saying where a limit came from, and the alert's timer bar.
 
 ### 19.6 Routes and guidance
-- `driving-traffic` profile with alternatives. Avoid tolls is `exclude=toll`. Unpaved roads can now be avoided (`exclude=unpaved`), which Google could not do; it is off until the owner decides.
-- **Energy-efficient (EV) routes are lost:** Mapbox's EV routing is a private preview. The option is hidden, its saved value kept.
-- The screens, the turn card, the cluster and the spoken directions read **our own turn-by-turn model**, not an SDK's class. Mapbox's route progress is mapped into it in one place.
-- We still speak the directions in the phone's default voice (§12.3). Mapbox's voice is not used.
+- `driving-traffic` profile with alternatives, up to three on the preview. Avoid tolls is `exclude=toll`. Unpaved roads can now be avoided (`exclude=unpaved`), which Google could not do; it is off until the owner decides.
+- **One owner:** `nav/MapboxNav.kt` holds the token, the one `MapboxNavigation` and its trip session, which runs while a car is connected or a route is guided. `GuidanceController` keeps the flows and functions the screens use.
+- **Preview and guidance are separate.** The previewed routes are ours until Go hands them to Mapbox, so a preview opened while guiding never touches the guided route, and Back just drops the preview.
+- **A row's traffic** comes from the route's own figures: the delay is its time against the same road at free-flow speed, and the queue is the first stretch Mapbox calls heavy.
+- Reroutes are Mapbox's, with the first request's options. Alternatives are not asked for while guiding.
+- **Energy-efficient (EV) routes are lost:** Mapbox's EV routing is a private preview. The option is hidden, its saved value kept. `EcoRoutes` and `EcoReaskPolicy` are deleted.
+- The screens, the turn card, the cluster and the spoken directions read **our own turn-by-turn model**. Mapbox's route progress becomes one in `nav/MapboxTurns.kt`, the only place.
+- We speak the directions in the phone's default voice (§12.3). Mapbox's voice is not used, and **Google's no longer stands in** when the phone has no working speech: the turn card still shows them.
+- **Simulate** (debug) drives the route's own points through `AdaptiveLocationSource.inject` (`nav/RouteSimulator.kt`).
+- **While guiding with the car screen closed**, the phone's GPS keeps running, since Mapbox has no GPS of its own (§9.3).
+- Google's speed limit, known only while speeding, goes as a source. The amber and red of the speed number are worked out by us against the limit shown, at the same 5% and 10%.
 - Speed limits come from Mapbox and the OpenStreetMap download goes (§19.6c).
 
 **Routes that avoid low bridges** (owner, 2026-12-30: "just height for now"). Google's routing couldn't do this, so §6.5 only warns. On this branch:
@@ -2305,16 +2341,16 @@ Mapbox has road cameras of its own: speed, red light, both together, and average
 ### 19.9 What is lost against Google
 Google's traffic and place data, energy-efficient routes, one-press key creation, and Google Assistant's "navigate to".
 
-### 19.10 Stages (each builds and passes its tests before the next)
-1. Our own turn-by-turn model (`nav/TurnByTurn.kt`); the screens, trip and speech read it. **Built 2026-12-30.**
-2. Location from `LocationManager`; the Mapbox feed. **Built 2026-12-30** (the feed is first used in stage 4).
-3. Mapbox account login and token (§19.7a; `settings/MapboxAccount.kt`, **built 2026-12-30**, shown above the Google key until stage 8), set-up card, Google sign-in out.
-4. Map surface, camera, markers, attribution.
-5. Routes (with the vehicle height), preview, guidance, arrival, reroute.
-6. Speed limits from Mapbox, logged beside OpenStreetMap's (§19.6c). Cameras as road objects (§19.6a), then Mapbox's own cameras merged in (§19.6d): made-up cameras and a traffic capture first, then side by side with our own matching, then the switch.
-7. Search and geocoding.
-8. OpenStreetMap limits removed (§19.6c). Google libraries removed; `./gradlew :app:dependencies` shows no `com.google.android.gms`. AARE accepted.
-9. Bench: TESTING.md U1 to U16 on the DHU, then on AARE's desktop head unit; then a microG phone.
+### 19.10 Stages
+**Changed the same day** (owner: "this is all about porting all functions over to mapbox"): Google's code is deleted in the step that replaces it. There is no switch between the two and no fallback. The map and the routes land together, so a Google route is never drawn on a Mapbox map. Anything that isn't the port waits in ISSUES.md.
+1. Our own turn-by-turn model (`nav/TurnByTurn.kt`). **Built.**
+2. Location from `LocationManager`; the Mapbox feed. **Built.**
+3. Mapbox account login and token (§19.7a). **Built.**
+4. Map, camera, markers, attribution (§19.5), and routes, preview, guidance, reroute and arrival (§19.6).
+5. Search and geocoding (§19.7).
+6. Google out: Navigation SDK, Places, `play-services-*`, key creator, key and terms cards. `./gradlew :app:dependencies` shows no `com.google.android.gms`. AARE accepted (§19.8). Release APK under 50 MB.
+7. Speed limits from Mapbox, logged beside OpenStreetMap's (§19.6c). Cameras as road objects (§19.6a), then Mapbox's own merged in (§19.6d): made-up cameras and a traffic capture first. Then OpenStreetMap goes.
+8. Bench: TESTING.md U1 to U16 on the DHU, then AARE's desktop head unit; then a microG phone.
 
 ---
 

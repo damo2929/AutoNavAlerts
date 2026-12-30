@@ -438,6 +438,17 @@ First checks after resuming: the A52 zone leg (TESTING.md A9–A9c), the map tap
 - **Units by country** (owner, same day; §13.5) and **heights typed in either unit, shown in the driver's own** (§6.5a): built, tested. Seen on the DHU at 1080p with the media card: mph to km/h and back across the Irish border. The new-vehicle question came up and saved a height; not yet looked at in light and dark or at the other sizes.
 - **Next:** the map (stage 4), which needs the owner to log in to Mapbox on the emulator.
 
+**Later the same day: steps 1 to 4 are built** (map, routes and guidance, search, Google out; DESIGN §19.5 to §19.7), with the car screen on Mapbox's own panels (§19.5a). All tests pass.
+
+- **Seen on the head unit:** 800×480 and the MG's size with the music card, free drive, preview, guidance and camera alerts (made-up cameras), light and dark; reroute. 1080p only before the last layout changes.
+- **Not checked yet:**
+  - low bridges on a real route, with heights above and below the bridge's (§19.6)
+  - Android Auto's own turn strip came over our turn banner once, when Search opened during a route at 800×480
+  - arrival, typed search, lanes and satellite on the head unit; the wrong-way, bend, two-cameras and crawl scenarios; the no-shake burst
+  - the release build's size with Mapbox's panels in it, against 50 MB
+  - README, SETTINGS, INSTALLATION, TESTING and AGENTS still describe the Google version
+- **For the owner to decide:** Mapbox's terms on keeping search results and addresses (recents, §8.2), and its in-vehicle licence before anyone else uses this.
+
 ## 5. Decisions and rules the user has set (don't undo these)
 
 - **Never a built-in or fallback Maps key.** Each user's Maps use is billed to their own Google account; the maintainer never pays for other users.

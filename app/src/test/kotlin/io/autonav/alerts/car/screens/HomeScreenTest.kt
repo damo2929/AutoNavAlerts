@@ -7,7 +7,6 @@ import android.app.Application
 import androidx.car.app.model.Action
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
-import androidx.car.app.navigation.model.RoutingInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.autonav.alerts.nav.NavInfo
 import io.autonav.alerts.nav.NavState
@@ -17,7 +16,7 @@ import io.autonav.alerts.alerts.MarkerState
 import io.autonav.alerts.core.alerts.Fix
 import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.nav.NavUnavailable
-import io.autonav.alerts.nav.NavUpdatesService
+import io.autonav.alerts.nav.NavFeed
 import io.autonav.alerts.nav.RouteView
 import io.autonav.alerts.testing.CarScreenRig
 import io.autonav.alerts.testing.iconRes
@@ -36,13 +35,10 @@ import org.robolectric.annotation.Config
 import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
- * The map screen's `NavigationTemplate` (DESIGN.md §8 "Action strip", "Map buttons", "Looking like Google Maps",
- * "Hard rule: no shake", §9.3): Search · Report · Recents · More, all persistent, with Recents leaving while a
- * route is set and **no stop action of ours** (Google's X on the host's card is the one stop, hard rule 2); the
- * host's map strip holds only Pan from car API 5 (our recenter is the one recenter); the teal turn card, the set-up
- * message, the travel estimate kept through a reroute so the X never blinks out; and the template re-sent only
- * when what the cards display changed, at most once a second with a burst folded into one (hard rule 3).
- * Robolectric main looper; the SDK's turn feed is `NavUpdatesService.navInfo`, set here by hand.
+ * The map screen's `NavigationTemplate` (DESIGN.md §8 "Action strip", §9.3, §19.5a): Search · Report · More, all
+ * persistent; the host's map strip holds only Pan from car API 5; the set-up
+ * message; no card while guiding; and the template re-sent only for a change (hard rule 3). Robolectric main looper; the
+ * turn feed is `NavFeed.navInfo`, set here by hand.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class)
@@ -50,7 +46,7 @@ class HomeScreenTest {
     private var rig = CarScreenRig()
 
     @After fun clearFeed() {
-        NavUpdatesService.navInfo.value = null
+        NavFeed.navInfo.value = null
     }
 
     private fun step(road: String = "Main Rd/A61") = StepInfo(maneuver = Sdk.TURN_LEFT, simpleRoadName = road)
@@ -62,7 +58,7 @@ class HomeScreenTest {
         distanceToFinalDestinationMeters = toDest, timeToFinalDestinationSeconds = toDestS,
     )
 
-    /** Home started; the navigator found no key (as on any test machine), then, unless [setup], declared ready. */
+    /** Home started; nobody is logged in (as on any test machine), then, unless [setup], declared ready. */
     private fun home(setup: Boolean = false): HomeScreen {
         val s = HomeScreen(rig.car, rig.host)
         rig.start(s)
@@ -83,7 +79,7 @@ class HomeScreenTest {
     }
 
     private fun feed(i: NavInfo?) {
-        NavUpdatesService.navInfo.value = i
+        NavFeed.navInfo.value = i
         rig.idle()
     }
 
@@ -91,44 +87,43 @@ class HomeScreenTest {
 
     private fun NavigationTemplate.strip() = actionStrip!!.actions.map { it.iconRes }
 
-    @Test fun freeDriveStripIsSearchReportRecentsMoreAllPersistent() {
+    @Test fun freeDriveStripIsSearchReportMoreAllPersistent() {
         val t = home().template()
-        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_recents, R.drawable.ic_action_more), t.strip())
+        assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_more), t.strip())
         assertTrue(t.actionStrip!!.actions.all { it.persistent })
     }
 
-    /** One cancel (hard rule 2): the Stop X on the map, so none on the strip. */
-    @Test fun whileGuidingTheStopXOnTheMapEndsTheRoute() {
+    /** One cancel (hard rule 2): Stop on the map, beside the trip, so none on the strip. */
+    @Test fun whileGuidingStopOnTheMapEndsTheRoute() {
         val s = home()
         s.template()
-        assertFalse(rig.host.surface.stopVisible)
+        assertFalse(rig.host.surface.guiding)
         guiding(true)
         assertTrue(s.template().actionStrip!!.actions.none { it.iconRes == R.drawable.ic_action_close || it.title != null })
-        assertTrue(rig.host.surface.stopVisible)
+        assertTrue(rig.host.surface.guiding)
         rig.host.surface.onStopTap!!()
         rig.idle()
         assertFalse(rig.deps.guide.guiding.value)
         s.template()
-        assertFalse(rig.host.surface.stopVisible)
+        assertFalse(rig.host.surface.guiding)
     }
 
-    @Test fun belowCarApi5StopIsOnTheStripInRecentsPlace() {
+    @Test fun belowCarApi5StopIsOnTheStrip() {
         rig = CarScreenRig(apiLevel = 4)
         val s = home()
         guiding(true)
         assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_close, R.drawable.ic_action_more), s.template().strip())
-        assertFalse("the map takes no taps there", rig.host.surface.stopVisible)
         s.template().actionStrip!!.actions[2].tap()
         rig.idle()
         assertFalse(rig.deps.guide.guiding.value)
     }
 
-    @Test fun whileGuidingRecentsLeavesTheStrip() {
+    @Test fun theStripIsTheSameWithARoute() {
         val s = home()
         guiding(true)
         assertEquals(listOf(R.drawable.ic_action_search, R.drawable.ic_action_report, R.drawable.ic_action_more), s.template().strip())
         guiding(false)
-        assertEquals(4, s.template().actionStrip!!.actions.size)
+        assertEquals(3, s.template().actionStrip!!.actions.size)
     }
 
     @Test fun fromCarApi5TheMapStripHoldsOnlyPan() {
@@ -143,12 +138,6 @@ class HomeScreenTest {
         assertEquals(listOf(R.drawable.ic_action_zoom_in, R.drawable.ic_action_zoom_out, R.drawable.ic_action_recenter), actions.drop(1).map { it.iconRes })
     }
 
-    @Test fun turnCardIsGoogleMapsTealByDayAndNight() {
-        val c = home().template().backgroundColor!!
-        assertEquals(0xFF07786D.toInt(), c.color)
-        assertEquals(0xFF07786D.toInt(), c.colorDark)
-    }
-
     @Test fun freeDriveHasNoCardAtAll() {
         val s = home()
         feed(info())
@@ -161,12 +150,8 @@ class HomeScreenTest {
     @Test fun eachSetUpProblemIsAMessageCardSayingWhatToDoOnThePhone() {
         val s = home(setup = true)
         val expected = mapOf(
-            NavUnavailable.NO_API_KEY to "Add your Google Maps API key in the phone app's Settings.",
-            NavUnavailable.TERMS_NOT_ACCEPTED to "Open the phone app once and accept the navigation terms.",
+            NavUnavailable.NOT_LOGGED_IN to "Log in to Mapbox in the phone app's Settings.",
             NavUnavailable.LOCATION_PERMISSION to "Allow location access in the phone app.",
-            NavUnavailable.NOT_AUTHORIZED to "The Maps API key isn't authorised for the Navigation SDK.",
-            NavUnavailable.NETWORK to "No network connection.",
-            NavUnavailable.RESTART_NEEDED to "Close and reopen the phone app to use the new Maps API key.",
             NavUnavailable.UNKNOWN to "Navigation isn't available right now.",
         )
         expected.forEach { (u, text) ->
@@ -179,70 +164,21 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun enRouteTheTurnCardCarriesTheTripAndThereIsNoBottomCard() {
+    /** The turn and the trip are Mapbox's views on the map (§19.5a): the host shows no card, and no update re-sends. */
+    @Test fun aRouteNeverPutsACardOfTheHostsOverTheMap() {
         val s = home()
         guiding(true)
-        feed(info())
-        val t = s.template()
-        val r = t.navigationInfo as RoutingInfo
-        val (road, trip) = r.currentStep!!.cue.toString().split("\n")
-        assertEquals("Main Rd / A61", road)
-        assertTrue(trip, trip.startsWith("15 min · 7.5 mi · "))
-        assertEquals(160.0, r.currentDistance!!.displayDistance, 0.0)
-        assertNull("no travel-estimate card (owner, 2026-10-27)", t.destinationTravelEstimate)
-        assertTrue(rig.host.surface.homeCard)
-        assertEquals("card top, header, two lines", 12 + 69 + 2 * 32, rig.host.surface.turnCardBottomDp)
-    }
-
-    @Test fun reroutingShowsALoadingTurnCardAndTheStopXStays() {
-        val s = home()
-        guiding(true)
-        feed(info())
-        s.template()
-        feed(info(state = NavState.REROUTING))
-        assertTrue((s.template().navigationInfo as RoutingInfo).isLoading)
-        assertTrue(rig.host.surface.stopVisible)
-    }
-
-    @Test fun beforeTheFirstUpdateOfARouteThereIsNoCard() {
-        val s = home()
-        guiding(true)
-        val t = s.template()
-        assertNull(t.navigationInfo)
-        assertNull(t.destinationTravelEstimate)
+        rig.advance(1_100)
+        val before = rig.invalidations(s)
+        for (i in listOf(info(), info(toStep = 400), info(state = NavState.REROUTING), info(toStep = 800))) {
+            feed(i)
+            rig.advance(1_100)
+            assertNull(s.template().navigationInfo)
+            assertEquals(i.navState == NavState.REROUTING, rig.host.surface.rerouting)
+        }
+        assertNull(s.template().destinationTravelEstimate)
         assertFalse(rig.host.surface.homeCard)
-    }
-
-    @Test fun noResendWhileTheCardsShowTheSame() {
-        val s = home()
-        guiding(true)
-        // No time to the destination, so no arrival minute that the wall clock could tip over.
-        feed(info(toStep = 150, toDestS = null))
-        rig.advance(1_100)
-        val before = rig.invalidations(s)
-        feed(info(toStep = 149, toDest = 12_010, toDestS = null))
-        feed(info(toStep = 148, toDest = 12_020, toDestS = null))
-        rig.advance(1_100)
-        assertEquals("a few metres of drift show the same: nothing re-sent", before, rig.invalidations(s))
-        feed(info(toStep = 400, toDestS = null))
-        rig.advance(1_100)
-        assertEquals(before + 1, rig.invalidations(s))
-    }
-
-    @Test fun aBurstOfChangesIsFoldedIntoOneResendWithTheNewest() {
-        val s = home()
-        guiding(true)
-        feed(info(toStep = 150, toDestS = null))
-        rig.advance(1_100)
-        val before = rig.invalidations(s)
-        feed(info(toStep = 400, toDestS = null))
-        feed(info(toStep = 800, toDestS = null))
-        feed(info(toStep = 1_200, toDestS = null))
-        rig.advance(1_100)
-        val sent = rig.appManager.templatesReturned.filter { it.first === s }.drop(before)
-        assertTrue("at most one a second: ${sent.size}", sent.size in 1..2)
-        val last = (sent.last().second as NavigationTemplate).navigationInfo as RoutingInfo
-        assertEquals("the newest content, never dropped", 0.7, last.currentDistance!!.displayDistance, 0.0)
+        assertEquals(before, rig.invalidations(s))
     }
 
     @Test fun guidingStartingOrStoppingIsAChange() {
@@ -263,12 +199,8 @@ class HomeScreenTest {
         assertEquals("SearchScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }
 
-    @Test fun recentsOpensRecentsAndMoreOpensMore() {
-        val s = home()
-        s.template().actionStrip!!.actions[2].tap()
-        rig.idle()
-        assertEquals("RecentsScreen", rig.screens.screensPushed.last().javaClass.simpleName)
-        s.template().actionStrip!!.actions[3].tap()
+    @Test fun moreOpensMore() {
+        home().template().actionStrip!!.actions[2].tap()
         rig.idle()
         assertEquals("MoreScreen", rig.screens.screensPushed.last().javaClass.simpleName)
     }

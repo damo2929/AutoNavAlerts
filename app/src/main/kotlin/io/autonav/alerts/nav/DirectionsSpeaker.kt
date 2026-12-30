@@ -24,11 +24,11 @@ import javax.inject.Singleton
  * 2026-10-23). [GuidancePrompter] (in `:core`, pure and tested) decides when and what: the
  * prepare prompt at clamp(speed × 30 s, 150 m, 2 km), the now prompt at clamp(speed × 5 s, 40 m,
  * 300 m), "Continue for N miles" on a step over 3 km, nothing while rerouting; this class only
- * feeds it the SDK's [NavUpdatesService.navInfo] updates and hands its text to the speech queue.
+ * feeds it the [NavFeed.navInfo] updates and hands its text to the speech queue.
  *
  * Lifecycle: a Hilt singleton. `GuidanceController` calls [start] when guidance starts with a
  * healthy engine, [arrived] on the final arrival and [stop] when guidance ends or speech fails
- * (then the SDK's voice takes over, §12.3 "Never left without directions"). The collector runs
+ *. The collector runs
  * on the main dispatcher in `App.appScope`; [NavTts] posts to its own handler, so that's fine.
  *
  * Mute and the alerts' Voice switch don't silence directions (§12.3): [NavTts.speak] is called
@@ -47,13 +47,12 @@ class DirectionsSpeaker @Inject constructor(
     /** Spoken distances follow the app's units setting (§13), yards and miles or metres and kilometres. */
     @Volatile private var imperial = true
 
-    /** True while the collector is up, i.e. we, not the SDK, are speaking the directions. */
+    /** True while the collector is up, i.e. we are speaking the directions. */
     val running: Boolean get() = job?.isActive == true
 
     /**
      * Starts speaking directions for the route being guided. Idempotent. Warms the engine up so the
-     * first prompt isn't delayed by engine start-up. The caller has already set the SDK's voice to
-     * SILENT (`GuidanceController.setSdkVoice`).
+     * first prompt isn't delayed by engine start-up.
      */
     fun start() {
         if (running) return
@@ -62,7 +61,7 @@ class DirectionsSpeaker @Inject constructor(
         log("start")
         job = App.appScope.launch(Dispatchers.Main) {
             launch { settings.settings.collect { imperial = it.units == Units.IMPERIAL } }
-            NavUpdatesService.navInfo.collectLatest { info ->
+            NavFeed.navInfo.collectLatest { info ->
                 val step = info?.currentStep ?: return@collectLatest
                 val d = info.distanceToCurrentStepMeters?.toDouble() ?: return@collectLatest
                 // The live distance to the manoeuvre feeds the queue's staleness rule: a waiting prepare prompt is
@@ -91,7 +90,7 @@ class DirectionsSpeaker @Inject constructor(
         }
     }
 
-    /** Guidance ended (a stop, an arrival, the fallback to the SDK's voice). */
+    /** Guidance ended (a stop, an arrival). */
     fun stop(reason: String) {
         (job ?: return).cancel()
         job = null

@@ -5,29 +5,33 @@ package io.autonav.alerts.nav
 
 import android.app.Application
 import android.os.SystemClock
-import android.util.Log
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.libraries.navigation.AudioGuidanceSettings
-import com.google.android.libraries.navigation.NavigationUpdatesOptions
-import com.google.android.libraries.navigation.Navigator
-import com.google.android.libraries.navigation.RoadSnappedLocationProvider
-import com.google.android.libraries.navigation.RouteDescriptionLoadCallback
-import com.google.android.libraries.navigation.RoutingOptions
-import com.google.android.libraries.navigation.SimulationOptions
-import com.google.android.libraries.navigation.Waypoint
+import com.mapbox.api.directions.v5.models.RouteOptions
+import com.mapbox.geojson.Point
+import com.mapbox.navigation.base.route.NavigationRoute
+import com.mapbox.navigation.base.route.NavigationRouterCallback
+import com.mapbox.navigation.base.route.RouterFailure
+import com.mapbox.navigation.base.trip.model.RouteLegProgress
+import com.mapbox.navigation.base.trip.model.RouteProgress
+import com.mapbox.navigation.base.utils.DecodeUtils.completeGeometryToPoints
+import com.mapbox.navigation.core.MapboxNavigation
+import com.mapbox.navigation.core.arrival.ArrivalObserver
+import com.mapbox.navigation.core.directions.session.RoutesExtra
+import com.mapbox.navigation.core.reroute.RerouteController
+import com.mapbox.navigation.core.reroute.RerouteOptionsAdapter
+import com.mapbox.navigation.core.reroute.RerouteState
 import io.autonav.alerts.App
 import io.autonav.alerts.BuildConfig
 import io.autonav.alerts.core.alerts.RouteMatcher
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.geo.LatLngLike
 import io.autonav.alerts.core.geo.LatLngPoint
-import io.autonav.alerts.core.nav.EcoReaskPolicy
-import io.autonav.alerts.core.nav.GuidanceState
-import io.autonav.alerts.core.nav.RouteReadiness
 import io.autonav.alerts.core.nav.RoutePolyline
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.nav.RouteRequest.driver
+import io.autonav.alerts.settings.AppSettings
 import io.autonav.alerts.util.view
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,35 +44,24 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
-/**
- * Where to go. [address] is kept with the recent (e.g. a contact's address, DESIGN.md §8.3).
- * [lat]/[lon] in degrees; [placeId] is preferred for routing when present (the SDK and the
- * Routes API both resolve it to the right entrance), the position is the fallback.
- */
-data class Destination(val title: String, val lat: Double, val lon: Double, val placeId: String? = null, val address: String? = null)
-
-/**
- * A route the driver can choose in the preview (DESIGN.md §8.3a): [short] is what Go calls it
- * ("Fastest", "Energy-efficient", "Via A38"), [label] the row's name with the route's main road
- * ("Fastest via M1"; owner, 2026-10-27), [route] the Routes API
- * route with its token, [efficient] true for the energy-efficient row (selected first).
- */
-data class RouteChoice(val short: String, val route: EcoRoutes.Route, val efficient: Boolean, val label: String = short) {
+/** Where to go. [address] is kept with the recent (e.g. a contact's address, DESIGN.md §8.3); [placeId] is the search result's own id. */
+data class Destination(val title: String, val lat: Double, val lon: Double, val placeId: String? = null, val address: String? = null) {
     companion object {
-        /** One of the main rows, [name] and its road: "Fastest via M1". */
-        fun named(name: String, route: EcoRoutes.Route, efficient: Boolean) =
-            RouteChoice(name, route, efficient, label = route.description?.let { "$name via $it" } ?: name)
-
-        /** Google's [n]th alternative, called by its road: "Via A38", or "Alternative 1" when Google names none. */
-        fun alternative(n: Int, route: EcoRoutes.Route) = RouteChoice(route.description?.let { "Via $it" } ?: "Alternative $n", route, efficient = false)
+        /** The title of a place opened by its position alone, until `PlacesSearch.named` finds a better one (§8.2). */
+        const val UNNAMED = "Destination"
     }
 }
 
-/**
- * The SDK's single route as the preview shows it (DESIGN.md §8): [seconds] and [meters] from
- * `currentTimeAndDistance`, [delaySeverity] the SDK's own traffic level for the row.
- */
-data class RouteOption(val seconds: Int, val meters: Int, val delaySeverity: Int)
+/** One route on the preview: [short] names it on Go, [label] on its row (DESIGN.md §8.3a). */
+data class RouteChoice(val short: String, val route: RouteInfo, val label: String = short) {
+    companion object {
+        /** The [i]th of the routes as Mapbox gives them: the first is the fastest, the others go by their main road. */
+        fun of(i: Int, route: RouteInfo): RouteChoice = when {
+            i == 0 -> RouteChoice("Fastest", route, label = route.description?.let { "Fastest via $it" } ?: "Fastest")
+            else -> RouteChoice(route.description?.let { "Via $it" } ?: "Alternative $i", route)
+        }
+    }
+}
 
 /**
  * Who ended guidance (DESIGN.md §9.3): every stop is logged with its caller so a route that
@@ -78,15 +71,13 @@ data class RouteOption(val seconds: Int, val meters: Int, val delaySeverity: Int
  * destination was reached, which ends guidance at once (owner, 2026-10-13). The car session
  * ending keeps guidance running (§9.3; owner, 2026-10-25), so there is no reason for it.
  */
-enum class StopReason { DRIVER, HOST, ARRIVED, KEY_CHANGED }
+enum class StopReason { DRIVER, HOST, ARRIVED, ACCOUNT_CHANGED }
 
 /**
- * What the screens see of the route (DESIGN.md §8, §8.3a, §9.3), published as one value so a
- * collector never sees a destination without its choices: [destination] being previewed or
- * guided (null after a stop or an abandoned preview); [choices] the driver can pick in the preview
- * (fastest / energy-efficient; empty = the SDK's one route); [selected] the index into them of the
- * route set in the SDK (0 with a single route); [routeNote] what kind of route is set, e.g.
- * "Energy-efficient route (EV)"; [guiding] from `startGuidance` to `stopGuidance`.
+ * What the screens see of the route (DESIGN.md §8, §9.3), published as one value so a collector never sees a
+ * destination without its choices: [destination] being previewed or guided; [choices] the routes the driver can pick;
+ * [selected] the one shown and used by Go; [routeNote] what the driver should know about them, if anything;
+ * [guiding] from `startGuidance` to `stopGuidance`.
  */
 data class RouteView(
     val destination: Destination? = null,
@@ -97,32 +88,27 @@ data class RouteView(
 )
 
 /**
- * Destination, preview, guidance and route geometry on top of the [Navigator] (DESIGN.md §8,
- * §8.3a, §9.3). The route state lives in one core [GuidanceState], mirrored to the [route] flow
- * the screens collect; [stopGuidance] is the only way guidance ends and resets all of it.
+ * Destination, preview, guidance and route geometry on top of Mapbox (DESIGN.md §8, §9.3, §19.6).
  *
- * What it does: sets the destination and gets the routes ([setDestination], with the Routes API's
- * energy-efficient route when the EV option is on, §8.3a), lets the preview pick one ([select]),
- * starts guidance with our own spoken directions ([startGuidance], §12.3), stops it with a logged
- * reason ([stopGuidance], §9.3), puts a guided route back after a preview ([abandonPreview]),
- * re-asks for an energy-efficient route after the SDK's own reroute (§8.3a `EcoReaskPolicy`),
- * and serves the route's geometry to the alert engine ([locateCar], [routeMatcher], §11 step 4)
- * and the limit lookahead ([routePointsAhead], §8.4a).
+ * What it does: asks for the routes to a destination ([setDestination]), lets the preview pick one ([select]), starts
+ * guidance with our own spoken directions ([startGuidance], §12.3), stops it with a logged reason ([stopGuidance],
+ * §9.3), and serves the route's geometry to the alert engine ([locateCar], [routeMatcher], §11 step 4), the limit
+ * lookahead ([routePointsAhead], §8.4a) and the map ([lines]).
  *
- * Lifecycle: a Hilt singleton; guidance outlives the car screen because the host keeps
- * `NavCarAppService` bound while the car is connected (§2 "Process model", §9.3). Threads (§2):
- * the suspend functions and the SDK's listeners run on the main thread (the Navigator must be
- * used there); [locateCar] and [routeMatcher] are called by `AlertCoordinator` on the alert
- * collector, which is why the route fields are `@Volatile` and the core [RoutePolyline] is only
- * replaced, never mutated, from the main thread.
+ * The previewed routes are only ours until Go hands them to Mapbox, so a preview opened while guiding never touches the
+ * guided route, and guidance can only start on a route that was found (§9.3).
+ *
+ * Lifecycle: a Hilt singleton; guidance outlives the car screen because the host keeps `NavCarAppService` bound while
+ * the car is connected (§2 "Process model", §9.3). Threads (§2): the suspend functions and Mapbox's observers run on
+ * the main thread; [locateCar] and [routeMatcher] are called by `AlertCoordinator` on the alert collector, which is why
+ * the route fields are `@Volatile` and the core [RoutePolyline] is only replaced, never changed, from the main thread.
  */
 @Singleton
 class GuidanceController @Inject constructor(
     private val app: Application,
-    private val holder: NavigatorHolder,
+    private val mapbox: MapboxNav,
     private val location: AdaptiveLocationSource,
     private val settings: io.autonav.alerts.settings.SettingsStore,
-    private val eco: EcoRoutes,
     private val eventLog: EventLog,
     private val directions: DirectionsSpeaker,
     private val tts: io.autonav.alerts.alerts.NavTts,
@@ -132,74 +118,60 @@ class GuidanceController @Inject constructor(
     val route: StateFlow<RouteView> = _route
     /** The destination being previewed or guided; null after a stop or an abandoned preview. */
     val destination: StateFlow<Destination?> = route.view { it.destination }
-    /** Routes the driver can pick in the preview (fastest / energy-efficient); empty = the SDK's one route. */
+    /** The routes the driver can pick in the preview; empty before one is found. */
     val choices: StateFlow<List<RouteChoice>> = route.view { it.choices }
-    /** Index into [choices] of the route set in the SDK; 0 with a single route. */
+    /** Index into [choices] of the route shown. */
     val selected: StateFlow<Int> = route.view { it.selected }
-    /** What kind of route is set, for the preview: e.g. "Energy-efficient route (EV)" (DESIGN.md §8.3a). */
+    /** What the driver should know about the routes, for the preview; null when nothing. */
     val routeNote: StateFlow<String?> = route.view { it.routeNote }
     /** True from [startGuidance] to [stopGuidance]; the screens and the trip publisher collect it. */
     val guiding: StateFlow<Boolean> = route.view { it.guiding }
 
-    /** The destination as the SDK has it; null with no route. Identity is compared to detect a route swap. */
-    @Volatile private var waypoint: Waypoint? = null
-    /** Which destination the SDK last confirmed a route for (`RouteStatus.OK`); guidance starts only on it (DESIGN.md §9.3, 2026-11-01). */
-    private val ready = RouteReadiness<Waypoint>()
+    private val _lines = MutableStateFlow<List<NavigationRoute>>(emptyList())
+    /** The routes to draw, the chosen one first: the preview's while there is one, else the guided one. */
+    val lines: StateFlow<List<NavigationRoute>> = _lines
 
-    /** The one source of truth for the route state (core, pure); [route] mirrors it. */
-    @Volatile private var state = GuidanceState()
-    /** Pure decision for the EV re-ask: 60 s grace, at most once a minute, only after the SDK's reroute (§8.3a). */
-    private val ecoPolicy = EcoReaskPolicy()
-    /** A rerouting event has been seen and no route-changed event has followed it yet (§8.3a). */
-    @Volatile private var ecoReaskPending = false
+    private val _progress = MutableStateFlow<RouteProgress?>(null)
+    /** Where the car is along the guided route, for the map's route line and turn arrow; null when not guiding. */
+    val progress: StateFlow<RouteProgress?> = _progress
 
     private val _simulating = MutableStateFlow(false)
-    /** True while the Navigation SDK simulator drives the route (debug bench testing). */
+    /** True while a debug Simulate drives the route. */
     val simulating: StateFlow<Boolean> = _simulating
-
-    /** Debug Simulate: the SDK's road-snapped positions become the alert engine's fixes (§10.7, §15.3). */
-    private val simListener = RoadSnappedLocationProvider.LocationListener { loc -> location.inject(loc) }
 
     private val _arrivals = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** The destination's title, once per arrival that ended guidance (DESIGN.md §8 "Arrival"). */
     val arrivals: SharedFlow<String> = _arrivals
     private val _routeChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    /** Each SDK route change (a new route, a reroute, an energy-efficient re-ask): the car map re-follows while guiding (DESIGN.md §8 "Follow watchdog", 2026-11-01). */
+    /** Each reroute while guiding: the low bridges on the new route are checked (DESIGN.md §6.5). */
     val routeChanges: SharedFlow<Unit> = _routeChanges
 
-    /** What is being guided, so Back on a preview opened while guiding can put it back (§8, owner 2026-10-13). */
-    private class Guided(val waypoint: Waypoint, val view: RouteView, val token: String?)
-    @Volatile private var guided: Guided? = null
+    /** The previewed routes as Mapbox gave them, in the order of [choices]; empty with no preview. */
+    private var preview: List<NavigationRoute> = emptyList()
+    /** The guided route, and what the screens showed for it, for Back on a preview opened over it (§8). */
+    private var guided: NavigationRoute? = null
+    private var guidedView: RouteView? = null
 
-    /** The SDK's route as it gave it, refreshed on every route change; read by [routePointsAhead]. */
-    @Volatile private var routePoints: List<LatLng> = emptyList()
-    /** The SDK's whole current route as it gave it, empty with none; the debug bench's route export (DESIGN.md §15, 2026-11-01). */
-    fun routePointsNow(): List<LatLng> = routePoints
-    /** The same route as a core polyline, for the alert engine and the limit lookahead. */
+    /** The guided route for the alert engine and the limit lookahead. */
+    @Volatile private var guidedPoints: List<LatLngPoint> = emptyList()
     @Volatile private var polyline: RoutePolyline? = null
-    /** The navigator the listeners were added to (a new key makes a new navigator). */
-    private var listenersFor: Navigator? = null
-    /** The engine's latest heading (track heading, DESIGN.md §10.6a), for the re-ask origin. */
+    /** The navigation the observers were added to (a new account makes a new one). */
+    private var listeningTo: MapboxNavigation? = null
+    /** The engine's latest heading (DESIGN.md §10.6a), for the start of a route. */
     @Volatile private var lastHeading: Double? = null
+    @Volatile private var settingsNow = AppSettings()
+    /** No route was found for the vehicle's height, so it is left out until one is (§19.6). */
+    private var heightDropped = false
+    private var simulation: Job? = null
 
     init {
-        // A new key makes a new navigator: stop on the old one while it's still alive (NavigatorHolder
-        // runs this before cleanup()).
-        // Registered once for the singleton's life; NavigatorHolder keeps the listener across key changes.
-        holder.onKeyChanged { stopGuidance(StopReason.KEY_CHANGED) }
+        mapbox.onAccountChanged { stopGuidance(StopReason.ACCOUNT_CHANGED) }
         App.appScope.launch { location.fixes.collect { lastHeading = it.heading } }
-        // Our speech failed while guiding: Google's own voice takes the directions back for the rest
-        // of the route, so the driver is never left without them (DESIGN.md §12.3).
-        App.appScope.launch(Dispatchers.Main) {
-            tts.healthy.collect { ok ->
-                if (ok || !state.guiding || !directions.running) return@collect
-                val nav = holder.navigator.value ?: return@collect
-                log("Directions fallback sdkVoice reason=ttsFailed")
-                directions.stop("ttsFailed")
-                setSdkVoice(nav, on = true)
-            }
-        }
+        App.appScope.launch { settings.settings.collect { settingsNow = it } }
     }
+
+    /** The points of the route drawn: the chosen one on the preview, else the guided one; empty with none. Main thread. */
+    fun routePointsNow(): List<LatLngPoint> = _lines.value.firstOrNull()?.points().orEmpty()
 
     /** The car is more than [CAR_OFF_ROUTE_M] from its route segment, as of the last [locateCar]. */
     @Volatile private var carOffRoute = false
@@ -214,16 +186,16 @@ class GuidanceController @Inject constructor(
     fun locateCar(lat: Double, lon: Double, headingDeg: Double?) {
         val p = polyline ?: return
         if (!_route.value.guiding) return
-        // With the heading: a route that doubles back along this road (the SDK's U-turn route from a
+        // With the heading: a route that doubles back along this road (a U-turn route from a
         // parked car) must not pin the car to the leg going the other way (bench, 2026-10-13).
         p.locate(lat, lon, headingDeg)
-        // Off the SDK's route (it hasn't rerouted yet, or routed a parallel road): the route says
+        // Off the route (no reroute yet, or it took a parallel road): the route says
         // nothing about the road the car is on, so the engine falls back to its free-drive corridor
         // (DESIGN.md §11 step 4; bench 2026-10-13: cameras on the driven A61 were 1.2 km from the route).
         val carOff = p.carDistanceM(lat, lon)
         val offRoute = (carOff > CAR_OFF_ROUTE_M).also { carOffRoute = it }
         eventLog.onChange("guidance.carOffRoute", offRoute, EventLog.Channel.NAV, "Guidance") {
-            if (offRoute) "carOffRoute d=${carOff.toInt()} m: free-drive matching until the SDK reroutes" else "carOnRoute d=${carOff.toInt()} m"
+            if (offRoute) "carOffRoute d=${carOff.toInt()} m: free-drive matching until the reroute" else "carOnRoute d=${carOff.toInt()} m"
         }
     }
 
@@ -240,27 +212,27 @@ class GuidanceController @Inject constructor(
     }
 
     /**
-     * The route from the car onward (first point at the car, then the SDK route from the car's
+     * The route from the car onward (first point at the car, then the route from the car's
      * segment), for the limit lookahead (DESIGN.md §8.4a). Empty with no route, no fix, fewer than
      * two points, or when the car is more than 100 m off the route (then it says nothing about the
      * road the car is on). Doesn't move the engine's [RoutePolyline.carIndex].
      */
     fun routePointsAhead(): List<LatLngLike> {
         val p = polyline ?: return emptyList()
-        val pts = routePoints
+        val pts = guidedPoints
         if (pts.size < 2) return emptyList()
         val here = location.lastLocation.value ?: return emptyList()
         val i = p.nearestSegment(here.latitude, here.longitude, p.carIndex).coerceIn(0, pts.size - 2)
         // 100 m, looser than the engine's 50 m off-route rule: the lookahead only needs the road the car is
         // about to be on, and a slightly wide snap is better than no limit change at a junction.
-        if (Geo.distanceToSegmentM(here.latitude, here.longitude, pts[i].latitude, pts[i].longitude, pts[i + 1].latitude, pts[i + 1].longitude) > 100.0) return emptyList()
+        if (Geo.distanceToSegmentM(here.latitude, here.longitude, pts[i].lat, pts[i].lon, pts[i + 1].lat, pts[i + 1].lon) > 100.0) return emptyList()
         val out = buildList<LatLngLike> {
             var prev: LatLngLike = LatLngPoint(here.latitude, here.longitude).also(::add)
             var m = 0.0
             for (q in pts.subList(i + 1, pts.size)) {
-                val point = LatLngPoint(q.latitude, q.longitude).also(::add)
-                m += Geo.distanceM(prev.lat, prev.lon, point.lat, point.lon)
-                prev = point
+                add(q)
+                m += Geo.distanceM(prev.lat, prev.lon, q.lat, q.lon)
+                prev = q
                 if (m >= AHEAD_M || size > AHEAD_POINTS) break
             }
         }
@@ -268,147 +240,58 @@ class GuidanceController @Inject constructor(
     }
 
     /**
-     * Sets the destination and computes routes. Returns null on success, or an error message.
-     *
-     * Main thread. The returned message is shown on the car screen as is, so it's worded for the driver.
+     * Asks for the routes to [dest] (DESIGN.md §19.6), up to [MAX_CHOICES], for the preview. Null on success, or why
+     * not, worded for the driver: the car screen shows it as it is. Main thread.
      */
     suspend fun setDestination(dest: Destination): String? {
-        val nav = holder.ensureNavigator() ?: return "Navigation isn't available (check the API key and terms on the phone)"
-        addListeners(nav)
+        val nav = mapbox.ensure() ?: return "Navigation isn't available (log in to Mapbox in the phone app's Settings)"
+        listen(nav)
+        dropPreview()
+        val here = location.lastLocation.value ?: lastKnown() ?: return "Waiting for a GPS position"
         val s = settings.current()
-        log("setDestination \"${dest.title}\" ${"%.5f".format(dest.lat)} ${"%.5f".format(dest.lon)} placeId=${dest.placeId ?: "-"} ev=${s.evEfficientRoutes} tolls=${s.avoidTolls}")
-        val waypoint = runCatching {
-            Waypoint.builder().setTitle(dest.title).apply {
-                if (dest.placeId != null) runCatching { setPlaceIdString(dest.placeId) }.onFailure { setLatLng(dest.lat, dest.lon) }
-                else setLatLng(dest.lat, dest.lon)
-            }.build()
-        }.getOrElse { return "Bad destination: ${it.message}" }
-        this.waypoint = waypoint
-        val status = route(nav, waypoint, dest)
-        return if (status == Navigator.RouteStatus.OK) {
-            _route.update { it.copy(destination = dest) }
-            state = state.previewing().withChoices(_route.value)
-            null
-        } else {
-            "No route: ${status.name.lowercase().replace('_', ' ')}"
-        }
-    }
-
-    /**
-     * Debug bench only: two route rows even when Google's fastest is also the most efficient.
-     *
-     * Set by the bench's broadcast (TESTING.md §3 step 5a); ignored in release builds.
-     */
-    @Volatile var debugTwoChoices = false
-
-    /**
-     * Routes to [waypoint] (DESIGN.md §8.3a). The Routes API is asked every time, with Google's
-     * alternatives ("Alternative routes on every preview"): the fastest, the energy-efficient one when
-     * that option is on, and the alternatives become [choices], up to three, and the first shown is
-     * set. Otherwise the SDK's own route, with a [routeNote] saying why when the option is on.
-     */
-    private suspend fun route(nav: Navigator, waypoint: Waypoint, dest: Destination): Navigator.RouteStatus {
-        _route.update { it.copy(routeNote = null, choices = emptyList()) }
-        val s = settings.current()
-        val ev = s.evEfficientRoutes
-        when (val eco = askEco(dest, s.avoidTolls, lastHeading, ev, alternatives = true) ?: EcoRoutes.Result.Unavailable("no GPS position yet")) {
-            is EcoRoutes.Result.Routes -> {
-                val list = choicesOf(eco, ev)
-                // One plain route and no alternative: the SDK's own routing, as before alternatives (§8.3a).
-                if (list.size == 1 && !ev) return plainRoute(nav, waypoint, "preview")
-                // The energy-efficient row is selected first when the option is on, else Fastest (§8.3a step 3).
-                val pick = list.indexOfFirst { it.efficient }.coerceAtLeast(0)
-                val status = setToken(nav, waypoint, list[pick].route.token, "preview")
-                if (status == Navigator.RouteStatus.OK) {
-                    _route.update { it.copy(choices = list, selected = pick) }
-                    Log.i(TAG, "Route choices: ${list.joinToString { "${it.label} ${it.route.seconds}s ${it.route.meters}m" }}")
-                    return status
+        val height = heightCm(s)
+        log("setDestination ev=- tolls=${s.avoidTolls} height=${height ?: "-"} hdg=${lastHeading?.toInt() ?: "-"}")
+        val from = Point.fromLngLat(here.longitude, here.latitude)
+        val options = RouteRequest.options(from, lastHeading, Point.fromLngLat(dest.lon, dest.lat), s.avoidTolls, height, java.util.Locale.getDefault().language)
+        val (answer, note) = withHeight(height) { h -> ask(nav, options.driver(s.avoidTolls, h), if (h == height) "preview" else "preview, no height") }
+        return when (answer) {
+            is Answer.None -> if (answer.offline) "No connection to Mapbox for a route" else "Couldn't find a route there"
+            is Answer.Routes -> {
+                preview = answer.routes.take(MAX_CHOICES)
+                _route.update {
+                    it.copy(destination = dest, selected = 0, routeNote = note, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute)) })
                 }
-                Log.w(TAG, "The SDK refused the Routes API route: $status")
-                if (ev) _route.update { it.copy(routeNote = "Fastest route (the energy-efficient route couldn't be used)") }
+                publishLines()
+                null
             }
-            is EcoRoutes.Result.Unavailable ->
-                if (ev) _route.update { it.copy(routeNote = "Fastest route (energy-efficient routing isn't available: ${eco.reason})") }
-                else log("routes status=unavailable reason=${eco.reason}")
         }
-        return plainRoute(nav, waypoint, "preview")
     }
 
-    /**
-     * The preview's rows from a Routes API answer (§8.3a): Fastest (or "Fastest and most efficient"),
-     * Energy-efficient when [ev] and it differs, then Google's alternatives; three at most.
-     */
-    private fun choicesOf(eco: EcoRoutes.Result.Routes, ev: Boolean): List<RouteChoice> {
-        // Debug only (bench): show two rows even when Google returns one route.
-        val same = (eco.same || eco.fastest == null) && !(BuildConfig.DEBUG && debugTwoChoices)
-        val main = when {
-            // Without the option Google's default route came back as [efficient] (EcoRoutes.pick).
-            !ev -> listOf(RouteChoice.named("Fastest", eco.efficient, efficient = false))
-            same -> listOf(RouteChoice.named("Fastest and most efficient", eco.efficient, efficient = true))
-            else -> listOf(RouteChoice.named("Fastest", eco.fastest ?: eco.efficient, efficient = false), RouteChoice.named("Energy-efficient", eco.efficient, efficient = true))
-        }
-        return (main + eco.alternatives.mapIndexed { i, r -> RouteChoice.alternative(i + 1, r) }).take(MAX_CHOICES)
+    /** The vehicle's height with its safety height, or null with none set (§6.5). */
+    private fun heightCm(s: AppSettings): Int? = s.vehicleHeightCm.takeIf { it > 0 }?.let { it + s.bridgeMarginCm }
+
+    internal sealed class Answer {
+        class Routes(val routes: List<NavigationRoute>) : Answer()
+        class None(val offline: Boolean) : Answer()
     }
 
-    /**
-     * The Routes API from the car (§8.3a step 1: the latest fix, or the phone's last known position
-     * right after a restart) to [dest] with the tolls option and the car's [heading]; null with no
-     * position at all. Shared by the preview and the re-ask.
-     */
-    private suspend fun askEco(dest: Destination, avoidTolls: Boolean, heading: Double?, ev: Boolean = true, alternatives: Boolean = false): EcoRoutes.Result? {
-        val here = location.lastLocation.value ?: lastKnown() ?: return null
-        return eco.route(here.latitude, here.longitude, dest, avoidTolls, heading, ev, alternatives)
-    }
-
-    /** The SDK's own route with the tolls option; every status is logged (DESIGN.md §15.5). */
-    private suspend fun plainRoute(nav: Navigator, waypoint: Waypoint, why: String): Navigator.RouteStatus {
-        val options = RoutingOptions().avoidTolls(settings.current().avoidTolls)
-        return setDest(nav, waypoint, why) { done -> nav.setDestinations(listOf(waypoint), options, done) }
-    }
-
-    /**
-     * One route request to [waypoint], made by [request] (the SDK's own routing or a Routes
-     * API token), awaited and logged with its status, time and point count ([logRouteStatus], §15.5);
-     * on OK the route points are re-read ([refreshRoutePoints]). Cancelled while it runs (Back on the
-     * preview), it clears the route the SDK may still set ([clearIfNotGuiding]).
-     */
-    private suspend fun setDest(nav: Navigator, waypoint: Waypoint, why: String, request: (RouteDescriptionLoadCallback) -> Unit): Navigator.RouteStatus {
+    /** One route request, logged with its time and what came back (§15.5). Cancelled with the preview's own scope. */
+    private suspend fun ask(nav: MapboxNavigation, options: RouteOptions, why: String): Answer {
         val t0 = SystemClock.elapsedRealtime()
-        val status = suspendCancellableCoroutine { cont ->
-            cont.invokeOnCancellation { clearIfNotGuiding(nav) }
-            request { desc -> if (cont.isActive) cont.resume(desc.routeStatus) }
+        return suspendCancellableCoroutine { cont ->
+            val id = nav.requestRoutes(options, object : NavigationRouterCallback {
+                fun done(a: Answer, what: String) {
+                    log("routes $what ms=${SystemClock.elapsedRealtime() - t0} ($why)")
+                    if (cont.isActive) cont.resume(a)
+                }
+                override fun onRoutesReady(routes: List<NavigationRoute>, routerOrigin: String) =
+                    done(if (routes.isEmpty()) Answer.None(offline = false) else Answer.Routes(routes), "n=${routes.size} from=$routerOrigin")
+                override fun onFailure(reasons: List<RouterFailure>, routeOptions: RouteOptions) =
+                    done(Answer.None(offline = reasons.all { it.type == com.mapbox.navigation.base.route.RouterFailureType.NETWORK_ERROR }), "failed=${reasons.joinToString { it.type }}")
+                override fun onCanceled(routeOptions: RouteOptions, routerOrigin: String) = done(Answer.None(offline = false), "cancelled")
+            })
+            cont.invokeOnCancellation { nav.cancelRouteRequest(id) }
         }
-        logRouteStatus(nav, status, t0, why)
-        ready.onResult(waypoint, ok = status == Navigator.RouteStatus.OK)
-        if (status == Navigator.RouteStatus.OK) refreshRoutePoints(nav)
-        return status
-    }
-
-    /** [state] with the preview's routes (§8.3a): how many, which is set, whether that is the energy-efficient one, and the note. */
-    private fun GuidanceState.withChoices(v: RouteView) = copy(
-        choices = maxOf(1, v.choices.size), selectedIndex = v.selected,
-        selectedEfficient = v.choices.getOrNull(v.selected)?.efficient == true, routeNote = v.routeNote,
-    )
-
-    /**
-     * The preview was left (Back) while its route was still being worked out: the SDK may still set
-     * it, so it's cleared again, never left drawn (DESIGN.md §8). While guiding, [abandonPreview]
-     * puts the guided route back instead.
-     */
-    private fun clearIfNotGuiding(nav: Navigator) {
-        main.post {
-            if (state.guiding) return@post
-            log("route request cancelled: destinations cleared")
-            runCatching { nav.clearDestinations() }
-        }
-    }
-
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
-
-    /** Every `setDestinations` result is logged with its time and point count (§8.3a, §15.5 `routeStatus=`). */
-    private fun logRouteStatus(nav: Navigator, status: Navigator.RouteStatus, t0: Long, why: String) {
-        val points = if (status == Navigator.RouteStatus.OK) runCatching { nav.routeSegments.sumOf { it.latLngs.size } }.getOrDefault(-1) else 0
-        log("routeStatus=${status.name} ms=${SystemClock.elapsedRealtime() - t0} points=$points ($why)")
     }
 
     /** The phone's last known position, for right after a restart before any new fix. */
@@ -418,252 +301,207 @@ class GuidanceController @Inject constructor(
         lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
     }.getOrNull()
 
-    /**
-     * Sets a Routes API route in the SDK by its token (§8.3a "How"), which carries its own
-     * destination, travel mode and tolls option. On OK the
-     * token is remembered in [state] so the re-ask applies only a token that differs from it.
-     */
-    private suspend fun setToken(nav: Navigator, waypoint: Waypoint, token: String, why: String): Navigator.RouteStatus {
-        val status = setDest(nav, waypoint, "token $why") { done -> nav.setDestinationsWithToken(token, done) }
-        if (status == Navigator.RouteStatus.OK) state = state.tokenApplied(token)
-        return status
-    }
-
-    /** The driver picked a route in the preview: show it on the map; Go then guides along it. */
-    suspend fun select(index: Int): Boolean {
-        val nav = holder.navigator.value ?: return false
-        val wp = waypoint ?: return false
-        val choice = _route.value.choices.getOrNull(index) ?: return false
-        if (index == _route.value.selected) return true
-        val ok = setToken(nav, wp, choice.route.token, "select") == Navigator.RouteStatus.OK
-        if (ok) {
-            _route.update { it.copy(selected = index) }
-            state = state.copy(selectedIndex = index, selectedEfficient = choice.efficient)
-        } else recoverRoute(nav, "select")
-        return ok
-    }
-
-    /** The SDK's current route for the single-route preview row, or null without one. Main thread. */
-    fun currentRoute(): RouteOption? =
-        holder.navigator.value?.currentTimeAndDistance?.let { RouteOption(it.seconds, it.meters, it.delaySeverity) }
-
-    /**
-     * Starts guidance along the set route. False, and nothing starts, with no route or one the SDK hasn't
-     * confirmed for this destination yet (DESIGN.md §9.3, "Guidance starts only on a route the SDK confirmed").
-     *
-     * [simulate] is honoured in debug builds only (the Navigation SDK simulator, TESTING.md). Main thread.
-     */
-    fun startGuidance(simulate: Boolean = false): Boolean {
-        val nav = holder.navigator.value ?: return false
-        val wp = waypoint ?: run { log("start skipped: no route simulate=$simulate"); return false }
-        if (!ready.isReadyFor(wp)) { log("start skipped: route not ready simulate=$simulate"); return false }
-        log("start simulate=$simulate")
-        // We speak the directions in the alerts' voice; Google's voice only if our speech isn't working (§12.3).
-        val ours = tts.healthy.value
-        setSdkVoice(nav, on = !ours)
-        if (ours) directions.start() else log("Directions fallback sdkVoice reason=ttsUnhealthy")
-        // The turn-by-turn feed: two steps of preview and bitmap manoeuvre images for the turn card and the cluster (§12.4).
-        val updates = NavigationUpdatesOptions.Builder()
-            .setNumNextStepsToPreview(2)
-            .setGeneratedStepImagesType(NavigationUpdatesOptions.GeneratedStepImagesType.BITMAP)
-            .setDisplayMetrics(app.resources.displayMetrics)
-            .build()
-        nav.registerServiceForNavUpdates(app.packageName, NavUpdatesService::class.java.name, updates)
-        nav.startGuidance()
-        state = state.started(SystemClock.elapsedRealtime())
-        ecoReaskPending = false
-        _route.update { it.copy(guiding = true) }
-        guided = Guided(wp, _route.value, token = state.lastAppliedToken.takeIf { _route.value.choices.isNotEmpty() })
-        if (simulate && BuildConfig.DEBUG) {
-            // The simulator moves the SDK's location only, so feed it to the alert engine too.
-            location.setSimulated(true)
-            holder.roadSnappedProvider()?.addLocationListener(simListener)
-            _simulating.value = true
-            nav.simulator.simulateLocationsAlongExistingRoute(SimulationOptions().speedMultiplier(simulationSpeed))
-        }
+    /** The driver picked a route in the preview: it is shown first on the map, and Go uses it. False when there is no such route. */
+    fun select(index: Int): Boolean {
+        if (index !in preview.indices) return false
+        _route.update { it.copy(selected = index) }
+        publishLines()
         return true
     }
 
-    /** The Navigation SDK's own spoken guidance: off while we speak the directions (DESIGN.md §12.3). */
-    private fun setSdkVoice(nav: Navigator, on: Boolean) = nav.setAudioGuidanceSettings(
-        AudioGuidanceSettings.builder()
-            .setGuidanceMode(if (on) AudioGuidanceSettings.GuidanceMode.VOICE_ALERTS_AND_GUIDANCE else AudioGuidanceSettings.GuidanceMode.SILENT)
-            .setBluetoothAudioEnabled(true)
-            .build(),
-    )
-
     /**
-     * Simulator speed multiplier (1 = real time).
+     * Starts guidance along the previewed route. False, and nothing starts, with none (DESIGN.md §9.3, "Guidance starts
+     * only on a route" that was found).
      *
-     * From the `simulationSpeed` setting, kept current by AlertCoordinator's settings collector.
+     * [simulate] is honoured in debug builds only (TESTING.md). Main thread.
      */
+    fun startGuidance(simulate: Boolean = false): Boolean {
+        val nav = listeningTo
+        val chosen = preview.getOrNull(_route.value.selected)
+        if (nav == null || chosen == null) { log("start skipped: no route simulate=$simulate"); return false }
+        log("start simulate=$simulate")
+        stopSimulation()
+        guided = chosen
+        preview = emptyList()
+        heightDropped = false
+        NavFeed.navInfo.value = null
+        _route.update { it.copy(guiding = true) }
+        guidedView = _route.value
+        useGuided(chosen)
+        publishLines()
+        mapbox.guiding(true)
+        nav.setNavigationRoutes(listOf(chosen)) { r -> r.error?.let { log("setNavigationRoutes failed: ${it.message}") } }
+        directions.stop("newRoute")
+        if (tts.healthy.value) directions.start() else log("Directions off reason=ttsUnhealthy")
+        if (simulate && BuildConfig.DEBUG) startSimulation(chosen)
+        return true
+    }
+
+    /** Debug Simulate speed multiplier (1 = real time), from the `simulationSpeed` setting, kept current by `AlertCoordinator`. */
     @Volatile var simulationSpeed = 1f
 
+    private fun startSimulation(r: NavigationRoute) {
+        location.setSimulated(true)
+        _simulating.value = true
+        val d = r.directionsRoute
+        val mps = d.distance() / d.duration().coerceAtLeast(1.0) * simulationSpeed
+        simulation = App.appScope.launch { RouteSimulator.drive(r.points(), mps, location::inject) }
+    }
+
+    private fun stopSimulation() {
+        if (!_simulating.value) return
+        simulation?.cancel()
+        simulation = null
+        location.setSimulated(false)
+        _simulating.value = false
+    }
+
     /**
-     * The only way guidance ends (DESIGN.md §9.3): logged with its caller, and nothing survives
-     * for the next route: destination, arrived, the choices and the selected one, the route note,
-     * the waypoint, the EV re-ask state and the route points.
-     *
-     * Any thread (the key-change listener and the arrival listener both call it); the SDK calls are wrapped.
+     * The only way guidance ends (DESIGN.md §9.3): logged with its caller, and nothing survives for the next route.
+     * Any thread.
      */
     fun stopGuidance(reason: StopReason) {
-        log("stop caller=$reason guiding=${state.guiding} dest=${_route.value.destination?.title ?: "-"}")
-        holder.navigator.value?.let { nav ->
-            if (_simulating.value) {
-                holder.roadSnappedProvider()?.removeLocationListener(simListener)
-                location.setSimulated(false)
-            }
-            runCatching { nav.simulator.unsetUserLocation() }
-            runCatching { nav.stopGuidance() }.onFailure { Log.w(TAG, "stopGuidance", it) }
-            runCatching { nav.clearDestinations() }.onFailure { Log.w(TAG, "clearDestinations", it) }
-            runCatching { nav.unregisterServiceForNavUpdates() }
-        }
-        _simulating.value = false
+        log("stop caller=$reason guiding=${_route.value.guiding}")
+        stopSimulation()
         directions.stop(reason.name)
-        state = state.stopped()
-        guided = null
-        clearRoute()
-    }
-
-    /**
-     * Back on the route preview (DESIGN.md §8): the destination and its route are cleared. While
-     * guiding, the preview had replaced the guided route, so that is set again (owner, 2026-10-13).
-     */
-    fun abandonPreview() {
-        if (state.guiding) {
-            state = state.previewAbandoned()
-            val g = guided
-            if (g == null || waypoint === g.waypoint) log("preview abandoned (guiding, route kept)") else restoreGuided(g)
-            return
-        }
-        log("preview abandoned dest=${_route.value.destination?.title ?: "-"}")
-        holder.navigator.value?.let { nav -> runCatching { nav.clearDestinations() } }
-        state = state.previewAbandoned()
-        clearRoute()
-    }
-
-    /** Puts the guided route back after a preview: its token when it had one, else the SDK's route. */
-    private fun restoreGuided(g: Guided) {
-        waypoint = g.waypoint
-        _route.value = g.view
-        state = state.withChoices(g.view)
-        log("preview abandoned (restored guided route) dest=${g.view.destination?.title ?: "-"} token=${g.token != null}")
-        val nav = holder.navigator.value ?: return
-        App.appScope.launch(Dispatchers.Main) {
-            val status = g.token?.let { setToken(nav, g.waypoint, it, "restore") }
-            if (status != Navigator.RouteStatus.OK) plainRoute(nav, g.waypoint, "restore")
-        }
-    }
-
-    /** Everything about the route, after a stop or an abandoned preview; mirrors [state]. */
-    private fun clearRoute() {
-        waypoint = null
-        ready.clear()
-        routePoints = emptyList()
         polyline = null
+        guidedPoints = emptyList()
         carOffRoute = false
-        ecoReaskPending = false
-        _route.value = RouteView(guiding = state.guiding)
+        _route.value = RouteView()
+        _progress.value = null
+        NavFeed.navInfo.value = null
+        onMain {
+            preview = emptyList()
+            guided = null
+            guidedView = null
+            publishLines()
+            listeningTo?.takeUnless { it.isDestroyed }?.setNavigationRoutes(emptyList())
+            mapbox.guiding(false)
+            // The phone's GPS was kept on for the route after the car screen closed (§19.6).
+            if (!carOpen) location.stop()
+        }
     }
 
-    /** Re-reads the SDK's route segments into [routePoints] and a fresh [RoutePolyline] (never mutated in place). */
-    private fun refreshRoutePoints(nav: Navigator) {
-        val pts = runCatching { nav.routeSegments.flatMap { it.latLngs } }.getOrDefault(emptyList())
-        routePoints = pts
-        polyline = if (pts.size >= 2) RoutePolyline(pts.map { LatLngPoint(it.latitude, it.longitude) }) else null
+    @Volatile private var carOpen = false
+
+    /** The car session opened or closed (from `NavSession`, after the alerts stopped): guidance goes on without it (§9.3), so the GPS must too. */
+    fun carSession(open: Boolean) {
+        carOpen = open
+        mapbox.carSession(open)
+        if (!open && guiding.value) location.start()
     }
 
-    /**
-     * The route is gone or refused (anything but OK): set the plain SDK route to the same
-     * waypoint again, with the tolls option, so the driver is never left without one (§8.3a).
-     */
-    private suspend fun recoverRoute(nav: Navigator, why: String) {
-        val wp = waypoint ?: run { log("recoverRoute skipped: no waypoint ($why)"); return }
-        log("recoverRoute after=$why")
-        plainRoute(nav, wp, "recover")
+    /** Back on the route preview (DESIGN.md §8): its routes go. While guiding, the guided route was never touched and shows again. */
+    fun abandonPreview() {
+        log("preview abandoned guiding=${guiding.value}")
+        dropPreview()
     }
 
-    /** The SDK's route, reroute and arrival listeners, once per Navigator (a key change makes a new one, §9.3). */
-    private fun addListeners(nav: Navigator) {
-        if (listenersFor === nav) return
-        listenersFor = nav
-        nav.addRouteChangedListener {
-            state = state.routeChanged()
-            refreshRoutePoints(nav)
-            log("routeChanged points=${routePoints.size} rerouteCompleted=${state.sdkRerouteCompleted}")
-            _routeChanges.tryEmit(Unit)
-            if (ecoReaskPending) {
-                ecoReaskPending = false
-                maybeEcoReask(nav)
+    private fun dropPreview() {
+        preview = emptyList()
+        _route.value = guidedView ?: RouteView()
+        publishLines()
+    }
+
+    /** [lines] from the preview, the selected route first, else from the guided route. */
+    private fun publishLines() {
+        val chosen = preview.getOrNull(_route.value.selected)
+        _lines.value = if (chosen != null) listOf(chosen) + (preview - chosen) else listOfNotNull(guided)
+    }
+
+    private fun NavigationRoute.points(): List<LatLngPoint> =
+        directionsRoute.completeGeometryToPoints().map { LatLngPoint(it.latitude(), it.longitude()) }
+
+    /** The route the engine measures against (never changed in place). */
+    private fun useGuided(r: NavigationRoute) {
+        guidedPoints = r.points()
+        polyline = guidedPoints.takeIf { it.size >= 2 }?.let(::RoutePolyline)
+    }
+
+    /** Mapbox's progress, route, reroute and arrival, once per [MapboxNavigation]. */
+    private fun listen(nav: MapboxNavigation) {
+        if (listeningTo === nav) return
+        listeningTo = nav
+        // The driver can't pick one while driving, so they aren't asked for.
+        nav.setContinuousAlternativesEnabled(false)
+        nav.registerRouteProgressObserver { p -> if (guiding.value) { _progress.value = p; NavFeed.navInfo.value = MapboxTurns.navInfo(p) } }
+        nav.registerRoutesObserver { result ->
+            val now = result.navigationRoutes.firstOrNull()
+            if (!guiding.value || now == null) return@registerRoutesObserver
+            // Fresh traffic on the same road is only redrawn.
+            if (now.id != guided?.id) log("route changed reason=${result.reason}")
+            guided = now
+            useGuided(now)
+            publishLines()
+            if (result.reason == RoutesExtra.ROUTES_UPDATE_REASON_REROUTE) {
+                heightDropped = false
+                _routeChanges.tryEmit(Unit)
             }
         }
-        // Off the energy-efficient route the SDK re-routes by itself (fastest). The Routes API is
-        // asked for an energy-efficient route from here only after that reroute has completed
-        // (the route-changed event), by EcoReaskPolicy (DESIGN.md §8.3a): never racing the SDK.
-        nav.addReroutingListener {
-            state = state.rerouting()
-            ecoReaskPending = state.guiding
-            log("rerouting")
-        }
-        // Arrival ends guidance at once (owner, 2026-10-13): the session says so with a toast.
-        nav.addArrivalListener { event ->
-            if (!event.isFinalDestination) return@addArrivalListener
-            // A route set by its token has a waypoint with no title of ours.
-            val title = event.waypoint?.title?.ifBlank { null } ?: _route.value.destination?.title ?: ""
-            if (!state.guiding) { log("arrived \"$title\" ignored (not guiding)"); return@addArrivalListener }
-            log("arrived \"$title\"")
-            directions.arrived()
-            stopGuidance(StopReason.ARRIVED)
-            _arrivals.tryEmit(title)
-        }
+        // A reroute starts from the first request; the driver's choices are put on as they are now.
+        nav.setRerouteOptionsAdapter(object : RerouteOptionsAdapter {
+            override fun onRouteOptions(routeOptions: RouteOptions) = routeOptions.driver(settingsNow.avoidTolls, heightCm(settingsNow).takeUnless { heightDropped })
+        })
+        nav.getRerouteController()?.registerRerouteStateObserver(object : RerouteController.RerouteStateObserver {
+            override fun onRerouteStateChanged(rerouteState: RerouteState) = onReroute(nav, rerouteState)
+        })
+        nav.registerArrivalObserver(object : ArrivalObserver {
+            override fun onWaypointArrival(routeProgress: RouteProgress) = Unit
+            override fun onNextRouteLegStart(routeLegProgress: RouteLegProgress) = Unit
+            override fun onFinalDestinationArrival(routeProgress: RouteProgress) = arrived()
+        })
     }
 
-    /**
-     * Ask the Routes API again, if the policy says so; apply the token only when it's new.
-     *
-     * The policy is asked twice: now (grace, interval, selected route, reroute done) and again once Google
-     * answers (the token must differ from the applied one), since the state can move while the call runs.
-     */
-    private fun maybeEcoReask(nav: Navigator) {
-        val wp = waypoint ?: return
-        val dest = _route.value.destination ?: return
-        val now = SystemClock.elapsedRealtime()
-        val s = state
-        when (val d = ecoPolicy.decide(now, s.guidanceStartedMs, s.lastEcoReaskMs, s.guiding, s.selectedEfficient, s.sdkRerouteCompleted)) {
-            is EcoReaskPolicy.Decision.Skip -> { log("ecoReask skip reason=${d.reason}"); return }
-            EcoReaskPolicy.Decision.Ask -> Unit
-        }
-        state = state.ecoAsked(now)
-        App.appScope.launch(Dispatchers.Main) {
-            val heading = lastHeading
-            val avoidTolls = settings.current().avoidTolls
-            val t0 = SystemClock.elapsedRealtime()
-            val eco = askEco(dest, avoidTolls, heading) ?: run { log("ecoReask status=noPosition"); return@launch }
-            when (eco) {
-                is EcoRoutes.Result.Unavailable -> log("ecoReask status=unavailable ms=${SystemClock.elapsedRealtime() - t0} reason=${eco.reason} hdg=${heading?.toInt() ?: "-"}")
-                is EcoRoutes.Result.Routes -> {
-                    log("ecoReask status=OK ms=${SystemClock.elapsedRealtime() - t0} same=${eco.same} hdg=${heading?.toInt() ?: "-"}")
-                    val apply = ecoPolicy.decide(
-                        SystemClock.elapsedRealtime(), state.guidanceStartedMs, null, state.guiding, state.selectedEfficient,
-                        state.sdkRerouteCompleted, newToken = eco.efficient.token, lastAppliedToken = state.lastAppliedToken,
-                    )
-                    if (apply is EcoReaskPolicy.Decision.Skip) { log("ecoReask skip reason=${apply.reason}"); return@launch }
-                    // The route may have changed while the Routes API answered (a new destination, a stop).
-                    if (!state.guiding || waypoint !== wp) { log("ecoReask skip reason=routeChanged"); return@launch }
-                    val status = setToken(nav, wp, eco.efficient.token, "ecoReask")
-                    if (status != Navigator.RouteStatus.OK) recoverRoute(nav, "ecoReask $status")
+    private fun onReroute(nav: MapboxNavigation, state: RerouteState) {
+        if (!guiding.value) return
+        when (state) {
+            is RerouteState.FetchingRoute -> {
+                log("rerouting height=${heightCm(settingsNow).takeUnless { heightDropped } ?: "-"}")
+                NavFeed.navInfo.update { it?.copy(navState = NavState.REROUTING) }
+            }
+            is RerouteState.Failed -> {
+                val offline = state.reasons.orEmpty().let { r -> r.isNotEmpty() && r.all { it.type == com.mapbox.navigation.base.route.RouterFailureType.NETWORK_ERROR } }
+                log("reroute failed offline=$offline")
+                // Never left with nothing because of the height (§19.6): once more without it.
+                if (!offline && !heightDropped && heightCm(settingsNow) != null) {
+                    heightDropped = true
+                    nav.getRerouteController()?.reroute { routes, _ -> nav.setNavigationRoutes(routes) }
                 }
             }
+            else -> Unit
         }
     }
+
+    /** Arrival ends guidance at once (owner, 2026-10-13): the session says so with a toast. */
+    private fun arrived() {
+        val title = guidedView?.destination?.title.orEmpty()
+        if (!guiding.value) { log("arrived ignored (not guiding)"); return }
+        log("arrived")
+        directions.arrived()
+        stopGuidance(StopReason.ARRIVED)
+        _arrivals.tryEmit(title)
+    }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun onMain(block: () -> Unit) { if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) block() else main.post(block) }
 
     /** A `Guidance …` line in debug-nav (§15.5). */
     private fun log(msg: String) = eventLog.record(EventLog.Channel.NAV, "Guidance", msg)
 
     companion object {
-        /** The car further than this from its own route segment is off the SDK's route (§11 step 4). */
+        /**
+         * Routes for [height], and never nothing because of it (§19.6): when no road is high enough, [ask] once more without
+         * it, with a note for the driver. Not when Mapbox can't be reached: that says nothing about the bridges.
+         */
+        internal suspend fun withHeight(height: Int?, ask: suspend (Int?) -> Answer): Pair<Answer, String?> {
+            val first = ask(height)
+            if (height == null || first !is Answer.None || first.offline) return first to null
+            val second = ask(null)
+            return second to if (second is Answer.Routes) "No route found that avoids low bridges" else null
+        }
+
+        /** The car further than this from its own route segment is off the route (§11 step 4). */
         private const val CAR_OFF_ROUTE_M = 50.0
-        private const val TAG = "Guidance"
         /** Rows in the route preview: Android Auto shows three routes on most hosts (§8.3a). */
         private const val MAX_CHOICES = 3
         /** How much route [routePointsAhead] returns: enough for the 600 m limit lookahead. */

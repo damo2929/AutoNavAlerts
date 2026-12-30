@@ -3,96 +3,38 @@
 
 package io.autonav.alerts.car
 
+import android.graphics.Bitmap
 import androidx.car.app.CarContext
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.DateTimeWithZone
 import androidx.car.app.model.Distance
 import androidx.car.app.navigation.model.Destination
+import androidx.car.app.navigation.model.Lane
+import androidx.car.app.navigation.model.LaneDirection
 import androidx.car.app.navigation.model.Maneuver
-import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
 import androidx.core.graphics.drawable.IconCompat
 import io.autonav.alerts.R
+import io.autonav.alerts.nav.LaneInfo
 import io.autonav.alerts.nav.NavInfo
 import io.autonav.alerts.nav.StepInfo
 import java.util.TimeZone
 import io.autonav.alerts.nav.TurnType as Sdk
 
 /**
- * Our turn-by-turn model ([NavInfo], §19.6) → Car App Library `RoutingInfo` / `TravelEstimate` / `Trip`
- * (DESIGN.md §8 "Navigating", §12.4). Pure mapping, no state: `HomeScreen` makes one per
- * template for the host's turn card, `TripPublisher` one per update for
- * the cluster trip, and `RoutePreviewScreen` one for its distance spans. All on the main thread,
- * though nothing here needs it. A new instance is cheap, so none is kept.
- *
- * The turn card's text is the road only, as Google Maps shows it ("Main Rd / A61"), with the trip's
- * time, distance and arrival under it (owner, 2026-10-27), and the full instruction only when the step has no road (§8 "Looking like Google Maps"); the spoken
- * directions keep the full instruction (§12.3).
+ * Our turn-by-turn model ([NavInfo], §19.6) → Car App Library `Trip` for the instrument cluster and the rail (DESIGN.md
+ * §12.4), with Mapbox's turn icons and lanes. The map's own turn banner is Mapbox's view (§19.5a), not this. Pure
+ * mapping, no state: `TripPublisher` makes one per update, `RoutePreviewScreen` one for its distances. Main thread.
  *
  * @param imperial miles and yards when true, kilometres and metres otherwise (§13 units).
  */
 class TripMapper(private val carContext: CarContext, private val imperial: Boolean) {
+    private val icons by lazy { TurnIcons(carContext) }
 
     /**
-     * The host's turn card for [info]: the current step with the distance to it, its road over the
-     * trip's time, distance and arrival ([tripSummary], DESIGN.md §8), and the next
-     * step when the SDK has one. Null when there is no current step (before the first update).
-     */
-    fun routingInfo(info: NavInfo): RoutingInfo? {
-        val current = info.currentStep ?: return null
-        val b = RoutingInfo.Builder()
-            .setCurrentStep(step(current, tripSummary(info)), distance(info.distanceToCurrentStepMeters ?: 0))
-        info.remainingSteps.firstOrNull()?.let { b.setNextStep(step(it)) }
-        return b.build()
-    }
-
-    /**
-     * What the host's turn card shows for [info], as text: the template is re-sent only when this
-     * changes (DESIGN.md §8, no shake). Distances as displayed, time in whole minutes, arrival to the minute.
-     */
-    fun displayKey(info: NavInfo): String {
-        // Compare the distance as the host will display it (rounded by `distance`), not the raw metres,
-        // so a metre of GPS drift doesn't count as a change (hard rule 3, no shake).
-        fun shown(m: Int?) = m?.let { distance(it).let { d -> "${d.displayDistance}${d.displayUnit}" } } ?: "-"
-        val cur = info.currentStep
-        val next = info.remainingSteps.firstOrNull()
-        return listOf(
-            info.navState, cur?.maneuver, cur?.let { cue(it, tripSummary(info)) }, shown(info.distanceToCurrentStepMeters),
-            next?.maneuver, next?.let { cue(it) },
-        ).joinToString("|")
-    }
-
-    /**
-     * "45 min · 30 mi · 22:49": the trip's remaining time, distance and arrival for the turn card
-     * (DESIGN.md §8, owner 2026-10-27), or null until the SDK knows both. The arrival is in the
-     * phone's 12/24-hour setting and zone.
-     */
-    fun tripSummary(info: NavInfo): String? {
-        val meters = info.distanceToFinalDestinationMeters ?: return null
-        val seconds = info.timeToFinalDestinationSeconds ?: return null
-        val mins = (seconds + 30) / 60
-        val time = if (mins >= 60) "${mins / 60} hr ${mins % 60} min" else "$mins min"
-        val arrival = android.text.format.DateFormat.getTimeFormat(carContext).format(java.util.Date(System.currentTimeMillis() + seconds * 1000L))
-        return "$time · ${text(distance(meters))} · $arrival"
-    }
-
-    /**
-     * Where the host's turn card ends, in dp from the top of the surface, for the Stop X under it
-     * (DESIGN.md §8). The host doesn't report the card's size, but its text is all ours and there are
-     * no lane images, so it is added up from the card measured on the DHU. Null with no current step.
-     */
-    fun turnCardBottomDp(info: NavInfo): Int? {
-        val current = info.currentStep ?: return null
-        val lines = cue(current, tripSummary(info)).split('\n').sumOf { ((it.length + CARD_LINE_CHARS - 1) / CARD_LINE_CHARS).coerceAtLeast(1) }
-        val next = if (info.remainingSteps.firstOrNull() != null) CARD_NEXT_DP else 0
-        return CARD_TOP_DP + CARD_HEADER_DP + lines * CARD_LINE_DP + next
-    }
-
-    /**
-     * The trip's remaining distance, time and arrival for the cluster and rail's `Trip` (§12.4); the
-     * map screen has them on the turn card instead ([tripSummary]). Null until the SDK knows both the distance and the time to the
+     * The trip's remaining distance, time and arrival for the cluster and rail's `Trip` (§12.4). Null until we know both the distance and the time to the
      * destination. The arrival is wall-clock time in the phone's zone.
      */
     fun travelEstimate(info: NavInfo): TravelEstimate? {
@@ -112,7 +54,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         val estimate = travelEstimate(info) ?: return null
         val toStepM = info.distanceToCurrentStepMeters ?: 0
         val toStepS = info.timeToCurrentStepSeconds ?: 0
-        val b = Trip.Builder().addStep(step(current), stepEstimate(toStepM, toStepS))
+        val b = Trip.Builder().addStep(step(current, info.lanes), stepEstimate(toStepM, toStepS))
         // The next step's estimate is measured from the car, so it is the current step's plus the leg between them.
         info.remainingSteps.firstOrNull()?.let { next ->
             b.addStep(step(next), stepEstimate(toStepM + (next.distanceFromPrevStepMeters ?: 0), toStepS + (next.timeFromPrevStepSeconds ?: 0)))
@@ -127,26 +69,33 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         DateTimeWithZone.create(System.currentTimeMillis() + seconds.coerceAtLeast(0) * 1000L, TimeZone.getDefault()),
     ).setRemainingTimeSeconds(seconds.coerceAtLeast(0).toLong()).build()
 
-    // The card's text alone, for `displayKey` and the card's height: they run on every update and need no icon.
-    private fun cue(s: StepInfo, trip: String? = null): String {
-        // The road only, as Google Maps shows it ("Main Rd / A61"); the full instruction when there's no road (DESIGN.md §8).
-        val road = s.simpleRoadName?.takeIf { it.isNotBlank() }?.let(::spacedRoad) ?: s.fullInstructionText ?: ""
-        // The turn card's trip line goes under the road (§8, owner 2026-10-27).
-        return listOfNotNull(road.ifBlank { null }, trip).joinToString("\n")
-    }
+    // The road only ("Main Rd / A61"); the full instruction when there's no road (DESIGN.md §8).
+    private fun cue(s: StepInfo): String = s.simpleRoadName?.takeIf { it.isNotBlank() }?.let(::spacedRoad) ?: s.fullInstructionText.orEmpty()
 
-    // One host `Step` from one SDK step: the SDK's own manoeuvre bitmap when it gives one (so the
-    // car's arrow matches the SDK's), else our generic navigate icon; the host's manoeuvre type for
-    // clusters that draw their own arrows.
-    private fun step(s: StepInfo, trip: String? = null): Step {
-        val icon = s.maneuverBitmap?.let { CarIcon.Builder(IconCompat.createWithBitmap(it)).build() }
+    // One host `Step` from one of ours, with Mapbox's picture of the turn and of the lanes before it (§19.5a), else our
+    // generic navigate icon; and the host's manoeuvre type for clusters that draw their own arrows.
+    private fun step(s: StepInfo, lanes: List<LaneInfo> = emptyList()): Step {
+        val icon = s.picture?.let(icons::turn)?.let(::carIcon)
             ?: CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_action_navigate)).build()
         val type = maneuverType(s.maneuver)
         val m = Maneuver.Builder(type).setIcon(icon)
         // The host requires an exit number on the enter-and-exit roundabout types and rejects 0.
         if (type in ROUNDABOUT_WITH_EXIT) m.setRoundaboutExitNumber((s.roundaboutTurnNumber ?: 1).coerceAtLeast(1))
-        return Step.Builder(cue(s, trip)).setManeuver(m.build()).apply { s.simpleRoadName?.let { setRoad(it) } }.build()
+        return Step.Builder(cue(s)).setManeuver(m.build()).apply {
+            s.simpleRoadName?.let { setRoad(it) }
+            // The host takes lanes only with a picture of them, and the other way round.
+            if (lanes.isNotEmpty()) {
+                lanes.forEach { addLane(lane(it)) }
+                setLanesImage(carIcon(icons.lanes(lanes)))
+            }
+        }.build()
     }
+
+    private fun carIcon(bmp: Bitmap): CarIcon = CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
+
+    private fun lane(l: LaneInfo): Lane = Lane.Builder().apply {
+        l.directions.ifEmpty { listOf("") }.forEach { addDirection(LaneDirection.create(laneShape(it), l.active && (it == l.activeDirection || l.directions.size == 1))) }
+    }.build()
 
     /**
      * [meters] as the host displays it: whole miles from 10 mi, tenths of a mile from 0.2 mi, else
@@ -156,12 +105,18 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
     fun distance(meters: Int): Distance = distance(meters, imperial)
 
     companion object {
-        // The host's turn card as measured on the DHU at density 1.0 (DESIGN.md §8, 2026-10-27).
-        private const val CARD_TOP_DP = 12
-        private const val CARD_HEADER_DP = 69
-        private const val CARD_LINE_DP = 32
-        private const val CARD_LINE_CHARS = 36
-        private const val CARD_NEXT_DP = 56
+        /** Mapbox's name for a lane's way as the host's. */
+        internal fun laneShape(direction: String): Int = when (direction) {
+            "straight" -> LaneDirection.SHAPE_STRAIGHT
+            "slight left" -> LaneDirection.SHAPE_SLIGHT_LEFT
+            "slight right" -> LaneDirection.SHAPE_SLIGHT_RIGHT
+            "left" -> LaneDirection.SHAPE_NORMAL_LEFT
+            "right" -> LaneDirection.SHAPE_NORMAL_RIGHT
+            "sharp left" -> LaneDirection.SHAPE_SHARP_LEFT
+            "sharp right" -> LaneDirection.SHAPE_SHARP_RIGHT
+            "uturn" -> LaneDirection.SHAPE_U_TURN_LEFT
+            else -> LaneDirection.SHAPE_UNKNOWN
+        }
 
         /** [d] as the host writes it: "25 mi", "0.7 mi", "160 yd", "3.4 km". */
         fun text(d: Distance): String {
@@ -192,7 +147,7 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
             }
         }
 
-        /** "Main Rd/A61" → "Main Rd / A61", as Google Maps writes a road with two names. */
+        /** "Main Rd/A61" → "Main Rd / A61". */
         fun spacedRoad(road: String): String = road.trim().replace(Regex("\\s*/\\s*"), " / ")
 
         private val ROUNDABOUT_WITH_EXIT = setOf(Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW, Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW)

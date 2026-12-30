@@ -26,7 +26,7 @@ import javax.inject.Inject
 /**
  * The one Android `Application` of the single-process app (DESIGN.md §2, §3): Hilt's root, so the
  * car service, the WorkManager workers and the phone UI all share the same
- * singletons (`NavigatorHolder`, `PoiRepository`, `AlertDispatcher`, `EventLog`, ...).
+ * singletons (`MapboxNav`, `PoiRepository`, `AlertDispatcher`, `EventLog`, ...).
  *
  * At start-up, on the main thread, before any Activity, Service or Worker runs: writes the
  * `App start` line to both debug logs, creates the alert notification channel, starts watching
@@ -38,7 +38,7 @@ import javax.inject.Inject
  * between a car session's create and destroy in the logs means the process died (DESIGN.md §15.5).
  *
  * Nothing here touches the Navigation SDK or Maps: there is no built-in key, and no SDK call may
- * happen before `NavigatorHolder.applyApiKey()` (AGENTS.md §3.1 rule 5; DESIGN.md §1.4).
+ * happen before `MapboxNav.applyToken()` (AGENTS.md §3.1 rule 5; DESIGN.md §19.7a).
  */
 @HiltAndroidApp
 class App : Application(), Configuration.Provider {

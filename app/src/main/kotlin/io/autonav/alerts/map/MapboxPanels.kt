@@ -1,0 +1,362 @@
+// Copyright 2026 Damien Dye
+// SPDX-License-Identifier: Apache-2.0
+
+package io.autonav.alerts.map
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.RelativeSizeSpan
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import com.mapbox.navigation.base.ExperimentalMapboxNavigationAPI
+import com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI
+import com.mapbox.navigation.base.formatter.DistanceFormatterOptions
+import com.mapbox.navigation.base.formatter.UnitType
+import com.mapbox.navigation.base.road.model.Road
+import com.mapbox.navigation.base.speed.model.SpeedLimitSign
+import com.mapbox.navigation.base.trip.model.RouteProgress
+import com.mapbox.navigation.core.formatter.MapboxDistanceFormatter
+import com.mapbox.navigation.core.trip.session.LocationMatcherResult
+import com.mapbox.navigation.tripdata.maneuver.api.MapboxManeuverApi
+import com.mapbox.navigation.tripdata.progress.api.MapboxTripProgressApi
+import com.mapbox.navigation.tripdata.progress.model.DistanceRemainingFormatter
+import com.mapbox.navigation.tripdata.progress.model.EstimatedTimeOfArrivalFormatter
+import com.mapbox.navigation.tripdata.progress.model.TimeRemainingFormatter
+import com.mapbox.navigation.tripdata.progress.model.TripProgressUpdateFormatter
+import com.mapbox.navigation.tripdata.speedlimit.api.MapboxSpeedInfoApi
+import com.mapbox.navigation.ui.components.MapboxExtendableButton
+import com.mapbox.navigation.ui.components.maneuver.view.MapboxManeuverView
+import com.mapbox.navigation.ui.components.maps.camera.view.MapboxRecenterButton
+import com.mapbox.navigation.ui.components.maps.roadname.view.MapboxRoadNameView
+import com.mapbox.navigation.ui.components.maps.view.MapboxCameraModeButton
+import com.mapbox.navigation.ui.components.speedlimit.model.CurrentSpeedDirection
+import com.mapbox.navigation.ui.components.speedlimit.model.MapboxSpeedInfoOptions
+import com.mapbox.navigation.ui.components.speedlimit.view.MapboxSpeedInfoView
+import com.mapbox.navigation.ui.components.status.model.StatusFactory
+import com.mapbox.navigation.ui.components.status.view.MapboxStatusView
+import com.mapbox.navigation.ui.components.tripprogress.view.MapboxTripProgressView
+import com.mapbox.navigation.ui.components.voice.view.MapboxAudioGuidanceButton
+import com.mapbox.navigation.ui.maps.camera.state.NavigationCameraState
+import io.autonav.alerts.R
+import io.autonav.alerts.core.nav.BottomRow
+import com.mapbox.navigation.ui.components.R as Ui
+
+/**
+ * Mapbox's own navigation views on the car map (DESIGN.md §19.5a): the turn banner with lanes, trip progress, speed and
+ * limit, road name and buttons, in the car's light or dark. A new one for each surface and each change of light.
+ *
+ * No touch reaches a view on Android Auto: [tap] says which button a tap on the surface hit. Hard rules it upholds: the
+ * buttons are on the right, Stop alone on the left (rule 4); a value that hasn't changed is not drawn again (rule 3).
+ * Main thread.
+ *
+ * @param scale the car screen's own scale for our overlays, over its density.
+ */
+@OptIn(ExperimentalPreviewMapboxNavigationAPI::class, ExperimentalMapboxNavigationAPI::class)
+class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean, withButtons: Boolean, private val act: Actions) {
+    /** What the buttons do. */
+    interface Actions {
+        fun toggleSound()
+        fun zoom(by: Float)
+        fun toggleSatellite()
+        fun recenter()
+        fun toggleOverview()
+        fun stop()
+    }
+
+    /** Mapbox made these for a phone held upright; here they are whole but slimmer, each at its own scale. */
+    private val ctx = context(base, scale, dark)
+    private val slim = context(base, scale * SLIM, dark)
+    private val small = context(base, scale * SMALL, dark)
+    private val d = ctx.resources.displayMetrics.density
+
+    private val maneuver = MapboxManeuverView(slim).apply { upcomingManeuverRenderingEnabled = false }
+    private val status = MapboxStatusView(ctx).apply { isVisible = false }
+    /** Top left: the turn, or the reroute message. */
+    private val turn = FrameLayout(ctx).apply {
+        addView(maneuver, FrameLayout.LayoutParams(MATCH, WRAP))
+        addView(status, FrameLayout.LayoutParams(WRAP, WRAP))
+        isVisible = false
+    }
+    private val trip = MapboxTripProgressView(small)
+    private val stop = button(R.drawable.ic_action_close)
+    /** Bottom left: the trip, and Stop at its end. */
+    private val info = LinearLayout(ctx).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setBackgroundResource(Ui.drawable.mapbox_bg_button)
+        setPadding(px(10), px(3), px(4), px(3))
+        addView(trip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(8) })
+        if (withButtons) addView(stop.apply { background = null }, LinearLayout.LayoutParams(WRAP, WRAP))
+        isVisible = false
+    }
+
+    private val speed = MapboxSpeedInfoView(slim).apply {
+        applyOptions(
+            MapboxSpeedInfoOptions.Builder().renderWithSpeedSign(SpeedLimitSign.VIENNA).showUnit(true).showSpeedWhenUnavailable(true)
+                .currentSpeedDirection(CurrentSpeedDirection.END).build(),
+        )
+        isVisible = false
+    }
+
+    private val roadName = MapboxRoadNameView(ctx).apply {
+        setBackgroundResource(Ui.drawable.mapbox_road_name_view_background)
+        setPadding(px(12), px(4), px(12), px(4))
+        setTextColor(ctx.getColor(Ui.color.colorOnSurface))
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        isVisible = false
+    }
+    /** At the right end of the bottom row, so a camera alert has the middle (§19.5a). */
+    private val roadBox = FrameLayout(ctx).apply { addView(roadName, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.CENTER_VERTICAL)) }
+
+    private val sound = MapboxAudioGuidanceButton(small).apply { unmute() }
+    /** Shown for a while after a tap on the map: [showExtras]. */
+    private val satellite = button(R.drawable.ic_action_layers)
+    private val zoomIn = button(R.drawable.ic_action_zoom_in)
+    private val zoomOut = button(R.drawable.ic_action_zoom_out)
+    private val recenter = MapboxRecenterButton(small).apply { isVisible = false }
+    private val cameraMode = MapboxCameraModeButton(small).apply { isVisible = false }
+    private val column = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.END
+        if (withButtons) listOf(sound, cameraMode, recenter, satellite, zoomIn, zoomOut).forEach { addView(it, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = px(GAP_DP) }) }
+        listOf(satellite, zoomIn, zoomOut).forEach { it.isVisible = false }
+    }
+
+    private val buttons: List<Triple<View, String, () -> Unit>> = if (!withButtons) emptyList() else listOf(
+        Triple(stop, "stop", act::stop), Triple(sound, "sound", act::toggleSound), Triple(satellite, "satellite", act::toggleSatellite), Triple(zoomIn, "zoom+") { act.zoom(1f) },
+        Triple(zoomOut, "zoom-") { act.zoom(-1f) }, Triple(recenter, "recenter", act::recenter), Triple(cameraMode, "overview", act::toggleOverview),
+    )
+
+    private val units = DistanceFormatterOptions.Builder(ctx).unitType(if (imperial) UnitType.IMPERIAL else UnitType.METRIC).build()
+    private val maneuvers = MapboxManeuverApi(MapboxDistanceFormatter(units))
+    private val progress = MapboxTripProgressApi(
+        TripProgressUpdateFormatter.Builder(ctx)
+            .distanceRemainingFormatter(DistanceRemainingFormatter(units))
+            .timeRemainingFormatter(TimeRemainingFormatter(ctx))
+            .estimatedTimeOfArrivalFormatter(EstimatedTimeOfArrivalFormatter(ctx))
+            .build(),
+    )
+
+    private val unit = if (imperial) "mph" else "km/h"
+
+    private fun px(dp: Int) = (dp * d).toInt()
+    private fun button(icon: Int) = MapboxExtendableButton(small).apply {
+        setState(MapboxExtendableButton.State(icon, null, 0))
+        iconImage.imageTintList = ColorStateList.valueOf(ctx.getColor(Ui.color.colorOnSurface))
+    }
+
+    /** Puts the views on [root], under anything added after. */
+    fun addTo(root: FrameLayout) {
+        root.addView(turn, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        root.addView(info, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
+        root.addView(speed, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        root.addView(roadBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START))
+        root.addView(column, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
+    }
+
+    fun removeFrom(root: FrameLayout) {
+        maneuvers.cancel()
+        listOf(turn, info, roadBox, speed, column).forEach(root::removeView)
+    }
+
+    /**
+     * The two rows and the buttons (§19.5a), in surface pixels. [map] is the part of the surface our map shows in; the
+     * rest are distances from the surface's edges: [top], [right] and [bottom] clear of the host, [columnTop] under its
+     * buttons, [stripWidth] what those take of the top right, [carX] the car.
+     */
+    fun place(map: Rect, top: Int, right: Int, bottom: Int, columnTop: Int, stripWidth: Int, carX: Int) {
+        val edge = px(EDGE_DP)
+        val left = map.left + edge
+        // The speed is at the middle of the top (owner), clear of the host's buttons; the turn has what is left of it.
+        val half = px(SPEED_DP) / 2
+        val speedX = minOf(carX, map.right - stripWidth - edge - half)
+        turn.updateLayoutParams<FrameLayout.LayoutParams> {
+            width = (speedX - half - edge - left).coerceIn(px(TURN_MIN_DP), px(TURN_MAX_DP))
+            leftMargin = left
+            topMargin = top
+        }
+        speed.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = speedX - half; topMargin = top }
+        info.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left; bottomMargin = bottom }
+        rowLeft = left
+        // The road's name has what the trip or Mapbox's logo leaves of the row. No room to read it, no name.
+        rowEnd = map.right - edge
+        val room = rowEnd - (left + px(if (routeShown) INFO_DP else LOGO_DP)) - edge
+        roadFits = room >= px(ROAD_MIN_DP)
+        roadName.maxWidth = room.coerceIn(px(ROAD_MIN_DP), px(ROAD_MAX_DP))
+        roadBox.updateLayoutParams<FrameLayout.LayoutParams> {
+            width = room.coerceAtLeast(px(ROAD_MIN_DP))
+            leftMargin = rowEnd - width
+            bottomMargin = bottom
+        }
+        column.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = right; topMargin = columnTop }
+    }
+    private var roadFits = true
+    private var rowLeft = 0
+    private var rowEnd = 0
+
+    /** An alert [want] wide by the car at [carX]: beside what is in the bottom row now, from [start] with no trip there. */
+    fun rowFor(want: Int, carX: Int, start: Int): BottomRow {
+        val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val tripEnd = if (routeShown) { info.measure(any, any); rowLeft + info.measuredWidth } else 0
+        val roadStart = if (roadFits && roadShown != null) { roadName.measure(View.MeasureSpec.makeMeasureSpec(roadName.maxWidth, View.MeasureSpec.AT_MOST), any); rowEnd - roadName.measuredWidth } else rowEnd
+        val from = if (routeShown) rowLeft else start
+        return BottomRow.of(want, carX, from, maxOf(tripEnd, from), roadStart, rowEnd, px(EDGE_DP))
+    }
+
+    /** The bottom row's height with a gap over it. */
+    val rowHeight: Int get() = px(ROW_DP + EDGE_DP)
+
+    /** Makes way for a camera alert on the trip's row. */
+    fun coverTrip(covered: Boolean) {
+        val on = routeShown && !covered
+        if (info.isVisible != on) info.isVisible = on
+    }
+
+    /** Satellite, + and −, or not. */
+    fun showExtras(on: Boolean) { listOf(satellite, zoomIn, zoomOut).forEach { if (it.isVisible != on) it.isVisible = on } }
+
+    /** The button at ([x], [y]) on the surface, or the nearest within [slop]: it acts, and its name comes back. */
+    fun tap(root: ViewGroup, x: Float, y: Float, slop: Float): String? {
+        val boxes = buttons.mapIndexedNotNull { i, (v, _, _) ->
+            if (!v.isShown) return@mapIndexedNotNull null
+            val b = Rect(0, 0, v.width, v.height).also { root.offsetDescendantRectToMyCoords(v, it) }
+            io.autonav.alerts.core.nav.TapTargets.Box(i, b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+        }
+        val (_, name, action) = io.autonav.alerts.core.nav.TapTargets.pick(x, y, boxes, slop)?.let(buttons::get) ?: return null
+        action()
+        return name
+    }
+
+    /** The guided route's views, or none. Lay out again after a change. */
+    fun showRoute(on: Boolean) {
+        if (routeShown == on) return
+        routeShown = on
+        turn.isVisible = on
+        info.isVisible = on
+    }
+    private var routeShown = false
+
+    /** The sound button's picture. */
+    fun showSound(muted: Boolean) {
+        if (muted == soundMuted) return
+        soundMuted = muted
+        if (muted) sound.mute() else sound.unmute()
+    }
+    private var soundMuted = false
+
+    /** The car moved along the route: the turn, its lanes, and what is left of the trip. */
+    fun onProgress(p: RouteProgress) {
+        val turns = maneuvers.getManeuvers(p)
+        maneuver.renderManeuvers(turns)
+        // Mapbox's whole sentence for the end doesn't fit a slim banner.
+        turns.onValue { list ->
+            val end = list.firstOrNull()?.primary?.takeIf { it.type == "arrive" } ?: return@onValue
+            val side = end.modifier?.takeIf { it == "left" || it == "right" }
+            maneuver.findViewById<TextView>(Ui.id.primaryManeuverText)?.text = if (side == null) "Destination" else "Destination on $side"
+        }
+        turns.onValue { list ->
+            val key = list.firstOrNull()?.primary?.id
+            if (key != shieldsFor) { shieldsFor = key; maneuvers.getRoadShields(list) { maneuver.renderManeuverWith(it) } }
+        }
+        trip.render(progress.getTripProgress(p))
+    }
+    private var shieldsFor: String? = null
+
+    /** "Rerouting…" while a new route is fetched. */
+    fun rerouting(on: Boolean) {
+        if (on == status.isVisible) return
+        status.isVisible = on
+        maneuver.isVisible = !on
+        if (on) status.render(StatusFactory.buildStatus("Rerouting…", 0, false, true)) else status.cancel(false)
+    }
+
+    /**
+     * The speed and the limit in the driver's units; hidden with null [now]. Mapbox draws them from [match], its own limit
+     * for the road. The numbers put in are the car's own speed, and [limit], which can be a camera's where Mapbox has none.
+     */
+    fun showSpeed(match: LocationMatcherResult?, now: Int?, limit: Int?) {
+        if (match == null || now == null) { if (speed.isVisible) speed.isVisible = false; shown = null; return }
+        if (shown == now to limit) return
+        shown = now to limit
+        speeds.updatePostedAndCurrentSpeed(match, units)?.let(speed::render)
+        // The unit under the number, as on Mapbox's American sign (owner, 2026-12-30); its round one has none.
+        speed.speedInfoPostedSpeedVienna.apply {
+            maxLines = 2
+            setTextColor(ctx.getColor(R.color.sign_number))
+            text = SpannableStringBuilder(limit?.toString() ?: "–").append("\n").append(unit, RelativeSizeSpan(UNIT_SIZE), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        speed.speedInfoCurrentSpeedVienna.text = now.toString()
+        // Red for being over the limit.
+        speed.speedInfoCurrentSpeedVienna.setTextColor(ctx.getColor(if (limit != null && now > limit) R.color.speed_over else R.color.speed_ok))
+        // Always next to the limit, not only over it (§8.4).
+        speed.speedInfoCurrentSpeedVienna.isVisible = true
+        speed.isVisible = true
+    }
+    private var shown: Pair<Int, Int?>? = null
+    private val speeds = MapboxSpeedInfoApi()
+
+    /** The road the car is on; not while an alert is over it ([covered]). True when it is another road than before. */
+    fun showRoad(road: Road?, covered: Boolean): Boolean {
+        val name = road?.takeIf { it.components.isNotEmpty() }
+        val changed = name != null && name != roadShown
+        if (changed) { roadShown = name; roadName.renderRoadName(name!!) }
+        val on = name != null && roadName.text.isNotBlank() && roadFits && !covered
+        if (roadName.isVisible != on) roadName.isVisible = on
+        return changed
+    }
+    private var roadShown: Road? = null
+
+    /** Recenter only when there is something to go back to; while [guiding], the one button between the car and the whole route. */
+    fun showCamera(guiding: Boolean, following: Boolean) {
+        if (recenter.isVisible != (!guiding && !following)) recenter.isVisible = !guiding && !following
+        if (cameraMode.isVisible != guiding) cameraMode.isVisible = guiding
+        val state = if (following) NavigationCameraState.FOLLOWING else NavigationCameraState.OVERVIEW
+        if (state != cameraShown) { cameraShown = state; cameraMode.setState(state) }
+    }
+    private var cameraShown: NavigationCameraState? = null
+
+    companion object {
+        private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        /** How much of their phone size the turn and the speed have, and the trip and the buttons. */
+        private const val SLIM = 0.62f
+        private const val SMALL = 0.78f
+        /** From the map's edges, and between buttons. */
+        private const val EDGE_DP = 8
+        private const val GAP_DP = 6
+        private const val ROW_DP = 48
+        private const val TURN_MIN_DP = 150
+        private const val TURN_MAX_DP = 300
+        /** The limit and the speed side by side. */
+        private const val SPEED_DP = 88
+        /** The trip at its longest ("12 hr 59 min"). */
+        private const val INFO_DP = 236
+        /** The least and most a road name takes, and what the logo with its attribution does. */
+        private const val ROAD_MIN_DP = 120
+        private const val ROAD_MAX_DP = 320
+        private const val LOGO_DP = 224
+        private const val UNIT_SIZE = 0.38f
+
+        /** [base] at the car screen's own scale for what we draw, light or dark: for these views and the map itself. */
+        fun context(base: Context, scale: Float, dark: Boolean): Context {
+            val c = Configuration(base.resources.configuration)
+            c.densityDpi = (c.densityDpi * scale).toInt()
+            // Mapbox's landscape turn banner is 375 dp wide whatever the room; the other one fits its width.
+            c.orientation = Configuration.ORIENTATION_PORTRAIT
+            c.uiMode = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+            return ContextThemeWrapper(base.createConfigurationContext(c), R.style.MapboxPanels)
+        }
+    }
+}

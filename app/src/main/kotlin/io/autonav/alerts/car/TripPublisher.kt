@@ -10,7 +10,7 @@ import androidx.car.app.navigation.model.Trip
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.NavInfo
 import io.autonav.alerts.nav.NavState
-import io.autonav.alerts.nav.NavUpdatesService
+import io.autonav.alerts.nav.NavFeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
@@ -53,7 +53,7 @@ class TripPublisher(
     fun start(scope: CoroutineScope) {
         job?.cancel()
         job = scope.launch {
-            combine(NavUpdatesService.navInfo, deps.guidance().guiding) { info, guiding -> info to guiding }
+            combine(NavFeed.navInfo, deps.guidance().guiding) { info, guiding -> info to guiding }
                 .collect { (info, guiding) -> publish(info, guiding) }
         }
     }

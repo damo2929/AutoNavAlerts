@@ -12,7 +12,7 @@ import io.autonav.alerts.nav.NavInfo
 import io.autonav.alerts.nav.NavState
 import io.autonav.alerts.nav.StepInfo
 import io.autonav.alerts.nav.Destination
-import io.autonav.alerts.nav.NavUpdatesService
+import io.autonav.alerts.nav.NavFeed
 import io.autonav.alerts.nav.RouteView
 import io.autonav.alerts.testing.CarScreenRig
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +51,7 @@ class TripPublisherTest {
 
     @After fun tearDown() {
         scope.cancel()
-        NavUpdatesService.navInfo.value = null
+        NavFeed.navInfo.value = null
     }
 
     private fun info(state: Int = NavState.ENROUTE, road: String = "Main Rd"): NavInfo = NavInfo(
@@ -66,7 +66,7 @@ class TripPublisherTest {
     }
 
     private fun feed(i: NavInfo?) {
-        NavUpdatesService.navInfo.value = i
+        NavFeed.navInfo.value = i
         rig.idle()
     }
 

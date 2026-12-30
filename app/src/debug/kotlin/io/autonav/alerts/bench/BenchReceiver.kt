@@ -55,22 +55,20 @@ import java.util.Random
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es zoom -2       # like tapping − twice
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ei osmcheck 500   # random roads: does the lookup find their limit?
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es osm download  # or download-any (mobile data too) / cancel / delete
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez tworoutes true  # preview shows 2 rows for 1 route
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez views true      # log the car map window's views
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez overlays false  # hide our overlays (true shows)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez search true  # the empty search screen
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez layers true  # More → POI layers
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez more true    # the More screen
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es banner "'Speed camera'"  # a test alert banner for 8 s
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez ev true --ez tolls true  # route options
+ *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez tolls true  # route options
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez diag true  # last 100 lines of each debug log to logcat
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez go true    # Go on the route preview that's showing, once its route is there
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez route true   # the SDK's current route to files/bench/route.csv (drive.py --route app)
+ *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez route true   # the current route to files/bench/route.csv (drive.py --route app)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez engine true  # the alert engine's snapshot to alert-debug and logcat
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es import f.gpx  # import files/bench/f.gpx as a set (see the import branch)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es bridges b.zip --ei vehicle 320  # made-up low bridges from files/bench/b.zip, vehicle 3.2 m
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez follow false  # stop the map following (true: like recenter)
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --es viewport 12,88,12,120  # experiment: the SDK's layout-delegate viewport (off: remove)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ef zoomcap 21     # lift the zoom cap for a look above 17.5 (17.5 restores it)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez satellite true # like tapping the Satellite pill (false: the road map)
  *   (add -p uk.damiendye.autonav, the application ID: Android only delivers explicit broadcasts to manifest receivers)
@@ -105,17 +103,11 @@ class BenchReceiver : BroadcastReceiver() {
                 }
             }
             // Route options (DESIGN.md §8.3a), written through SettingsStore like the phone's switches, so the next preview sees them.
-            intent.hasExtra("ev") || intent.hasExtra("tolls") -> {
+            intent.hasExtra("tolls") -> {
                 val store = deps.settings()
                 App.appScope.launch {
-                    store.update { s ->
-                        s.copy(
-                            evEfficientRoutes = if (intent.hasExtra("ev")) intent.getBooleanExtra("ev", false) else s.evEfficientRoutes,
-                            avoidTolls = if (intent.hasExtra("tolls")) intent.getBooleanExtra("tolls", true) else s.avoidTolls,
-                        )
-                    }
-                    val s = store.current()
-                    Log.i(TAG, "Route options: EV ${s.evEfficientRoutes}, avoid tolls ${s.avoidTolls}")
+                    store.update { it.copy(avoidTolls = intent.getBooleanExtra("tolls", true)) }
+                    Log.i(TAG, "Route options: avoid tolls ${store.current().avoidTolls}")
                 }
             }
             intent.hasExtra("osmcheck") -> osmCheck(deps, intent)
@@ -145,11 +137,11 @@ class BenchReceiver : BroadcastReceiver() {
                 }
             }
             intent.getBooleanExtra("route", false) -> {
-                // The SDK's current route for tools/drive.py --route (DESIGN.md §15, 2026-11-01), so the bench drive
+                // The current route for tools/drive.py --route (DESIGN.md §15, 2026-11-01), so the bench drive
                 // follows the route the app guides on. files/bench/route.csv, "lat,lon" per point; empty with no route.
                 val pts = deps.guidance().routePointsNow()
                 val out = File(context.filesDir, "bench/route.csv").apply { parentFile?.mkdirs() }
-                out.writeText(pts.joinToString("") { "%.6f,%.6f\n".format(java.util.Locale.ROOT, it.latitude, it.longitude) })
+                out.writeText(pts.joinToString("") { "%.6f,%.6f\n".format(java.util.Locale.ROOT, it.lat, it.lon) })
                 Log.i(TAG, "Route: ${pts.size} points to ${out.path}")
             }
             intent.getBooleanExtra("engine", false) -> {
@@ -187,11 +179,6 @@ class BenchReceiver : BroadcastReceiver() {
                     else Log.w(TAG, "Go not pressed: the route to $title is still loading or wasn't found; ask again once routeStatus=OK")
                 }
             }
-            // Makes the route preview show two rows for one route, to check the layout of the EV choice (DESIGN.md §8.3a).
-            intent.hasExtra("tworoutes") -> {
-                session.deps.guidance().debugTwoChoices = intent.getBooleanExtra("tworoutes", false)
-                Log.i(TAG, "Two route rows: ${session.deps.guidance().debugTwoChoices}")
-            }
             intent.getBooleanExtra("views", false) -> main.post {
                 // What's in the car map window, to see what draws (and how the map renders).
                 fun walk(v: View, depth: Int) {
@@ -210,20 +197,6 @@ class BenchReceiver : BroadcastReceiver() {
                 // The zoom cap for a look above it (DESIGN.md §8 "Zoom cap 17.5"); release builds keep 17.5, which puts it back.
                 session.surface.zoomCap = intent.getFloatExtra("zoomcap", io.autonav.alerts.map.MapSurface.MAX_ZOOM)
                 Log.i(TAG, "Zoom cap ${session.surface.zoomCap}")
-            }
-            intent.hasExtra("viewport") -> main.post {
-                // The layout-delegate viewport experiment (ViewportExperiment): "l,t,r,b" pixels sets it on the
-                // inner NavigationView, "off" takes it away again.
-                val arg = intent.getStringExtra("viewport").orEmpty()
-                fun find(v: View): com.google.android.libraries.navigation.NavigationView? =
-                    v as? com.google.android.libraries.navigation.NavigationView
-                        ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-                val inner = session.surface.overlayRoot?.let(::find) ?: run { Log.w(TAG, "Viewport: no NavigationView"); return@post }
-                if (arg == "off") { inner.setLayoutDelegate(null); Log.i(TAG, "Viewport off"); return@post }
-                val m = arg.split(",").mapNotNull { it.trim().toIntOrNull() }
-                if (m.size != 4) { Log.w(TAG, "Viewport: give l,t,r,b in pixels or off"); return@post }
-                inner.setLayoutDelegate(ViewportExperiment(m.toIntArray()))
-                Log.i(TAG, "Viewport delegate set ${m.joinToString(",")}")
             }
             intent.hasExtra("follow") -> main.post {
                 // false: like a tiny drag (the map stops following); true: like recenter.
@@ -261,7 +234,7 @@ class BenchReceiver : BroadcastReceiver() {
             // Like tapping the zoom pill (DESIGN.md §8, zoom capped at 17); the zoom is read back after the map's animation.
             zoom != null -> {
                 main.post { session.surface.zoom(zoom) }
-                main.postDelayed({ Log.i(TAG, "Zoom now ${session.surface.map.value?.cameraPosition?.zoom}") }, 1_500)
+                main.postDelayed({ Log.i(TAG, "Zoom now ${session.surface.currentZoom}") }, 1_500)
             }
             else -> navigate(session, intent)
         }
