@@ -239,6 +239,7 @@ It holds the steps for getting AutoNavAlerts onto a car's screen, and for debugg
 The app name and version, by Damien Dye.
 The **build** line: the git commit the app was built from, with `-dirty` if the tree had uncommitted changes, and "(debug)" for debug builds.
 The source repository, github.com/damo2929/AutoNavAlerts (tap to open it).
+The **privacy policy** (tap to open it).
 Then the licence (Apache 2.0) and a note that the code is AI-assisted.
 There is nothing to set here.
 
@@ -264,7 +265,7 @@ A token is a code that lets the app use Mapbox on that account.
 | **Log out** | Removes the token from this phone. The map, search and navigation stop | To delete the token itself, use Mapbox's site |
 | **Share usage statistics with Mapbox** | On or off | Traffic and road reports (section 6) need it on |
 | **Permissions → Allow** | Asks for precise location, notifications (Android 13 and later), car speed and the car's fuel type | Location is required. Notifications are needed for alerts while another app fills the car screen, and for camera database update messages. Car speed lets the speed panel show the car's own speedometer figure. Without it, the phone's GPS speed is used |
-| **Permissions → Allow all the time** | Asks for background location (Android 10 and later) | Recommended. It keeps camera alerts working while music or another app is on the car screen |
+| **Permissions → Allow all the time** | First says what it is for, then asks for background location (Android 10 and later) | Recommended. It keeps camera alerts working while music or another app is on the car screen |
 | Contacts status, **Allow contacts** | Shows whether the contacts permission is granted. The button asks for it | Optional, for driving to a contact's address. Search a name on the car screen, or open **Contacts** from the empty Search screen. It lists your contacts with addresses, recently used first, then A to Z. The last row, **Search contacts…**, opens a typed search for long address books. Only the address you pick is sent to Mapbox, to find it on the map |
 | **Clear contact locations** | Forgets where contacts' addresses were found | Shown once contacts are allowed. Each address is looked up again the next time you pick it. Locations are kept for 90 days anyway |
 | Permission lines (✓ / ✗) | Each permission's current state, refreshed whenever you return to the app | **Allow** only appears if something is missing. If Android stops showing the prompt, **Open app settings** appears instead. When everything is granted: "✓ All permissions allowed." |

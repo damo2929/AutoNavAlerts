@@ -81,7 +81,7 @@ Please keep your token private. Anyone who has it can use Mapbox at your cost.
 ### 3.2 Permissions
 
 Press **Allow**. Accept location (precise), notifications, car speed and the car's fuel type.
-Then press **Allow all the time** for background location.
+Then press **Allow all the time** for background location. The app says what it is for; press **Continue**.
 This keeps alerts working while music is on the car screen.
 
 ### 3.3 Contacts (optional)

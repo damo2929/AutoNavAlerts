@@ -159,4 +159,11 @@ class PhoneHelpersTest {
         // Bridge sets never show among the cameras.
         assertEquals(listOf("PGW fixed cameras"), cameraGroups(sets).map { it.name })
     }
+
+    /** Google Play's rule for background location (DESIGN.md §13 item 1): the words it looks for, and who gets the data. */
+    @org.junit.Test fun backgroundLocationIsExplainedBeforeAndroidAsks() {
+        for (words in listOf("collects location data", "even when the app is closed or not in use", "speed cameras", "Mapbox"))
+            org.junit.Assert.assertTrue(words, words in BACKGROUND_WHY)
+        org.junit.Assert.assertTrue(PRIVACY_URL.endsWith("/main/docs/PRIVACY.md"))
+    }
 }

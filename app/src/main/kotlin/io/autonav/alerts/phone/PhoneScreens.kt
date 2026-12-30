@@ -178,6 +178,7 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     var refresh by remember { mutableStateOf(0) }
     var loggedIn by remember { mutableStateOf(false) }
     var askedOnce by remember { mutableStateOf(false) }
+    var explainBackground by remember { mutableStateOf(false) }
     LaunchedEffect(refresh) {
         loggedIn = deps.settings.mapboxToken() != null
     }
@@ -186,6 +187,16 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+
+    if (explainBackground) BackgroundLocationDialog(
+        onPolicy = { activity.openUrl(PRIVACY_URL) },
+        onDismiss = { explainBackground = false },
+        onContinue = {
+            explainBackground = false
+            askedOnce = true
+            if (Build.VERSION.SDK_INT >= 29) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        },
+    )
 
     // Re-read on every result and whenever the app comes back to the front (e.g. from Settings).
     val st = remember(refresh) { PermState.read(ctx) }
@@ -207,10 +218,7 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         if (missing.isNotEmpty() || !st.background) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Background location is asked for on its own, after the foreground grant: Android 10+ refuses it in the same request.
             if (missing.isNotEmpty()) Button(onClick = { askedOnce = true; permLauncher.launch(missing.toTypedArray()) }) { Text("Allow") }
-            else Button(onClick = {
-                askedOnce = true
-                if (Build.VERSION.SDK_INT >= 29) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }) { Text("Allow all the time") }
+            else Button(onClick = { explainBackground = true }) { Text("Allow all the time") }
             if (askedOnce) OutlinedButton(onClick = { openAppSettings(ctx) }) { Text("Open app settings") }
         } else Ok("✓ All permissions allowed.")
         // Contacts are optional, so they have their own button rather than being part of Allow (DESIGN.md §8.3).
@@ -232,6 +240,31 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         OpenAndroidAutoButton()
     }
 }
+
+/** The privacy policy, the copy on `main` (DESIGN.md §13.3): Google Play wants it inside the app too. */
+internal const val PRIVACY_URL = "https://github.com/damo2929/AutoNavAlerts/blob/main/docs/PRIVACY.md"
+
+/** What is said before Android asks for background location (DESIGN.md §13 item 1). Google Play's rule fixes what it must say: what, what for, when, and who gets it. */
+internal const val BACKGROUND_WHY = "AutoNavAlerts collects location data to guide you and to warn you about speed cameras and low bridges, " +
+    "even when the app is closed or not in use.\n\n" +
+    "It does this while your phone is connected to the car or a route is running. " +
+    "Your position goes to Mapbox, which supplies the maps and routes.\n\n" +
+    "On the next screen, choose \"Allow all the time\"."
+
+/** [BACKGROUND_WHY], with Continue to go on to Android's own prompt; Not now asks nothing. */
+@Composable
+internal fun BackgroundLocationDialog(onPolicy: () -> Unit, onDismiss: () -> Unit, onContinue: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Location all the time") },
+    text = {
+        Column {
+            Text(BACKGROUND_WHY)
+            TextButton(onClick = onPolicy) { Text("Privacy policy") }
+        }
+    },
+    confirmButton = { Button(onClick = onContinue) { Text("Continue") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+)
 
 /** The steps behind Settings → Connecting to a car (DESIGN.md §13 item 12). */
 @Composable
@@ -1312,6 +1345,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             Text("AutoNavAlerts ${io.autonav.alerts.BuildConfig.VERSION_NAME} by Damien Dye")
             Help("Build ${io.autonav.alerts.BuildConfig.GIT_COMMIT}" + if (io.autonav.alerts.BuildConfig.DEBUG) " (debug)" else "")
             TextButton(onClick = { activity.openUrl("https://github.com/damo2929/AutoNavAlerts") }) { Text("github.com/damo2929/AutoNavAlerts") }
+            TextButton(onClick = { activity.openUrl(PRIVACY_URL) }) { Text("Privacy policy") }
             Help("Apache License 2.0. AI-assisted code, written with Claude Fable and Claude Opus.")
         }
     }

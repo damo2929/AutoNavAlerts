@@ -2,6 +2,10 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## Not released yet
+
+- **The app says what background location is for** before Android asks for it, and links to the privacy policy there and in Settings → About (DESIGN §13).
+
 ## 2026-12-30
 
 - **Version 0.1.0-2026-12-30.2 (versionCode 8)**, the first release of the Mapbox version, with everything below, on GitHub Releases.

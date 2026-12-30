@@ -36,7 +36,7 @@ You can refuse this in Android's settings. Alerts may then stop when the app is 
 
 ## Other companies
 
-- **Mapbox** supplies maps, search, routes and traffic. Its SDK also sends usage statistics, which can include positions. You can turn those off in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
+- **Mapbox** supplies maps, search, routes and traffic. Its SDK also sends usage statistics, which can include positions, crash and fault reports, and an ID made for your installation. You can turn those off in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
 - **PocketGPSWorld** supplies cameras and bridges, if you subscribe. See its own site, [pocketgpsworld.com](https://www.pocketgpsworld.com/).
 - **Geofabrik** supplies the OpenStreetMap speed limits, if you download them. It sees the download, not your position.
 - **Android Auto**, made by Google, shows the app in your car. See [Google's privacy policy](https://policies.google.com/privacy).
@@ -56,7 +56,14 @@ None of this leaves your phone unless you press **Save** or **Share**.
 - Everything the app stores stays until you delete it in the app, clear the app's data, or uninstall it. Uninstalling removes all of it.
 - It is left out of Android's cloud backup.
 - A settings backup is made only when you ask for one. **That file holds your Mapbox token and PocketGPSWorld password in plain text, so keep it private.**
-- To delete what Mapbox or PocketGPSWorld holds, ask them, or close your account with them. We hold nothing, so we have nothing to delete.
+
+## Deleting your account and data
+
+AutoNavAlerts has no accounts of its own, and its developer holds none of your data. You use your own accounts with Mapbox and, if you subscribe, PocketGPSWorld.
+
+1. **On your phone:** Settings → Mapbox account → **Log out** removes the token. Uninstalling AutoNavAlerts removes everything it stored there. Files you saved or shared yourself stay where you put them.
+2. **Your Mapbox account:** log in at Mapbox, open your account settings, and press **Delete account** at the bottom of the page. This can't be undone, and its tokens stop working at once. See [Mapbox's own steps](https://docs.mapbox.com/accounts/faq/how-can-i-delete-an-account/). Mapbox's privacy policy says what it keeps, and for how long.
+3. **Your PocketGPSWorld account and the reports you sent:** ask PocketGPSWorld, on its own site.
 
 ## Children
 
