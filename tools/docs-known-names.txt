@@ -1,0 +1,29 @@
+# Names the md files may use though they are nowhere in the code (tools/check-docs.py). One a line, with the reason.
+# Android, the Car App Library and Android Auto
+CarPendingIntent            # Car App Library: the heads-up's action, designed and not built (DESIGN §12.2)
+ContentResolver             # Android: how the contacts are read (DESIGN §8.3)
+DefaultSettingsActivity     # Android Auto's settings page (TESTING §3)
+GridTemplate                # Car App Library: planned charger filter (DESIGN §18.3)
+ListenerService             # Android Auto's notification access (TESTING §3)
+MediaSession                # Android: an idea for the driver's screen (DESIGN §12.4)
+MediaSessionCompat          # the same
+PlaceListNavigationTemplate # Car App Library: planned people and charger lists (DESIGN §17, §18)
+SharedNotificationListenerManager # Android Auto's notification access (TESTING §3)
+ByeBye                      # the head unit's own log (TESTING §8)
+# Mapbox, not used yet
+RoadCamerasManager          # DESIGN §19.6d
+RoadObjectMatcher           # DESIGN §19.6a, the part not built
+RoadObjectsStore            # the same
+# Planned classes of ours
+ChargerProvider             # DESIGN §18
+ElectroverseProvider        # DESIGN §18
+HaClient                    # DESIGN §17
+LiveTargetController        # DESIGN §17
+TrackedPerson               # DESIGN §17
+ZoneChainer                 # DESIGN §11 step 8, optional
+# Gone, and named only to say so
+AdaptiveRateController      # DESIGN §10.2
+EcoReaskPolicy              # DESIGN §19.6
+EcoRoutes                   # DESIGN §19.6
+FollowWatchdog              # DESIGN §19.5
+RateCurve                   # DESIGN §10.2

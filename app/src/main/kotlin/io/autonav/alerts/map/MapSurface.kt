@@ -35,6 +35,7 @@ import io.autonav.alerts.core.nav.OverlayScale
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.CarPosition
+import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.ImageHolder
@@ -70,6 +71,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.log2
 
 /**
  * What the session draws on once a map is up: the camera markers, the limit-change sign under them, and the pixels a dp
@@ -355,8 +357,9 @@ class MapSurface(
         // margin can place it; layoutOverlays centres it (§12.1).
         alertBanner = CameraAlertView(scaled).also { root.addView(it, lp(Gravity.BOTTOM or Gravity.START)); it.onChanged = ::showAlertRow }
         dark = carContext.isDarkMode
-        makePanels()
+        // Before the panels: their layout also places Mapbox's logo on the map, and isn't done twice for the same areas (§19.5).
         mapView = view
+        makePanels()
         val frame = MapboxNavigationViewportDataSource(view.mapboxMap)
         frame.options.followingFrameOptions.apply {
             focalPoint = FocalPoint(0.5, 0.5)
@@ -831,13 +834,23 @@ class MapSurface(
             log("view $reason overview")
             return
         }
-        if (!following || car == null) return
+        val at = car?.at
+        if (!following) return
+        if (at == null) { showUk(); return }
         val pad = carPlace()?.padding() ?: return
         val key = "$pad@$followZoom"
         if (key == lastFrame) return
-        view.followingPadding = EdgeInsets(pad.top.toDouble(), pad.left.toDouble(), pad.bottom.toDouble(), pad.right.toDouble())
-        view.followingZoomPropertyOverride((followZoom - ZOOM_OFFSET).toDouble())
+        val padding = EdgeInsets(pad.top.toDouble(), pad.left.toDouble(), pad.bottom.toDouble(), pad.right.toDouble())
+        val zoom = (followZoom - ZOOM_OFFSET).toDouble()
+        view.followingPadding = padding
+        view.followingZoomPropertyOverride(zoom)
         view.evaluate()
+        // A new map faces north and a jump is taken at once, so the car's place and its live or last direction are set outright
+        // (§19.5). From our own position: a new map's viewport data has no bearing for its first 50 ms or so, and Mapbox would
+        // then swing round from north for 3 s.
+        if (reason == "ready" || reason == "jump") mapView?.mapboxMap?.setCamera(
+            CameraOptions.Builder().center(Point.fromLngLat(at.longitude, at.latitude)).bearing(at.bearing).pitch(PITCH).zoom(zoom).padding(padding).build(),
+        )
         cam.requestNavigationCameraToFollowing(quick)
         lastFrame = key
         log("view $reason padding=$key")
@@ -866,6 +879,23 @@ class MapSurface(
         // From the visible area's bottom, like the banner itself: the host's bar can be along the bottom of the screen.
         val banner = overlayBottom(h) + (CameraAlertView.HEIGHT_DP * density * overlayScale).toInt() + (CAR_GAP_DP * density).toInt()
         return CarPlace.of(w, h, left, right, (ACTION_STRIP_CLEAR_DP * density).toInt(), banner, density)
+    }
+
+    /** Until the first position: the whole UK in the visible part of the map, not Mapbox's own 0°, 0° off Africa (§19.5). */
+    private fun showUk() {
+        val view = mapView ?: return
+        val (w, h) = surfaceSize ?: return
+        val (left, right) = sideInsets(w)
+        val key = "uk $left,$right"
+        if (key == lastFrame) return
+        // The world is 512 dp wide at zoom 0.
+        val world = minOf((w - left - right) / UK_WIDTH, h / UK_HEIGHT) / (512 * view.resources.displayMetrics.density)
+        view.mapboxMap.setCamera(
+            CameraOptions.Builder().center(UK_CENTRE).zoom(log2(world))
+                .padding(EdgeInsets(0.0, left.toDouble(), 0.0, right.toDouble())).build(),
+        )
+        lastFrame = key
+        log("view uk padding=$left,$right")
     }
 
     /**
@@ -918,7 +948,12 @@ class MapSurface(
         // Mapbox's logo and its attribution: the bottom left of the map, over the trip (§19.5; an owner's exception to hard rule 4).
         val left = map.left + (CARD_MARGIN_DP * density).toInt()
         val logoBottom = bottom + if (guiding && !previewShowing) views.rowHeight else 0
-        mapView?.logo?.updateSettings { position = Gravity.BOTTOM or Gravity.START; marginLeft = left.toFloat(); marginBottom = logoBottom.toFloat() }
+        mapView?.let { v ->
+            val moved = v.logo.marginLeft != left.toFloat() || v.logo.marginBottom != logoBottom.toFloat()
+            v.logo.updateSettings { position = Gravity.BOTTOM or Gravity.START; marginLeft = left.toFloat(); marginBottom = logoBottom.toFloat() }
+            // The logo's view takes the new margins without asking for a layout, and would stay where it was (§19.5).
+            if (moved) v.requestLayout()
+        }
         attribution?.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left + (LOGO_WIDTH_DP * density * overlayScale).toInt(); bottomMargin = logoBottom + (4 * density).toInt() }
     }
 
@@ -965,6 +1000,10 @@ class MapSurface(
         const val MAX_ZOOM = 17.5f
         /** The zoom the map starts at in each car session (§19.5a: near Mapbox's own; it was 16, owner 2026-12-26). */
         const val START_ZOOM = 17f
+        /** What the map shows before the first position (owner, 2026-12-30; §19.5): the UK, its size as a share of the world map, with a margin. */
+        private val UK_CENTRE: Point = Point.fromLngLat(-3.5, 55.6)
+        private const val UK_WIDTH = 0.036
+        private const val UK_HEIGHT = 0.066
         /**
          * The host has two sizes of button (measured on Android Auto 18.3): 64 dp with 12 dp round them and between them,
          * and on a big screen 68 dp with 16 dp round them and 20 dp between. Its visible area then starts at 88 or 100 dp.

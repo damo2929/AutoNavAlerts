@@ -71,7 +71,7 @@ Open **AutoNavAlerts** on the phone. It opens on **Settings** until setup is don
 2. **Permissions → Allow**, then **Allow all the time**.
 
 Optional, for camera tests (see §4):
-4. **Cameras** tab: enter your PocketGPSWorld login → **Save and test** → **Sync now**.
+3. **Cameras** tab: enter your PocketGPSWorld login → **Save and test** → **Sync now**.
 
 ### 2.4 Start the DHU
 ```bash
@@ -141,7 +141,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
    - **Driving under, at and over the limit (`--limits`):** the posted limit of each road comes from OpenStreetMap (`maxspeed`, one Overpass query over the route's bounding box, retried if Overpass is busy). The car takes turns **under** (limit − 6 mph, at least 10), **at** (the limit) and **over** (limit × 1.1 + 4 mph), changing every `--stint` metres (default 1500); `--pattern` sets the order (default `under,at,over`, e.g. `--pattern over,at`). Only roads within 20 m running the car's way count (not side roads at a junction); with no known limit it keeps the last one. Speed changes ramp at about 1.5 m/s². Each change is logged: `13:03:57   0.0 km  53.37854,-1.46344  limit 30  under -> 24 mph`.
    - **Sheffield → Derby on the A61** (58 km: 41.7 km A61, 15.6 km where it runs with the A38): `--via "-1.46344,53.37854;-1.47367,53.32638;-1.44422,53.27323;-1.42256,53.25212;-1.42389,53.22839;-1.41853,53.20159;-1.41658,53.17270;-1.41308,53.15087;-1.40781,53.12542;-1.39192,53.09387;-1.45958,52.94868;-1.46574,52.93094" --limits --once`. Waypoints were taken from the A61's OSM geometry; a waypoint on the wrong carriageway makes OSRM loop round (check the legs' lengths).
    - **An average-speed zone:** pick a stretch in your own download and drive it with `--via "<start>;<far end>;<start>" --limits --pattern over,at --stint 5000 --once`: through its cameras over the limit, then back through them at it. Keep the waypoints out of the repo (PGW data).
-   - **Driving the app's own route (`--route app`):** set the route in the app (route preview or guidance, DHU up, debug build), then `tools/drive.py --route app --limits --once`. It asks the app for the Navigation SDK's current route (the bench hook `--ez route true`, step 5a, writes `files/bench/route.csv`) and drives exactly that, so the drive never leaves the guided route. Without it the drive follows OSRM's route, which can differ completely from Google's (2026-11-01, a long route: OSRM 136 km by A roads, Google 182 km by motorway), and the SDK keeps rerouting. `--route FILE` drives a saved copy (`lat,lon` per line); keep exported routes out of the repo. Order: route preview → wait for `routeStatus=OK` in `debug-nav` → Go → `drive.py --route app`.
+   - **Driving the app's own route (`--route app`):** set the route in the app (route preview or guidance, DHU up, debug build), then `tools/drive.py --route app --limits --once`. It asks the app for its current route (the bench hook `--ez route true`, step 5a, writes `files/bench/route.csv`) and drives exactly that, so the drive never leaves the guided route. Without it the drive follows OSRM's route, which can differ completely from Google's (2026-11-01, a long route: OSRM 136 km by A roads, Google 182 km by motorway), and the SDK keeps rerouting. `--route FILE` drives a saved copy (`lat,lon` per line); keep exported routes out of the repo. Order: route preview → wait for `routeStatus=OK` in `debug-nav` → Go → `drive.py --route app`.
    - **Route:** fetched once at start from the public OSRM demo router (`router.project-osrm.org`), driving profile, full geometry. Only the waypoints are sent. It's a free demo service: fine for a bench, not for heavy use. "Routing failed" means OSRM couldn't route between the points (usually a waypoint off the road network).
    - **Positions:** every `mph × 0.447 / hz` metres along the route, sent with `adb emu geo fix <lon> <lat> 20 12 <knots>` (altitude 20 m, 12 satellites, speed in knots). The emulator takes no heading. Its `gps` location reports `bear=0.0` (north) on every fix, while the fused one has a bearing worked out from the movement (`dumpsys location`). The app now ignores a GPS bearing more than 60° from the track it has moved along (DESIGN.md §11); before that, every camera on a road heading away from north failed the direction check on the bench. `adb emu geo nmea` is accepted but **ignored** by current emulator images, so NMEA can't add a heading.
    - **Check it's moving:** `adb -e shell dumpsys location | grep 'last location=Location\[gps'` should show the position changing and `vel=` near your speed in m/s (13.4 at 30 mph).
@@ -176,7 +176,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
    - `… --es zoom -2`: like tapping − twice; logcat `Bench: Zoom now 15.5`
    - `… --es banner "'Speed camera'"`: a test alert banner for 8 s; logcat `Bench: Banner at x=… y=… W×H in W×H`
    - `… --ez go true`: presses **Go** on the route preview that's showing (so a script can start guidance), only once its route is there, as the screen does; while it's loading logcat says `Go not pressed: the route … is still loading` and nothing happens (2026-11-01: a Go 0.2 s after the destination started guidance with no route, so no turn card and the car mid-screen). Wait for `Guidance routeStatus=OK` first
-   - `… --ez route true`: writes the Navigation SDK's current route to the app's `files/bench/route.csv` (`lat,lon` per point; logcat `Bench: Route: 1912 points to …`), for `tools/drive.py --route app` (step 5)
+   - `… --ez route true`: writes the app's current route to the app's `files/bench/route.csv` (`lat,lon` per point; logcat `Bench: Route: 1912 points to …`), for `tools/drive.py --route app` (step 5)
    - `… --es tap 40,200`: a tap on the map at that surface pixel, as the host delivers it (the DHU has no tap command); `debug-nav` `Map tap … hit=` says what it hit
    - `… --es import "'Demo fixed cameras.csv'"` and `--es bridges demo_bridges.zip --ei vehicle 310` (files put in `files/bench/`): made-up cameras and low bridges, with the vehicle height in cm. Screenshots for the public use these, never PocketGPSWorld's data (hard rule 6)
    - `… --ez more true` / `--ez records true` / `--ez recents true` / `--ez layers true` / `--ez search true`: opens More / More → Alerts / Recents / More → POI layers (each set with its map icon) / the empty Search screen, for screenshots
@@ -229,6 +229,10 @@ Works on the `eos-a16` emulator with Android Auto 18.3 and microG: the car scree
    printf '\nro.dalvik.vm.isa.arm64=x86_64\nro.enable.native.bridge.exec=1\nro.berberis.version=16.0.0\nro.berberis.flags=accurate-sigsegv\n' >> /system/build.prop
    ```
    Restart. `getprop ro.product.cpu.abilist` must say `x86_64,arm64-v8a`.
+   **After every start** root has to read the translator's files once, or Android Auto closes at once ("unable to open the file /system/bin/arm64/app_process64: Permission denied" in `logcat -b crash`): the overlay `remount` made lets apps at a file only when root has looked at it since the start.
+   ```bash
+   $E root; $E shell 'find /system/bin/arm64 /system/lib64/arm64 -type f -exec head -c1 {} \; >/dev/null'
+   ```
 4. **Install Android Auto**, copied from a phone or from `auto-bench` as in §3 step 2, with `$E install-multiple -r *.apk`.
 5. **Install the three apps it asks for**, keeping eSpeak as the voice:
    ```bash
@@ -240,8 +244,6 @@ Works on the `eos-a16` emulator with Android Auto 18.3 and microG: the car scree
    BENCH_SERIAL=emulator-5562 tools/bench.sh car bench
    ```
    `BENCH_SERIAL` names the emulator when several run; without it `bench.sh` takes the first.
-
-Seen so far: Mapbox's logo is missing from the car map there (ISSUES B32).
 
 ## 4. Test data: getting POIs on your test route
 Alerts only fire for POIs that are **on the road you're driving** (within 40 m of your path in free drive, widening to 12° off-axis beyond 192 m so bends don't lose the 1st alert, or 50 m of the route ahead when navigating) and that **face your direction of travel**. Use one of these:
@@ -272,98 +274,93 @@ Alerts only fire for POIs that are **on the road you're driving** (within 40 m o
 2. On the DHU: **Search** (magnifier) → type a destination a few miles away → pick a result.
 3. On the route preview, press **Simulate** (top right) instead of **Go**.
 4. The car drives the route. The turn cards update, the voice speaks, markers update, and POI alerts fire as you pass them.
-5. Press the dark **X** under the turn card to end the drive early; on arrival guidance ends by itself with a toast. On the DHU, Android Auto's own "auto drive" developer option also starts a simulation if a route is set.
+5. Press **Stop** at the end of the trip, bottom left, to end the drive early; on arrival guidance ends by itself with a toast. On the DHU, Android Auto's own "auto drive" developer option also starts a simulation if a route is set.
 
 > While simulating, the alert engine uses the **simulated** position instead of the phone's GPS. The phone itself stays still.
 
 ---
 
 ## 6. Test checklist
-> **On the `mapbox-navigation` branch** (2026-12-30) this list is being brought over from the Google version, and has not been run in full. Until each row is rewritten:
-> - **Doesn't apply:** S2, S3, S4, U6, U9a, M23, X21 to X23, X32, X32a and §6.10 (Google's key, terms, map view, energy routes and SDK watch).
-> - **Read "Mapbox login" for "key"** in S1, S3a, S5, S6, S8, S9 and S11.
-> - **Layout and names:** where a row names the teal turn card, the speed pill bottom right, the round buttons or the Recents button, the new layout in DESIGN.md §19.5a counts.
-> - **New here:** A17a.
+> Rewritten for the Mapbox version on 2026-12-30, from the code. **Most of it has not been run on this version yet**: CHECKPOINT.md §4 says what has.
 
 Work through these and tick off each expected result. "DHU" means the car screen and "phone" means the AutoNavAlerts phone app.
 
 ### 6.1 Setup and error states
 | # | Steps | Expected |
 |---|---|---|
-| S1 | Phone Settings → Google Maps API key: **Remove** the API key, then open the app on the DHU | The DHU map area shows "Finish setup on your phone: Add your Google Maps API key…" |
-| S2 | Add the key back. Then, in a fresh install, open the DHU before accepting the terms | "…accept the navigation terms" |
-| S3 | Accept the terms, then reopen the app on the DHU | The map loads and follows your position, with traffic shown |
-| S3a | With the DHU showing the set-up card, save the key and accept the terms on the phone; **don't** reconnect. Then Remove the key | The card clears within a second or two and the map loads; after Remove the "Add your Google Maps API key" card comes back, still without a reconnect (DESIGN.md §1.4, owner 2026-10-25) |
-| S4 | Enter a wrong key | "The Maps API key isn't authorised for the Navigation SDK" |
-| S5 | Fresh install (no key saved), open the phone app | No crash. It opens on Settings; **Review and accept** (terms) is greyed out with "Add your Google Maps API key above first". |
-| S6 | Fresh install with no key, open the app on the DHU | No crash. The car screen asks you to add the key on the phone. |
+| S1 | Phone Settings → Mapbox account: **Log out**, then open the app on the DHU | The car says "Finish setup on your phone: Log in to Mapbox in the phone app's Settings." and no map is made |
+| S3 | Log in again on the phone | The map loads and follows your position, with traffic shown |
+| S3a | With the DHU showing the set-up card, log in on the phone; **don't** reconnect. Then log out | The card clears within a second or two and the map loads; after logging out the card comes back, still without a reconnect (DESIGN.md §1.4, owner 2026-10-25) |
+| S5 | Fresh install (not logged in), open the phone app | No crash. It opens on Settings, with **Log in to Mapbox** at the top |
+| S6 | Fresh install, not logged in, open the app on the DHU | No crash. The car screen says to log in on the phone.
+| S6a | Type a wrong token, and one starting `sk.` (made up) | Each is refused in plain words and nothing is saved; a secret one is never sent (DESIGN.md §19.7a) |
 | S7 | Settings → Permissions → **Allow** | The prompts include car speed; the "Car speed" line turns ✓ |
-| S8 | Settings → Backup → **Save settings backup…** → save to Downloads | Toast "Settings backup saved". `adb -e shell cat /sdcard/Download/autonavalerts-settings-*.json` shows `"app": "AutoNavAlerts"`, `"format": 1`, the settings, `secrets` with the Maps key and PGW login, and one entry per camera set. (Don't paste its output anywhere: it has the key.) |
-| S9 | Change a few settings (e.g. Satellite map on, Units km/h), then **Restore from backup…** → pick the file | A dialogue lists the backup's date, "Maps API key: included", "PocketGPSWorld login: included (name)", and "N sets, N match". **Cancel** changes nothing; **Restore** puts the settings back and says "Restored settings, Maps key, PGW login and N camera sets." |
+| S8 | Settings → Backup → **Save settings backup…** → save to Downloads | Toast "Settings backup saved". `adb -e shell cat /sdcard/Download/autonavalerts-settings-*.json` shows `"app": "AutoNavAlerts"`, `"format": 1`, the settings, `secrets` with the Mapbox token and PGW login, and one entry per set. (Don't paste its output anywhere: it has both.) |
+| S9 | Change a few settings (e.g. Satellite map on, Units km/h), then **Restore from backup…** → pick the file | A dialogue lists the backup's date, "Mapbox token: included", "PocketGPSWorld login: included (name)", and "Set settings: N sets, N of them match sets on this phone". **Cancel** changes nothing; **Restore** puts the settings back and says "Restored settings, Mapbox login, PGW login and N sets." |
 | S10 | Restore a file that isn't a backup (any other JSON or text file) | "This isn't an AutoNavAlerts settings backup"; nothing changes |
-| S11 | Fresh install (uninstall/reinstall) → Restore → accept terms → Cameras → download → Restore again | The key and PGW login come back on the first restore (the car map works once terms are accepted); after the download the second restore matches every PGW set |
+| S11 | Fresh install (uninstall/reinstall) → Restore → allow the permissions → Cameras → download → Restore again | Both logins come back on the first restore and the car map works; after the download the second restore matches every PGW set |
 
 ### 6.2 Map, search and guidance
 | # | Steps | Expected |
 |---|---|---|
-| M1 | Drag on the map, then tap **recenter** (⊕) | It pans, then snaps back to following the car, tilted |
+| M1 | Drag on the map, then tap **recentre** (⊕) | It pans, then snaps back to following the car, tilted |
 | M2 | **Zoom +/−**, then a pinch gesture on the DHU | It zooms in and out |
 | M3 | **Search** with the box empty | Recent places are listed (after M5) |
 | M4 | Type 3+ letters | Suggestions appear with distances, nearest first |
-| M5 | Pick a result → preview → **Go** | The preview shows the time, distance and traffic. After Go: a turn card with the manoeuvre icon, distance, road and next step, plus the ETA |
+| M5 | Pick a result → preview → **Go** | The preview shows the time, distance and traffic. After Go: Mapbox's turn at the top left with its lanes, and at the bottom left the time, distance and arrival with Stop |
 | M6 | During guidance, open a media app (§6.5) | The turn info shows in Android Auto's rail/widget |
 | M7 | With the cluster config (§2.4) | The cluster shows the next turn |
-| M8 | Simulate to the end of the route | Guidance ends by itself: a toast "You have arrived at <name>", the turn card and the Stop X go, the strip goes back to Search · Report · Recents · More; `debug-nav`: `Guidance arrived "<name>"` then `stop caller=ARRIVED` (DESIGN.md §8 "Arrival") |
-| M9 | **Recents** (clock icon) → the delete icon on a row (car API 6+) | The row is removed. On older hosts, tap the row → **Remove**. |
-| M10 | **Recents → Clear all → Yes** | All recents are removed; favourites stay |
+| M8 | Simulate to the end of the route | Guidance ends by itself: "You have arrived" is spoken and shown, the turn and the trip with its Stop go; `debug-nav`: `Guidance arrived` then `stop caller=ARRIVED` (DESIGN.md §8 "Arrival") |
+| M9 | Search (empty) → **All recents** → the delete icon on a row (car API 6+) | The row is removed. On older hosts, tap the row → **Remove from recents**. |
+| M10 | All recents → **Clear all recents** → Yes | All recents are removed; favourites stay |
 | M11 | Switch DHU day/night (DHU console `help` lists the command) | The map switches between day and night styles |
 | M13 | Phone Settings → Permissions → **Allow contacts**; add a contact with a Home address (`adb -e shell am start -a android.intent.action.INSERT -t vnd.android.cursor.dir/contact -e name "Test Mum" -e postal "10 Downing Street, London SW1A 2AA"`, then Save) | The Contacts line turns ✓ and **Clear contact locations** appears |
-| M14 | Car → Search → type "test" (or "mum") | "Test Mum" is the first row (contact icon, "Home · 10 Downing Street, London SW1A 2AA"), above the Places results |
+| M14 | Car → Search → type "test" (or "mum") | "Test Mum" is the first row (contact icon, "Home · 10 Downing Street, London SW1A 2AA"), above the places found |
 | M15 | Pick the contact row | Route preview to 10 Downing Street titled "Test Mum (Home)"; Recents now has "Test Mum (Home)" with the address |
-| M16 | Search "test" again | The contact row now shows its distance (the location is cached); picking it doesn't search Places again |
-| M17 | Car → Search (empty) → **Contacts** → type a name | Contacts only, hint "Search your contacts", no Places results |
+| M16 | Search "test" again | The contact row now shows its distance (the location is cached); picking it doesn't look the address up again |
+| M17 | Car → Search (empty) → **Contacts** → type a name | Contacts only, no other places |
 | M18 | A contact address that matches several places with no postcode match (e.g. "High Street") | The list shows "Which address for <name>?" rows; picking one routes there and remembers it |
-| M19 | Revoke contacts in Android settings, then search | No contact rows and no Contacts entry; Places search as before |
-| M12 | During a free drive, restart `tools/drive.py` with a route a few km away | The car map catches up with the car within about 10 s (`debug-nav`: `Map refollow d=…`, and `rebuild d=…` only on the third miss) |
-| M20 | Park (`tools/drive.py --hold 60 --noise 4`), Search → a destination → leave the preview showing for 15 s → **Go** → the car moves | The route **stays** for the whole drive. `debug-nav` shows `watchdog skip (preview)` while the preview is up, then `watchdog skip (guiding)` once moving, and `eco re-ask skip (grace)` (with EV routes on) in the first minute; no `Guidance stop` |
-| M21 | While guiding, tap the **Stop X** under the turn card (`Guidance stop caller=DRIVER`); separately, start a route in **Google Maps** on the DHU (the host stops ours) | Both: the card goes, the action strip goes back to Search · Report · Recents · More; `debug-nav`: `Session hostStopNavigation` then `Guidance stop caller=HOST`. No toast. |
-|     | *Scripted taps on the DHU land ~35 px low near the bottom of the screen: aim the X at `tap 148 985`, not its drawn centre (1014). Verified 2026-10-23: `Session hostStopNavigation` → `Guidance stop caller=HOST`.* | |
-| M22 | Route preview → **Back** without pressing Go; again with **Back** while the preview is still loading | `debug-nav`: `preview abandoned` (and `route request cancelled` for the loading case); no route is left drawn and there's no travel-estimate card |
-| M22a | While guiding, Search → another destination → preview → **Back** | The guided route comes back (same destination, the host's card keeps its X); `debug-nav`: `preview abandoned (restored guided route) dest=<the guided one>` then `routeStatus=OK (restore)`. Repeat with **Go** instead: guidance switches to the new destination |
-| M23 | EV routes on with the Routes API on the key (debug: `--ez ev true --ez tworoutes true`), Go on the energy-efficient route, then drive off it | Within the first 60 s: `eco re-ask skip (grace)`; after the SDK's own reroute: `eco re-ask Ask … RouteStatus OK`. The route **never clears** during the re-ask. |
+| M19 | Revoke contacts in Android settings, then search | No contact rows and no Contacts entry; places are found as before |
+| M12 | During a free drive, restart `tools/drive.py` with a route a few km away | The car map jumps to the car (`debug-nav` `view jump …`) |
+| M20 | Park (`tools/drive.py --hold 60 --noise 4`), Search → a destination → leave the preview showing for 15 s → **Go** → the car moves | The route **stays** for the whole drive; no `Guidance stop` in `debug-nav` |
+| M21 | While guiding, tap **Stop** at the end of the trip, bottom left; separately, start a route in another navigation app on the DHU (the host stops ours) | Both: the turn and the trip go. `debug-nav`: `Guidance stop caller=DRIVER`; and `Session hostStopNavigation` then `Guidance stop caller=HOST` |
+| M22 | Route preview → **Back** without pressing Go; again with **Back** while the preview is still loading | `debug-nav`: `preview abandoned`; no route is left drawn |
+| M22a | While guiding, Search → another destination → preview → **Back** | The guided route is as it was, same destination. Repeat with **Go** instead: guidance switches to the new destination |
 | M24 | Arrive (M8) with a camera report drafted on the way | The arrival toast, then the phone's "N camera reports to check" notification; nothing left on the car screen to clear |
-| M25 | Route → **Go** → the card's **X**, then open **Search** (empty) and **More → Recents** | Both list the destination you just went to; `debug-nav`: `Places remember "<title>"` before the preview closed |
-| M26 | **Voice destination:** tap the **mic** on the search box and say a town (or Assistant: "navigate to <town>") | "Searching…", then a results list or the route preview, or "No results for …". Never a silent empty list. `debug-nav`: `Search submitted/voice len=…` then `Places textSearch n=… status=…`, or `NavigateIntent …` for Assistant |
+| M25 | Route → **Go** → **Stop**, then open **Search** (empty) | It lists the destination you just went to; `debug-nav`: `Guidance Places remember …` |
+| M26 | **Voice destination:** tap the **mic** on the search box and say a town (or Assistant: "navigate to <town>") | A results list or the route preview, or "No results for …". Never a silent empty list. `debug-nav`: `Search submitted len=…` then `Search searchbox n=… status=…`, or `NavigateIntent …` for Assistant |
 | M27 | **Contacts list:** Search (empty) → **Contacts** | A pickable list of contacts with addresses, recently used first then A–Z, within the host's list limit, each row "Name — Home · 12 High St · 3.2 mi". Tapping one locates it and opens the route preview. The last row, **Search contacts…**, opens the typed search (M17). |
 
-| U1 | **Hard rule, after every UI change:** `tools/bench.sh dhu screenshot` during guidance (route → Go → driving) | **Nothing dead on screen, nothing shown twice** (one stop: the Stop X under the turn card, which carries time, distance and arrival; no card at the bottom left, no Stop/Done on the strip; one turn card, one recenter, one speed/limit, one alert surface). None of Google's own map controls is drawn: no bottom-left ETA card with an X, no header, recenter, speedometer, trip bar or limit icon (`debug-nav`: `Map sdkControls off=[…six…] hid=[…]`); only the host's turn card and travel-estimate card, our speed panel, the banner while an alert shows, and our Satellite/+/−/recenter column, each of which works. |
+| U1 | **Hard rule, after every UI change:** `tools/bench.sh dhu screenshot` during guidance (route → Go → driving) | **Nothing dead on screen, nothing shown twice**: one turn (top left), one speed and limit (top centre), one trip with its Stop (bottom left), one road name, one alert surface, and on the right sound, traffic report and overview under Search, camera and More. None of Android Auto's own cards. Mapbox's logo is over the trip (DESIGN.md §19.5a) |
 | U2 | **Hard rule, any screen with a ticker or a collector:** open it with the car parked (`--ez more true`, the home map, Alerts, GPS) and take six screenshots 0.7 s apart (`for i in 1 2 3 4 5 6; do tools/bench.sh dhu screenshot /tmp/s$i.png; sleep 0.7; done`), then diff consecutive pairs | **Every pair identical** (no rows drawn twice or shifted; `debug-nav` shows no refresh churn). A judder once a second means a template is being re-sent with unchanged content: fix it, don't accept it |
-| U3 | Guidance on the DHU (route → Go) | **Turn card** in Google's teal with the road only ("Main Rd / A61"), next step below it; **one white speed pill** bottom-right (limit ring left, speed right, speed amber/red when Google says speeding); **zoom pill** (+ over −) and round recenter under Satellite, all on the right. Tap each half of the pill and recenter: `debug-nav` `Map tap … hit=zoomIn` / `zoomOut` / `recenter` |
-| U4 | `tools/bench.sh dhu night`, then `day` | The map and our buttons follow: dark map with dark grey buttons and white icons by night, light map with white buttons by day; `debug-nav` `Map dark=true` / `false`. Nothing redraws while it holds still (U2) |
-| U5 | Screenshot free drive, then the same spot in guidance, then guidance with `--es banner "'Speed camera'"` | The car arrow is centred across the map at the **same pixel (±10 px)** in free drive and guidance, and sits **above** the alert banner, never under it (DESIGN.md §8 "Where the car sits"). Also **right after a fresh start, before any route**: tilted, car in the same place; `debug-nav` `sdkControls … navUi=false (resume)` then `navUi=true` |
-| U6 | During guidance, `adb logcat -c`, wait 10 s, `adb logcat -d \| grep -c 'Host received new template'` | **About 1 per 10 s** while the shown distance and minutes stay the same (was 11 before 2026-10-23); more only as the cards' text changes |
+| U3 | Guidance on the DHU (route → Go) | Mapbox's turn with the road and its shield, lanes when they matter; the limit in a red ring beside the speed, which is **red over the limit**; the trip and the road's name along the bottom. Tap each button: `debug-nav` `Map tap … hit=sound`, `report`, `overview` |
+| U4 | `tools/bench.sh dhu night`, then `day` | The map and every panel and button follow: dark by night, light by day, the turn too; `debug-nav` `Map dark=true` / `false`. Nothing redraws while it holds still (U2) |
+| U5 | Screenshot free drive, then the same spot in guidance, then guidance with `--es banner "'Speed camera'"` | The car is centred across the map at the **same pixel (±10 px)** in free drive and guidance, and sits **above** the camera alert, never under it (DESIGN.md §8 "Where the car sits"). Also **right after a fresh start, before any route**: tilted, car in the same place |
 | U7 | Free drive past PGW cameras, then a built-in-icon POI with a limit; DHU screenshot | every camera marker (PGW download icon, or the built-in camera icon for a report) is the icon alone, with **no** small limit badge in the corner, and its direction arrow's head shows past the icon; a non-camera POI with a limit keeps its badge; a facing-away camera is dimmed with its arrow (DESIGN.md §7, owner 2026-10-23) |
-| U8 | During guidance and in free drive, tap the Satellite pill, wait 20 s, tap Map | The car stays followed in its place on both map types (DHU screenshots); `debug-nav` has no `followOff` (DESIGN.md §8, owner 2026-10-23) |
-| U9 | During guidance, press the Stop X under the turn card; screenshots before and 1 s and 3 s after | Same zoom, tilt, map type and car place before and after; `debug-nav` has no `watchdog miss` / `refollow` after `Guidance stop` (DESIGN.md §8, owner 2026-10-23) |
+| U8 | During guidance and in free drive, tap the map, then satellite, wait 20 s, and back | The car stays followed in its place on both map types (DHU screenshots); `debug-nav` has no `followOff` (DESIGN.md §8, owner 2026-10-23) |
+| U9 | During guidance, press **Stop**; screenshots before and 1 s and 3 s after | Same zoom, tilt, map type and car place before and after (DESIGN.md §8, owner 2026-10-23) |
 | U10 | Open the DHU's media panel (tap the YouTube Music rail icon) so the map shares the screen; screenshot; close it; screenshot | The car is centred across the map area each time (±10 px of its horizontal middle), same height as before; `debug-nav` shows `visible Rect(…)` changing and the car moving with it (DESIGN.md §8 "Where the car sits", owner 2026-10-23) |
-| U10a | With the media panel up, `tools/bench.sh reload` (Android Auto 18.0 sends no area to a restarted app), a camera alert or `--es banner`, screenshots in free drive and in guidance; again without the media panel | Within 2 s of the map appearing the car is at the horizontal middle of the map shown (±10 px: 688 on the split DHU, 1000 full width), with the Satellite pill, zoom, recenter and speed panel inside the map and the alert card centred on the car; `debug-nav` shows `layout probe opened`, `visible Rect(…)`, `layout probe closed (report)`, then `centre ok` (hard rule 13, DESIGN.md §8 "The car centres itself") |
-| U9a | During guidance on a long bench drive along the app's own route (route preview → `routeStatus=OK` → Go → `tools/drive.py --route app --limits --hz 1 --once`, a destination 100 mi away), watch for ten minutes or check the arrow's place in a screenshot every few seconds | The car never leaves its spot (within a tenth of the screen each way) for more than ~10 s: when the SDK drops its guidance camera, `debug-nav` shows `watchdog miss` then `refollow … zoom=…` and the car is back in place; `watchdog skip (in place)` otherwise. A reroute or a new route while guiding logs `sdkControls … (route)` and the car stays in place. Every SDK camera event is logged with our last camera call: `Map sdkFollow started|stopped after=<reason> <n>ms` and `Map sdkNavUi on|off …`; a `sdkFollow stopped` while we were following, a few ms after one of our calls, names that call as the cause (2026-11-01) (DESIGN.md §8 "Follow watchdog", owner 2026-10-24, amended 2026-11-01: on 2026-11-01 the car drifted from y≈876 to 228 before the old test noticed) |
-| U12 | Free drive on the motorway at 55 mph (`drive.py`), screenshot; set the same destination, Go, screenshot at the same spot; press − twice, screenshot; the Stop X, screenshot | The road scale and the car's pixel are the same with and without the route (zoom 16 both: the SDK's guidance auto-zoom can't change it) and `debug-nav` `view` lines show `zoom=16.0!` (locked) while following; after − − both guidance and free drive show the same wider view at `zoom=14.0!`; the route preview's overview still zooms out (lock lifted); the X leaves the view as it was; recenter after a pan comes back at the chosen zoom, not 16 (DESIGN.md §8 "One view with and without a route", owner 2026-10-24) |
+| U10a | With the media panel up, `tools/bench.sh reload` (Android Auto 18.0 sends no area to a restarted app), a camera alert or `--es banner`, screenshots in free drive and in guidance; again without the media panel | Within 2 s of the map appearing the car is at the horizontal middle of the map shown (±10 px: 688 on the split DHU, 1000 full width), with every panel and button of ours inside the map and the alert on the car's middle where it fits; `debug-nav` shows `layout probe opened`, `visible Rect(…)`, `layout probe closed (report)`, then `centre ok` (hard rule 13, DESIGN.md §8 "The car centres itself") |
+| U9a | During guidance on a long bench drive along the app's own route (`tools/drive.py --route app --limits --hz 1 --once`), check the car's place in a screenshot every few seconds for ten minutes | The car never leaves its spot (within a tenth of the screen each way), reroutes included; `debug-nav` has no `centre again`
+| U9a | Start the car screen with no position yet, at 800×480, the MG's size and 1080p | The whole UK in the visible part of the map, then the car at once with the first position (DESIGN.md §19.5). Passed 2026-12-30 at all three, with the music card |
+| U9c | With the music card beside the map: open More and go back, twice; the same with Search | Mapbox's logo is at the bottom left of the visible map each time, beside its copyright text (DESIGN.md §19.5). Passed 2026-12-30 at 1080p |
+| U9b | Open Search, More and the camera list and come back, six screenshots 0.5 s apart from the moment the map is back | The map faces the way the car goes from its first picture, and doesn't turn. The same after a minute parked: the last direction (DESIGN.md §19.5, owner 2026-12-30) |
+| U12 | Free drive on the motorway at 55 mph (`drive.py`), screenshot; set the same destination, Go, screenshot at the same spot; tap the map and press − twice, screenshot; Stop, screenshot | The road scale and the car's pixel are the same with and without the route; after − − both show the same wider view; the route preview shows the whole route; Stop leaves the view as it was; recentre after a pan comes back at the chosen zoom (DESIGN.md §8 "One view with and without a route", owner 2026-10-24) |
 | U13 | **Right-hand drive, the default** (`tools/bench.sh car mg`, the owner's car's screen). Free drive, a route preview and guidance, each full width and beside the media panel; open and close the panel in free drive and during guidance; then eight fresh connections, every other one after `am force-stop uk.damiendye.autonav`. Then once with `BENCH_DRIVER=left` | The car is at the middle of the map shown every time (±16 px): **1203** beside the panel (map 630–1776), **894** full width (12–1776). `debug-nav`: beside the panel `panel Span(left=630, right=1776)`, `layout probe opened (…)` at most once per change of layout, then `centre ok x=1203`. Judge by the screenshot and the last `visible Rect`, not by `centre ok` alone: it measures against the app's own idea of the middle (hard rule 13, DESIGN.md §8 "The car centres itself" 6) |
-| U14 | **Any screen size** (owner, 2026-12-26): `tools/bench.sh car` at `800x480@160`, `1280x720@160`, `mg` and `1920x1080@120` (1080p is the largest size taken; owner, 2026-12-26); free drive and then guidance on each, moving, a screenshot a second for half a minute | On each the car is at the same pixel (±10) in free drive and in guidance, in the middle of the map shown, just above where the alert banner shows, and stays there while the map moves; no two of our buttons and panels overlap, recenter and the speed panel above all (DESIGN.md §1.3, §8 "The car's height is the same") |
-| U15 | **Mandatory with every car-screen change: light and dark** (owner, 2026-12-26; the car goes dark when its headlights come on). Moving, on a route: `tools/bench.sh dhu day`, screenshot, `dhu night`, screenshot; the same in free drive, switching both ways | The map and the host's buttons change colour, and all of ours with them (Satellite, zoom, recenter, Stop X: white with dark icons by day, dark with white icons by night), on the first picture after opening too; the alert and the turn card stay readable; the car is at the same pixel (±10) before and after each switch, with no rebuild in `debug-nav` (DESIGN.md §8, §15.3) |
-| U16 | **Mandatory with every car-screen change: with and without the music card** (owner, 2026-12-26), at `800x480@160`, `mg` and `1920x1080@160`. Android Auto's layout button (the four dots or tiles on its bar) opens and closes the card. In each: free drive and a route, light and dark (U15), with a camera alert up | The car is in the middle of the map's own part (±16 px; the middle of the last `visible Rect` with no card of ours up) and just above the alert; the alert, speed panel, buttons and Stop X all lie inside that part and none overlaps another (DESIGN.md §8, §12.1, §15.3) |
+| U14 | **Any screen size** (owner, 2026-12-26): `tools/bench.sh car` at `800x480@160`, `1280x720@160`, `mg` and `1920x1080@120` (1080p is the largest size taken; owner, 2026-12-26); free drive and then guidance on each, moving, a screenshot a second for half a minute | On each the car is at the same pixel (±10) in free drive and in guidance, in the middle of the map shown, just above where the alert banner shows, and stays there while the map moves; no two of our buttons and panels overlap (DESIGN.md §1.3, §8 "The car's height is the same") |
+| U15 | **Mandatory with every car-screen change: light and dark** (owner, 2026-12-26; the car goes dark when its headlights come on). Moving, on a route: `tools/bench.sh dhu day`, screenshot, `dhu night`, screenshot; the same in free drive, switching both ways | The map and the host's buttons change colour, and all of ours with them, on the first picture after opening too; the alert and the turn stay readable; the car is at the same pixel (±10) before and after each switch, with no rebuild in `debug-nav` (DESIGN.md §8, §15.3) |
+| U16 | **Mandatory with every car-screen change: with and without the music card** (owner, 2026-12-26), at `800x480@160`, `mg` and `1920x1080@160`. Android Auto's layout button (the four dots or tiles on its bar) opens and closes the card. In each: free drive and a route, light and dark (U15), with a camera alert up | The car is in the middle of the map's own part (±16 px; the middle of the last `visible Rect` with no card of ours up) and just above the alert; the alert, the panels and the buttons all lie inside that part and none overlaps another (DESIGN.md §8, §12.1, §15.3) |
 | U17 | **Every button, at `800x480@160`, `mg` and `1920x1080@160`, light and dark, map alone and beside the music card** (owner, 2026-12-30) | Search, camera report, the 3 dots, sound, traffic report and overview are one size and shape, light by day and dark at night, none overlapping; after a tap on the map satellite, + and − stand in a second column. Each tap is in `debug-nav` (`tap … hit=…`), the first one too unless the map is the smaller half (ISSUES L9) |
 | U18 | On a route, at 25 mph into a turn, a picture every 3 s | The car stays at the same place on the screen right up to the turn, above the alert |
-| U11 | With the media panel up, set a destination (route preview); screenshot. Then Go and Simulate (guidance); screenshot. Close the media panel; screenshot; open it again | The car stays at the horizontal middle of the map panel (±10 px: 688 on the split DHU, 1000 full width) with the host's route card, turn card and travel-estimate card floating over the map; `debug-nav` shows `panel Rect(…) card=false` when the panel changes and `card=true inset=…` with the panel unchanged when a card comes up (DESIGN.md §8 "The host's cards never push the car", owner 2026-10-23) |
+| U11 | With the media panel up, set a destination (route preview); screenshot. Then Go and Simulate (guidance); screenshot. Close the media panel; screenshot; open it again | The car stays at the horizontal middle of the map's own part (±10 px); the preview shows the whole route in what the host's card leaves free |
 
 ### 6.3 POI alerts (simulate past test POIs from §4)
 | # | Steps | Expected |
 |---|---|---|
 | A1 | Drive towards a camera facing your direction | **Passing alert** 5 to 6 s before the camera at your current speed, at least 50 yd (67 m at 30 mph, 156 m at 70 mph, and up to one fix more; owner 2026-12-26, it was 3 s), its words finished before the camera; **2nd alert** passing + 7.5 s (at least 142 m / 155 yd; ~391 m at 70 mph), **1st alert** passing + 15 s (at least 242 m / 265 yd; ~626 m at 70 mph). An average-speed zone still opens and closes at its cameras. `alert-debug`: `stage FIRST poi=… d=… spd=… expectedD=…` with `d` matching speed × seconds, then `Tts … spoken`. Each is a card on the DHU and a spoken alert. |
-| A2 | Look at the alert | A banner at the **bottom centre** of the map, clear of the speed panel, that fades in without sliding: the POI icon, the text from the set's template, the distance and the limit, and a progress bar |
-| A2a | Let the 2nd and passing alerts fire for the same camera | The same banner updates in place; it goes after 8 s (7 s for passing) |
-| A2b | Tap the banner | It's dismissed |
+| A2 | Look at the alert | At the **bottom** of the map, on the car's middle where it fits beside the trip and the road's name: the POI icon, the text from the set's template and, under it, the distance and the limit. It comes in place, with no slide |
+| A2a | Let the 2nd and passing alerts fire for the same camera | The same alert changes in place; it goes after 8 s (7 s for passing) |
+| A2b | Tap the alert | It's dismissed |
 | A3 | Set editor: change the 1st alert to "Distance 800 yd", save, drive again | The 1st alert now fires at about 800 yd |
 | A4 | Set editor: switch the **2nd alert** off | Only the 1st and passing alerts fire |
 | A5 | Set editor: turn **Sound** off | Cards only. **No** speech, and no passing alert. |
@@ -377,7 +374,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | A9d | Drive a southbound or westbound road on the emulator | Cameras still alert. The emulator's GPS reports bearing 0 on every fix; the app now uses the track instead (DESIGN.md §11). Before this fix, nothing alerted unless you were heading roughly north. |
 | A10 | Over-limit: with the default **−0.1%**, drive at or just over a camera's limit (higher simulate speed) | "…you are over the limit" is added to the spoken alert |
 | A11 | Settings → **Voice** off | Cards still show, **including the passing card**, with no speech; `alert-debug` has the stages with `spoken=false reason=mute` |
-| A12 | DHU **More → Mute alerts for 30 min** | Silent cards, the passing card included. **Unmute** restores speech. |
+| A12 | The **sound** button on the map | Silent cards for 30 minutes, the passing card included. Tap it again: speech is back. |
 | A13 | Before the map has loaded (e.g. right after opening the app), an alert fires | Android Auto's own alert card is used instead, with **Dismiss** and **Mute 30 min**; **Mute 30 min** silences only that set |
 | A14 | **More → POI layers**, parked: switch a set off. Then `tools/bench.sh dhu "restrict all"` and tap it again; `restrict none`, open it, and start `tools/drive.py` | Its markers disappear and its alerts stop. Restricted: "Not available while driving". Driving off: the page closes to More |
 | A15 | Capture a camera (the button, then a type), then keep driving past the spot | **No** "My reports now" alert on this pass (it's quiet until you're 300 m away); on a later pass it alerts normally |
@@ -389,59 +386,55 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | A20 | A straight road at 30 mph with `--noise 6` | All three stages still fire, and there's no `suppressed reason=direction` for a camera facing our way on a straight road |
 | A21 | Settings → Alerts → **Alert lead time** 30 s, drive at 50 mph | FIRST at about 30 s ahead (≈ 670 m, `expectedD` agrees), SECOND at about 15 s (≈ 335 m); back at 15 s, A1's distances return |
 | A22 | Two cameras facing our way **less than 200 m apart** | **Four** stage events (FIRST and SECOND for the second camera may be clamped together), all `spoken=true` within 8 s; nothing lost in `Tts`: a stage cut off by a PASSING shows `cutIn` and is then spoken, `replaced` or `dropped reason=stale` (A27) |
-| A23 | Mute (More → Mute, or Voice off), then pass a camera | The **passing card** still shows; nothing is spoken (`spoken=false reason=mute`) |
+| A23 | Mute (the sound button, or Voice off), then pass a camera | The **passing card** still shows; nothing is spoken (`spoken=false reason=mute`) |
 | A24 | Markers on the DHU, zoomed in on a mix of cameras (screenshot) | Every camera **with a bearing** shows an arrow pointing the way the data file gives (ONE_WAY single-headed, BOTH double-headed, rotating with the map); cameras **without** a bearing have none |
-| A25 | **One voice** (DESIGN.md §12.3): a guided drive past a camera | The directions and the alerts are the **same voice**, the phone's default TTS voice (change it in Android's text-to-speech settings and both change). Google's own voice is silent: `debug-nav` `Directions start`, then `Directions say kind=prepare … text="In 300 yards, turn …"` and `kind=now`; `alert-debug` `Tts ready … voice=<the phone's default>` and `Tts start GUIDANCE`; no new folder under `Android/data/uk.damiendye.autonav/testdata/voice/` |
-| A26 | **Directions timing**: town (30 mph) and fast road (60–70 mph) turns; a long straight; a reroute; More → Mute; a camera PASSING at a turn; TTS disabled (Android Settings → text-to-speech: no engine, or the engine's app disabled) | Town: "In 300 yards, …" then the instruction about 5 s before the turn; fast road: "In half a mile, …"; a step over 3 km starts with "Continue for N miles"; nothing while rerouting; Mute silences the cameras, not the directions; PASSING is spoken first and the direction straight after (or dropped as stale once past); arrival says "You have arrived". With TTS broken: `Directions fallback sdkVoice reason=` and Google's own voice speaks the directions |
+| A25 | **One voice** (DESIGN.md §12.3): a guided drive past a camera | The directions and the alerts are the **same voice**, the phone's default (change it in Android's text-to-speech settings and both change). `debug-nav` `Directions start`, then `Directions say kind=prepare … text="In 300 yards, turn …"` and `kind=now`; `alert-debug` `Tts ready … voice=<the phone's default>` and `Tts start GUIDANCE` |
+| A26 | **Directions timing**: town (30 mph) and fast road (60–70 mph) turns; a long straight; a reroute; the sound button; a camera PASSING at a turn; no speech engine (A26a) | Town: "In 300 yards, …" then the instruction about 5 s before the turn; fast road: "In half a mile, …"; a step over 3 km starts with "Continue for N miles"; nothing while rerouting; Mute silences the cameras, not the directions; PASSING is spoken first and the direction straight after (or dropped as stale once past); arrival says "You have arrived". With no speech: `Directions off reason=ttsUnhealthy`, and the turn still shows |
 | A26a | **No speech engine** (DESIGN.md §12.3): turn it off with `adb shell pm disable-user --user 0 com.google.android.tts`, `tools/bench.sh reload`, then pass a camera. Turn it back on with `pm enable` | No crash. The car says "No speech engine on your phone. Alerts will show and beep." once; the phone's Settings has a red **Speech** card. The alert shows and beeps. After turning it on, the voice is back within a minute and the card goes |
-| A27 | **Two alerts at once** (`tools/scenario.sh two-cameras`; DESIGN.md §12.1, §12.3, owner 2026-12-24): one camera's PASSING comes while the next one's 1st or 2nd is being spoken. Repeat with More → Mute, and on a route with a direction being spoken | The passing alert is spoken **at once** (`Tts cutIn … by=PASSING`, then `start PASSING`), and the cut-off alert is said again after it, or `dropped reason=stale`. A DHU screenshot burst shows the passing card first, never covered by the other camera's, then the other card as its words start. Muted: the same order with no speech, the passing card for its full 5 s |
+| A27 | **Two alerts at once** (`tools/scenario.sh two-cameras`; DESIGN.md §12.1, §12.3, owner 2026-12-24): one camera's PASSING comes while the next one's 1st or 2nd is being spoken. Repeat muted (the sound button), and on a route with a direction being spoken | The passing alert is spoken **at once** (`Tts cutIn … by=PASSING`, then `start PASSING`), and the cut-off alert is said again after it, or `dropped reason=stale`. A DHU screenshot burst shows the passing card first, never covered by the other camera's, then the other card as its words start. Muted: the same order with no speech, the passing card for its full 7 s |
 
 ### 6.4 Map extras
 | # | Steps | Expected |
 |---|---|---|
 | X1 | Zoom to 11 or closer near POIs | Markers with icons and speed badges. Up to 200, nearest first. |
 | X2 | Watch markers during the drive | Cameras **ahead** facing you are full colour, others faded, and the one being alerted is **larger with a red halo**. They update on every GPS fix. |
-| X3 | Speed panel (bottom-right corner) | Your speed in mph or km/h, updating smoothly. It's the car's speedometer figure when the car provides speed (§6.4a). |
-| X4 | Go over the road limit | The panel turns **amber** (5% over) or **red** (10% over), and Google's limit sign appears (it stays for 60 s) |
-| X5 | During a camera alert, under the limit | The camera's limit appears with a small **blue dot** |
+| X3 | The speed, top centre | Your speed in mph or km/h, updating smoothly. It's the car's speedometer figure when the car provides speed (§6.4a). |
+| X4 | Go over the road limit | The speed turns **red**; the limit stays beside it |
+| X5 | During a camera alert, on a road with no known limit | The camera's limit appears |
 | X6 | Settings → Speed panel off | The panel disappears |
 | X7 | **More → GPS**, parked and moving | "Requested 1 Hz" at every speed (`debug-nav` `Location request interval=1000ms min=0`, once at start; the phone's own rate, faster fixes accepted, DESIGN.md §10.2 owner 2026-10-24). "Actual" shows what's delivered (about 5 Hz with `tools/drive.py`'s default `--hz 5`). |
 | X8 | Phone Settings | There is no GPS rate card; the car's More → GPS row shows 1 Hz requested and the actual rate delivered |
-| X9 | Look at the top right of the car map | A dark **Satellite** pill in the corner, and under it a column of round **+**, **−** and **recenter** buttons. Nothing at the bottom right (the host's map strip keeps only Pan, shown for rotary/touchpad cars). |
+| X9 | Look at the right of the car map | Search, camera and More along the top; under them sound and traffic report (overview while guiding, recentre once panned). Nothing of ours at the bottom right but the road's name |
 | X10 | Tap the map, then the **satellite** button | The map switches to satellite imagery with road names; tap again to switch back. `debug-nav` has `tap … hit=satellite`. The phone's Settings switch and More's first row follow. |
-| X11 | While driving, tap **−** a few times (or pinch out), wait 30 s, then **recenter** | The map stays at your zoom and keeps following the car (it doesn't zoom itself back in); recenter hands the zoom back to the SDK. Debug: `--es zoom -3`, then `--es zoom 0` every few seconds: logcat "Zoom now" stays the same |
-| X12 | Tap the map so the action strip (search, report…) shows | The column isn't covered; it moves down while the strip shows (logcat "Visible area Rect(…)") |
-| X14 | Road map while following, then **+** as far as it goes, then Satellite | Traffic colours (green/amber/red) on the roads at every zoom, and the same roads coloured on both map types; the map stops zooming in at 17 (debug: `adb -e shell am broadcast -a io.autonav.alerts.BENCH -p uk.damiendye.autonav --es zoom 3`, logcat "Zoom now 17.0") |
+| X11 | While driving, tap the map, then **−** a few times, wait 30 s | The map stays at your zoom and keeps following the car. Debug: `--es zoom -3` |
+| X12 | Tap the bare map | Satellite, + and − come for 8 s in a second column, over nothing else, and go again |
+| X14 | Road map while following, then **+** as far as it goes, then Satellite | Traffic colours (green/amber/red) on the roads at every zoom, and the same roads coloured on both map types; the map stops zooming in at 17.5 (debug: `adb -e shell am broadcast -a io.autonav.alerts.BENCH -p uk.damiendye.autonav --es zoom 3`) |
 | X13 | More → **Change to satellite view**, then More → **Change to map view** | Same as X10. Each tap goes back to the map, and the row names the view you are not on |
-| X19 | Open the car map right after connecting (before touching anything), then show/hide the action strip | **Hard rule:** the Satellite pill, +, − and recenter are on the right edge under the action strip from the first frame; nothing of ours is on the left |
-| X20 | More → **Route options**: Avoid tolls on (default), Energy-efficient off → route somewhere with a toll road on the fastest way (e.g. the M6 Toll) | The route goes round the toll road |
-| X21 | Energy-efficient routes on, key **without** the Routes API (debug: `--ez ev true`, then `--es geo "52.9225,-1.4746"`) | The preview shows the fastest route and "Fastest route (energy-efficient routing isn't available: turn on the Routes API …)"; logcat `EcoRoutes: Routes API 403` |
-| X22 | Same with the Routes API on the key (re-run Create a key) | The preview lists **Fastest** and **Energy-efficient (EV)** with their times and distances (or one "Fastest and most efficient" row), the energy-efficient one selected; logcat `Guidance: Route choices: …` |
-| X23 | In that preview, select **Fastest**, then **Energy-efficient** again, then Go | The selected row has a green tick icon (the other an empty circle), each row shows its traffic ("light/busy/heavy +N min") and projected queues ("queue in N min" or "no queues"), with the route name on the title line beside the time; debug `--ez tworoutes true` shows two rows even when Google returns one route, and the button reads **Go · Fastest** / **Go · Energy-efficient** to match; the map's route changes with the selection; guidance follows the selected one; off-route on the energy-efficient route, a new energy-efficient route comes back within a minute |
-| X24 | Energy-efficient **off**, Routes API on the key, preview a long route with obvious choices (town to town, 100 miles or more) | Google's alternatives listed under **Fastest via …** as **Via <road>** (three rows at most, each naming its main road), Fastest selected; picking one moves the map's route and the button reads **Go · Via <road>**; with the option on, Fastest via … · Energy-efficient via … · Via …; a route with one sensible way shows one row; without the Routes API on the key the SDK's single route, no note, `debug-nav` `routes status=unavailable` (DESIGN §8.3a) |
-| X27 | Speed panel parked on a road (no heading), and on open ground with no road | On the road its limit shows (e.g. 20 with the grey dot); with no road the sign shows "–" in a grey ring: the sign is always next to the speed |
+| X19 | Open the car map right after connecting (before touching anything) | **Hard rule:** every button is on the right, under the host's More, from the first picture; on the left only the turn, the trip with Stop, and Mapbox's logo |
+| X20 | More → **Route options**: Avoid tolls on (default) → route somewhere with a toll road on the fastest way (e.g. the M6 Toll) | The route goes round the toll road. Off: it takes it
+| X20a | Turn on several options at once, motorways too, and preview a long route | The route changes with them; when it can't avoid all, the preview says "Can't avoid everything you chose" (DESIGN.md §19.6e) |
+| X23 | In a preview with two or three routes, pick another, then Go | The picked row has a green tick (the others an empty circle), each row its traffic and queues, with the route's name on the title line; the map's route changes with it and guidance follows it |
+| X24 | Preview a long route with obvious choices (town to town, 100 miles or more) | Up to three rows, each naming its main road, the fastest picked; a route with one sensible way shows one
+| X25 | The traffic report button | Six rows; Back sends nothing. **Never pick one on the bench**: it would go to Mapbox (DESIGN.md §19.5b). With "Share usage statistics" off, a message instead of the list |
+| X27 | Parked on a road, and on open ground with no road | On the road its limit shows; with no road the sign shows "–": the sign is always next to the speed |
 | X28 | Random roads (debug: `--ei osmcheck 1000 --el seed 42`) | logcat `Bench: OSM check: N random road pieces; facing along N, facing back N, standing still N` (all equal). Bench 2026-10-12: 822 of 822 each way |
-| X29 | Drive a long route with motorway and towns (`tools/drive.py --via "LON,LAT;LON,LAT" --mph 60 --once`) | logcat `NavSession: Panel limit …` lines follow the roads (30/40 in towns, 70 on the M40, 50 on the A40/A4 sections…); "–" only where OSM has no limit, and never blinking at junctions |
+| X29 | Drive a long route with motorway and towns (`tools/drive.py --via "LON,LAT;LON,LAT" --mph 60 --once`) | logcat `NavSession: Panel limit …` lines follow the roads; "–" only where neither Mapbox nor OpenStreetMap has a limit, and never blinking at junctions. `Limits` lines show where the two differ (DESIGN.md §19.6c) |
 | X30 | Same drive; watch a stretch with a pending mobile site that faces the other way and turn on map display for "PGW pending mobile sites" | The westbound-only camera isn't drawn while we drive the other way past it (and doesn't alert); cameras for our direction, and those on other roads, are still drawn. Core test `camerasForTheOtherWayOnOurRoadAreFacingAway` |
-| X31 | Any camera alert on the car map | Banner at the bottom centre; icon and text centred together inside it |
-| X32 | **Release build on a real phone** (`assembleRelease`, `adb install -r`): Settings → **Create a key with my Google account**, sign in with a test-user account | The key is created in the user's own project and "✓ Your key is saved" shows; the app keeps running afterwards (a shrunk Navigation SDK crashed here on 2026-10-12 before the ProGuard keep rules) |
-| X32a | Debug build on the emulator, an account that once granted the app other scopes (the Data Portability attempt): Settings → **Create a key with my Google account** | Google's account picker and consent for `cloud-platform` alone; no "Access blocked: Authorisation error / Incremental auth is not allowed" page (DESIGN.md §13.1, 2026-10-23) |
 | X15 | Settings → Speed limits → **Download speed limits for the UK** on mobile data only | "Waiting for Wi-Fi"; nothing downloads (on the emulator, `adb -e shell svc wifi enable` to let it start) |
 | X16 | Same, on Wi-Fi (debug: `adb -e shell am broadcast -a io.autonav.alerts.BENCH -p uk.damiendye.autonav --es osm download`) | Notification and card show `Wales/Scotland/Northern Ireland/England: … · X of 1067 MB`; logcat `OsmLimits` "Wales done", "Scotland done", "Northern Ireland done", "England done", "Speed limits ready: 1326619 roads, 29 MB, data from 2026-10-11"; the card then says **Update speed limits** with the date, roads and size |
 | X16a | **Release build**, on Wi-Fi: press **Download** / **Update speed limits** in Settings (before every Play upload) | The card leaves "Waiting for Wi-Fi" within seconds and the download finishes as in X16. Release only: from 2026-10-25 to 2026-12-24 the job failed there and worked in debug builds (DESIGN §8.4a) |
-| X17 | Drive a road where Google gives no limit and no camera is near | The panel shows the OSM limit with a grey dot; turning **Show OpenStreetMap limits** off removes it |
+| X17 | Drive a road where Mapbox gives no limit and no camera is near | The OpenStreetMap limit shows; turning **Show OpenStreetMap limits** off removes it |
 | X15a | **Download on Wi-Fi only** off, then Download on mobile data only (emulator: `adb -e shell svc wifi disable`; debug: `--es osm download-any`) | It starts at once over mobile data; the note under the button warns about the allowance |
 | X18 | **Delete downloaded limits**; Cancel during a download | The file goes and the card offers Download again; Cancel stops the job and the old file (if any) is unchanged |
 | X33 | **More → GPS**, left open while `tools/drive.py` runs, then with the car parked | The row **updates once a second** without reopening: requested/actual Hz, engine speed and dial speed with their sources, heading and its source. Parked, with nothing changing, the list **holds still**: no once-a-second flicker of the rows (the template is only re-sent when a line changed). **Driving, the unchanged rows may fade at a change but never move** (a burst of 90 DHU screenshots 0.1 s apart; DESIGN §8 "no shake") |
 | X34 | `tools/drive.py --hz 5 --rate-jitter --dropout 3,45` | More → GPS "Actual" and the `debug-nav` `Location fix … hz=` samples agree with the real rate; each 3 s dropout gives a `Location gap ms=…` line of about 3000 |
-| X35 | Limit change ahead on the A61 drive (OSM limits downloaded, X15–X17; `--limits`) | `alert-debug`: `limitAhead new=… d=… via=road` about **300–400 m** before each change the panel later shows, the **limit-change marker** on the map at the change (DHU screenshot: the new number in a white, red-ringed round sign on the road ahead, told apart from a camera icon near it, no chevron on the speed panel; six frames 0.7 s apart while parked near a change are identical, U2), then `limitChanged 50→30` when the panel flips, and "Speed limit changes to thirty ahead" spoken **once** per change. With a route set, the lines say `via=route`. |
+| X35 | Limit change ahead on a drive with `--limits` | `alert-debug`: `limitAhead new=… d=… via=…` before each change the panel later shows, the limit in a white, red-ringed round sign on the road ahead (six frames 0.7 s apart while parked near a change are identical, U2), then `limitChanged 50→30` when the panel flips, and "Speed limit changes to thirty ahead" spoken **once** per change. Turning onto a road with another limit: "Speed limit thirty" (`limitTurnedInto`) |
 
 ### 6.4b Fuel type and EV mode (DESIGN.md §10.6b)
 | # | Do | Expect |
 |---|---|---|
-| F1 | Settings → Permissions → **Allow**, then connect the DHU set to an electric car | `debug-nav`: `CarData fuel types=[10] … fuel=ELECTRIC`; More → Route options shows Energy-efficient routes on |
-| F2 | Turn it off, disconnect, connect again | Still off |
-| F2a | Settings → Vehicle → Fuel type **Petrol**, with that DHU connected | "Your car says Electric, so that is used."; Energy-efficient routes unchanged. With a DHU that reports no fuel, the setting decides |
+| F1 | Settings → Permissions → **Allow**, then connect the DHU set to an electric car | `debug-nav`: `CarData fuel types=[10] … fuel=ELECTRIC`; Settings → Vehicle says "Your car says Electric, so that is used." |
+| F2a | Settings → Vehicle → Fuel type **Petrol**, with that DHU connected | Still "Your car says Electric, so that is used." With a DHU that reports no fuel, the setting decides |
 | F3 | In each real car | Note whether the car reports a fuel at all: `CarData fuel types=…` or `status=` |
 
 ### 6.4c A new vehicle's height (DESIGN.md §6.5a)
@@ -460,12 +453,12 @@ The first DHU connection of a fresh install asks; answer it once before other ch
 | C1 | DHU started with `default_sensors.ini`, no simulation running | **More → GPS** shows "Location from car · speed from car". The speed panel shows the speed the DHU reports. (Change the DHU's speed and location with its console; type `help` for the sensor commands.) |
 | C2 | Settings → **Speed and location source → Phone only** | **More → GPS** shows "Location from phone · speed from phone" |
 | C3 | DHU with the default config (no sensors) | Falls back: "Location from phone · speed from phone" |
-| C3a | With car GPS in use, look at the log (`debug-nav` `Location …` lines, or `adb logcat -s AdaptiveLocation` on the emulator) | The phone stays at "Requested 10 Hz" as the backup. Quit the DHU sensor feed or switch to Phone only: within about 2 s phone fixes drive the alerts again (`Location source car→phone`, `track reset reason=handover`). |
+| C3a | With car GPS in use, look at the log (`debug-nav` `Location …` lines) | The phone stays at "Requested 1 Hz" as the backup. Quit the DHU sensor feed or switch to Phone only: within about 3 s phone fixes drive the alerts again (`Location source car→phone`, `TRACK_RESET reason=`). |
 | C3b | Set the DHU's car location onto a road with a test camera, then move it along the road | Alerts fire from the car's position |
 | C4 | Car speed at 50+ mph (DHU sensor) | **More → GPS** shows "Requested 1 Hz" (the phone's own rate, whatever the speed) and "speed from car" matching the DHU's figure |
 | C5 | During a **Simulate** drive | The simulated speed is used (car speed is ignored), so alerts follow the simulated car |
-| C6 | Put the car's GPS **1 km from the phone's**: `tools/bench.sh dhu "location <lat> <lon> 5 20 0 0"` while `tools/drive.py` moves the emulator | **More → GPS** says location from car; the map keeps following the SDK's (phone) position with **no** refollow or rebuild: `debug-nav` `watchdog skip (sdk fix agrees)` |
-| C7 | `tools/scenario.sh handover` (car feed dropping 5 s every 60 s) | `Location source car→phone` within 2 s of each dropout and `phone→car` when it returns, each with a `track reset reason=handover`; the speed panel and alerts never stall |
+| C6 | Put the car's GPS **1 km from the phone's**: `tools/bench.sh dhu "location <lat> <lon> 5 20 0 0"` while `tools/drive.py` moves the emulator | **More → GPS** says location from car; the map and the alerts both follow the car's position (DESIGN.md §19.4) |
+| C7 | `tools/scenario.sh handover` (car feed dropping 5 s every 60 s) | `Location source car→phone` within 2 s of each dropout and `phone→car` when it returns, each with a `TRACK_RESET`; the speed panel and alerts never stall |
 
 In a real car: compare the speed panel with your dashboard (they should match), and check **More → GPS** says "Speed from car".
 
@@ -474,7 +467,7 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 |---|---|---|
 | D1 | On the DHU, start music (YouTube Music or Spotify on the phone) while navigating, on `default_1080p.ini` | Split screen: the map stays visible with a media card beside it. The car marker and turn card aren't covered. |
 | D2 | A POI alert during music | The music **ducks** (gets quieter) during speech and **doesn't pause**, then returns to full volume |
-| D3 | An alert at the same moment as a Google turn instruction | The turn instruction plays first. Our alert follows (passing alerts wait at most 1 s). |
+| D3 | An alert at the same moment as a direction | The direction plays first, then a 1st or 2nd alert; a passing alert cuts in at once and the direction is said again after it |
 | D4 | Make the media app full screen, then pass a camera | The alert appears as a **notification card** over the media screen, with speech |
 | D5 | Narrow screen (`default.ini`) and portrait layouts | Everything stays usable; the speed panel stays inside the visible area |
 
@@ -505,7 +498,7 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | I3 | Import a CSV and set the columns | The preview shows the first rows; the import reports its count |
 | I4 | A file with >20% bad rows | "Import failed: N bad rows out of M"; no set is created |
 | I5 | Set editor: 2nd alert at 100 yd | An error is shown and **Save** is disabled |
-| I6 | Change a template and press **Test speak** on each of the three | It speaks through the phone's navigation audio what that stage would say for one of the set's own cameras: its category, its limit, the stage's real distance (1st further than 2nd, passing about 20 yd at 30 mph), with the chime if on (DESIGN.md §13 item 7) |
+| I6 | Change a template and press **Test speak** on each of the three | It speaks through the phone's navigation audio what that stage would say for one of the set's own cameras: its category, its limit, the stage's real distance (1st further than 2nd, passing about 73 yd at 30 mph), with the chime if on (DESIGN.md §13 item 7) |
 | I7 | **Choose** an icon, or **From file** | The icon updates on the card and on the map markers |
 | I8 | **Delete set** | Asks to confirm; the set and its markers are gone |
 
@@ -525,10 +518,12 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | LB1 | Bridges tab → **Download low bridges** (PGW login saved, not navigating) | "Updated to Low Bridges {…}: Imported N low bridges in 47 sets"; the sets listed lowest first, Unknown Height last. `logcat -s PgwClient PgwImport`: the POI page's file count and the zip's entry names only (§6.4) |
 | LB2 | Press it again | "Already up to date (Low Bridges {…})"; Settings → **Force re-download low bridges** downloads again |
 | LB3 | Start guidance, then press Download | "Not while navigating …"; nothing changes |
-| LB4 | Settings → Vehicle height 13 ft, safety 8 cm | Bridges tab: the heights up to 13ft 3in alert; drive at a 13ft bridge: three stages spoken as for a camera; at a 14ft bridge: marker only, nothing spoken (`alert-debug` `cache … alertable=`) |
+| LB4 | Settings → Low bridges: vehicle height 13 ft, safety 8 cm | Bridges tab: the heights up to 13ft 3in alert; drive at a 13ft bridge: three stages spoken as for a camera; at a 14ft bridge: marker only, nothing spoken (`alert-debug` `cache … alertable=`) |
+| LB4a | Listen to a bridge alert | The height in words: "Bridge 12 foot 9 inches now", "Bridge 3.9 metres now" (DESIGN.md §7.2). Checked by unit test only, not by ear |
 | LB5 | Clear the vehicle height | No bridge alerts; markers still drawn |
 | LB6 | Vehicle height above a bridge on a route (e.g. 4.2 m), route preview through it | The route row's second line: "Low bridge 13ft 6in in 3.2 mi" (or "N low bridges, first in …, lowest …"), the distance along the route to the first; none with no vehicle height |
-| LB7 | Guide on that route, drive off it so the SDK reroutes through another alerting bridge | Toast "Rerouted. Low bridge … in …" and one spoken line in words ("Rerouted. Low bridge, 13 feet 6 inches, in 2 miles"); `debug-nav` `Guidance bridges on the new route: …`; a reroute with the same bridges says nothing |
+| LB7 | Guide on that route, drive off it so it reroutes through another alerting bridge | Toast "Rerouted. Low bridge … in …" and one spoken line in words ("Rerouted. Low bridge, 13 foot 6 inches, in 2 miles"); `debug-nav` `Guidance bridges on the new route: …`; a reroute with the same bridges says nothing
+| LB8 | Preview a route past a known low bridge with the vehicle height below it, then above it | Above: another road is chosen if Mapbox knows the bridge; if no road is high enough, "No route found that avoids low bridges" and the warnings as usual (DESIGN.md §19.6). Note which: Mapbox gives no UK figure |
 
 ### 6.9 Navigation from other apps
 | # | Steps | Expected |
@@ -537,13 +532,8 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 
 ---
 
-## 6.10 Navigation SDK feature watch
-Google's live incident reporting isn't available to apps on Android Auto yet (DESIGN.md §16 #21). After updating the Navigation SDK, run:
-```bash
-tools/check-nav-sdk-features.sh            # the version in gradle/libs.versions.toml
-tools/check-nav-sdk-features.sh --latest   # the newest published version
-```
-It exits with code 10 and says so if `NavigationViewForAuto` has gained the reporting APIs. The same check runs **quarterly on GitHub** (Actions → "Navigation SDK feature watch", 1 Jan/Apr/Jul/Oct, or **Run workflow** to run it now). It opens an issue on the repo when support appears. The feature is then designed in DESIGN.md §8 and built (Google's report button on the car map, and **More → Report to Google Maps** during navigation); the reflection stub that would have switched them on by itself was removed on 2026-10-25 (owner; DESIGN.md §16 #21).
+## 6.10 (gone)
+The watch on Google's Navigation SDK. Its two GitHub checks are to be removed (DESIGN.md §15.6, ISSUES B33).
 
 ## 6.11 Diagnostics (G)
 The two debug logs are always on (docs/SETTINGS.md §1.8). `run-as` works on debug builds only; on a release build use Save or Share.
@@ -566,7 +556,7 @@ The bench can't produce a real receiver, a real head unit or Android Auto's audi
 
 | # | Step |
 |---|---|
-| V0 | Install the build (from Play's internal testing track on the owner's phone, DESIGN.md §13.3 "Google Play"; a sideloaded release APK with `-i com.android.vending` only when the build isn't on Play). Settings → Diagnostics → **Clear**, **Drive recording** on. Phone on the dash with a clear view of the sky. Note the phone's clock against the car's. Pick a route with **at least 10 cameras**, including **3 or more ONE_WAY cameras passed in both directions**, and a gentle bend. |
+| V0 | Install the release APK with `-i com.android.vending` (the Mapbox version isn't on Play, DESIGN.md §13.3). Settings → Diagnostics → **Clear**, **Drive recording** on. Phone on the dash with a clear view of the sky. Note the phone's clock against the car's. Pick a route with **at least 10 cameras**, including **3 or more ONE_WAY cameras passed in both directions**, and a gentle bend. |
 | V1 | Drive it. At every anomaly (an alert that didn't speak, a marker that vanished, a route that cleared), **say the time aloud** or tap the **camera with a plus** and go back without picking a type: the taps land in the logs as timestamps you can find afterwards, and nothing is saved. |
 | V2 | Afterwards, with the car off: Settings → Diagnostics → **Save** both logs and **Save drive recording…**; `adb pull` them from Downloads. Keep them **out of the repo** (they contain your route and PGW camera ids). |
 | V3 | Build a POI CSV of the cameras you passed (from `poi.db`, §3 step 5, "Passing real cameras") and run **G10** with the recording; then read the logs against the table below. |
@@ -575,18 +565,18 @@ Acceptance, per bug. "Lines" are in `alert-debug` unless they're navigation line
 
 | Bug | Lines to look for | Pass when |
 |---|---|---|
-| 1 Route cleared on drive-off | `debug-nav`: `Guidance stop caller=`, `Trip navigationEnded`, `App start`, `Session create/destroy`, `Location source` in the preceding 30 s, `watchdog …`, `eco re-ask …` | A 10-minute guided drive from parked shows **no** `Guidance stop` other than the `caller=HOST` from the card's X at the end; the watchdog only ever logs `skip (…)`; every `eco re-ask` is `skip` or `Ask … RouteStatus OK` |
-| 2 Google's dead controls | `debug-nav`: `Map tap x,y hit=`, `Session create api=` | No ETA card, header, recenter, speedometer or progress bar drawn by the SDK; the **X** on the host's travel-estimate card ends the route, before and after arrival, logged `caller=HOST` |
-| 3 Alert timing | `stage FIRST/SECOND/PASSING poi= d= spd= expectedD= late=`, `Tts start waited=`, `Tts done` | For ≥ 90% of FIRST/SECOND, \|d − expectedD\| ≤ speed × 0.5 s + 10 m; FIRST ≥ 0.9 × (lead s × speed, floor 242 m), SECOND ≥ 0.9 × (half lead × speed, floor 142 m), PASSING ≤ 19 m; no `late=true` on a straight approach; PASSING `waited` ≤ 1 s; stage → speech ≤ 1.5 s; G10 reproduces the distances |
-| 4 Markers vanish | `hide/unhide` (dim) with `bearingDiff`/`headingAcc`, `suppressed reason=`, `verdict` changes, `debug-nav` `heading src=` | No camera drawn AHEAD within 300 m then dimmed or hidden without a stage unless its bearing mismatch is > 45°; heading accuracy ≤ 6° above 30 mph for ≥ 95% of fix samples; no heading-source flapping faster than 10 s; `track reset` only at handovers and gaps |
+| 1 Route cleared on drive-off | `debug-nav`: `Guidance stop caller=`, `Trip navigationEnded`, `App start`, `Session create/destroy`, `Location source` in the preceding 30 s | A 10-minute guided drive from parked shows **no** `Guidance stop` before your own Stop (`caller=DRIVER`) or the arrival |
+| 2 Dead controls | `debug-nav`: `Map tap x,y hit=`, `Session create api=` | Every button on the map answers its tap; nothing on the screen is dead or shown twice; **Stop** ends the route |
+| 3 Alert timing | `stage FIRST/SECOND/PASSING poi= d= spd= expectedD= late=`, `Tts start waited=`, `Tts done` | For ≥ 90% of FIRST/SECOND, \|d − expectedD\| ≤ speed × 0.5 s + 10 m; FIRST ≥ 0.9 × (lead s × speed, floor 242 m), SECOND ≥ 0.9 × (half lead × speed, floor 142 m), PASSING at least 5 s ahead and never under 50 yd; no `late=true` on a straight approach; stage → speech ≤ 1.5 s; G10 reproduces the distances |
+| 4 Markers vanish | `dim`/`undim` with `bearingDiff`/`headingAcc`, `suppressed reason=`, `verdict` changes, `debug-nav` `heading src=` | No camera drawn AHEAD within 300 m then dimmed or hidden without a stage unless its bearing mismatch is > 45°; heading accuracy ≤ 6° above 30 mph for ≥ 95% of fix samples; no heading-source flapping faster than 10 s; `TRACK_RESET` only at handovers and gaps |
 | 5 Alerts not spoken | `Tts queued/start/done/replaced/dropped/interrupted/stuck/error`, `spoken=` on each stage, the `PASSED` line per camera | Every stage has `spoken=true` (except under mute); no `dropped`, `stuck` or `error`; every `PASSED` line for a camera facing our way lists all three stages spoken; two cameras < 200 m apart give four stage events all spoken within 8 s |
 | Direction HARD RULE | `PASSED … NOT ALERTED reason=direction(…)`, `stage` | Every ONE_WAY camera passed against its bearing: **zero** stage events, drawn dimmed with its arrow; the same camera passed the right way: three stages |
 | Parked / stopped | `heading src=`, `stage`, `suppressed reason=notMoving` while stopped | Parked ≥ 2 min and every stop > 30 s: engine speed < 0.5 m/s, heading goes to none, no `stage` and no `notMoving` suppression for a camera that alerts correctly later |
 | Speed sources | `debug-nav` `Location … speed src=`, More → GPS | Engine speed and dial speed within 5% of each other and of the dashboard |
-| Limit changes ahead (Part D) | `limitAhead new= d= via=`, `limitChanged` | For ≥ 80% of changes, `limitChanged` follows its `limitAhead` within the predicted distance ± 60 m; spoken once each; OSM data errors (a 30 where the sign says 20) are noted, not counted |
-| 7 Recents | `debug-nav` `Places remember "<title>"` | Every destination you went to is in Recents after the drive |
+| Limit changes ahead (Part D) | `limitAhead new= d= via=`, `limitChanged` | For ≥ 80% of changes, `limitChanged` follows its `limitAhead` within the predicted distance ± 60 m; spoken once each; errors in the map's data (a 30 where the sign says 20) are noted, not counted |
+| 7 Recents | `debug-nav` `Guidance Places remember …` | Every destination you went to is in Recents after the drive |
 
-Bug 1 is fixed only when the drive shows which candidate fired, or none; bug 5 only when every `PASSED` summary confirms all three stages for every camera facing our way.
+These were the Google version's bugs on its first drive; this version has never been in a car. Bug 5 counts as fixed only when every `PASSED` summary confirms all three stages for every camera facing our way.
 
 ---
 
@@ -595,8 +585,10 @@ The record of what the app did is in **two files on the phone**, written in 15-s
 
 | File | Holds |
 |---|---|
-| `files/diag/debug-nav.log` | Session create/destroy and host stops; guidance (`setDestination`, `routeStatus=`, `start`, `stop caller=`, `rerouting`, `routeChanged`, `ecoReask status=`, `arrived`); the map (`ready`, `surface`, `tap x,y hit=`, `followOff`, `recenter`, `refollow d=`, `rebuild d=`, `watchdog …`); location (`Location request hz`, `source car↔phone`, `heading src= hdg=`, `speed src=`, a `fix` sample every 5 s, `gap ms=`, `track reset reason=`); car data; `Panel limit n src=`; search (`Search submitted/voice len=…`, `Places textSearch n=… status=…`, `Places remember "<title>"`, `NavigateIntent …`); `Bench <command>` |
-| `files/diag/alert-debug.log` | `Alerts cache n=`, mutes, quiet spots; the engine trace (`enter`/`leave`, `suppressed reason=direction\|offRoad\|notAhead\|notMoving\|noHeading\|muted\|quiet d= offAxis= hdg= camBrg=`, `stage KIND poi= set= d= spd= hdg= brg= expectedD= late= overspeed=`, `stateClear reason=`, `hide/unhide`, `zone enter/exit/overspeed`); `limitAhead`/`limitChanged`; `Dispatch shown via=`; `Tts queued / start waited= / done / replaced / dropped reason= / interrupted / error status= / stuck`; and the **`PASSED` line per camera** |
+| `files/diag/debug-nav.log` | Session, guidance and routes, Mapbox and its road ahead, directions said, the map and taps, location and car data, the limit shown, search (never the words typed), `Bench <command>` |
+| `files/diag/alert-debug.log` | What the engine decided about each camera, the limit changes, what was shown and what was spoken, and the **`PASSED` line per camera** |
+
+Every tag and its lines: DESIGN.md §15.5.
 
 Reading them:
 ```bash
@@ -616,9 +608,8 @@ PASSED poi=102 set="PGW pending mobile sites" dir=ONE_WAY camBrg=270 ourHdg=88±
 
 **logcat is only a mirror** of these lines (tag `AutoNav`, plus the older component tags), handy on the emulator bench; some phones, the OPPO among them, drop app log lines entirely, so never rely on it from a car drive:
 ```bash
-adb logcat -s AutoNav AlertCoordinator AdaptiveLocation NavSession Guidance NavigatorHolder MapSurface PgwFeedCheck AndroidRuntime
+adb logcat -s AutoNav AlertCoordinator NavSession MapSurface TripPublisher PgwFeedCheck AndroidRuntime
 ```
-- `NavigatorHolder: Navigator error N`: 1 = key not authorised, 2 = terms, 3 = network, 4 = location permission
 - `--ez diag true` (§3 step 5a) prints the last 100 lines of each file to logcat; `--ez engine true` writes the engine snapshot
 
 For a full bug report add `adb bugreport autonav-bugreport.zip` (battery and GPS history) to the two saved files.
@@ -636,14 +627,14 @@ For a full bug report add `adb bugreport autonav-bugreport.zip` (battery and GPS
 | Emulator shows "Welcome to Android Auto" / car screen stays on "Connect a vehicle" | First connection: tap **Continue**, allow Android Auto's notification access (§3 step 2), go back. |
 | Play Store says Android Auto "isn't compatible with your device" (emulator) | Expected on current emulator images: copy it from a phone (§3 step 2) |
 | Car screen: "AutoNavAlerts has encountered an unexpected error" | Read the cause with `adb -e logcat -b crash`. The host keeps showing this screen after a fix is installed: press **Exit** or restart the DHU. |
-| Car map frozen while the speed panel still changes | Before the follow watchdog (DESIGN.md §8) this happened after a big GPS jump. Now it should recover in 5–10 s; `debug-nav` shows `Map refollow d=…` (and `rebuild d=…` on the third miss). If it doesn't, restart the DHU and report it with the log. |
+| Car map frozen while the speed panel still changes | Look in `debug-nav` for `Map error` and `no map`. Restart the DHU and report it with the log |
 | No app lines in logcat at all (OPPO/ColorOS and some other phones) | The phone drops app log output. Use the files instead: `adb shell run-as uk.damiendye.autonav cat files/diag/debug-nav.log` on a debug build, or Settings → Diagnostics → Save/Share on release (§7). |
 | Speed panel shows 0 while the car moves | The GPS feed has no speed. `tools/drive.py` sends it; `adb emu geo fix <lon> <lat>` on its own doesn't. |
 | Host log: `The car app does not have the required permission: …CAR_SPEED` | Phone Settings → Permissions → **Allow** (car speed), or `pm grant` it on the emulator |
 | DHU shows "Finish setup on your phone" | Do what the message says in the setup sections of the phone's Settings tab (§2.3) |
 | No **Simulate** button | You installed a release build; use `app-debug.apk` |
 | The car moves but no alerts fire | Check that the set's **Alerts** are on, the POI is on the road and faces your direction (§4), and the log shows `Cache: N POIs` with N > 0. In free drive (no route) the phone's own GPS must be moving; use set-up B's route playback or a mock-location app. |
-| Alerts show but nothing is spoken | Settings → **Voice** on. More → Unmute. The set's **Sound** on. Phone media volume up. Then check `alert-debug` for the stage's `Tts` lines: `dropped reason=`, `stuck` or `error status=` say which part of the speech path failed. |
+| Alerts show but nothing is spoken | Settings → **Voice** on. The map's sound button on. The set's **Sound** on. Phone media volume up. Then check `alert-debug` for the stage's `Tts` lines: `dropped reason=`, `stuck` or `error status=` say which part of the speech path failed. |
 | No turn cards (map only) | Make sure you pressed **Go** or **Simulate**, not just viewed the preview. Check the network connection. |
 | Sync says "Subscription required" | Your PocketGPSWorld subscription has lapsed |
 | Sync says "Site changed" | PocketGPSWorld changed their pages. Use **Open download page** and import by hand, and report it. |

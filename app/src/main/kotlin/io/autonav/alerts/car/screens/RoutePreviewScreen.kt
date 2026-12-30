@@ -271,7 +271,7 @@ class RoutePreviewScreen(
         /**
          * The preview's low-bridge line (DESIGN.md §6.5): "Low bridge 6ft 3in in 3.2 mi", "3 low bridges, first in
          * 3.2 mi, lowest 6ft 3in", or without a height when none is known; the distance in [units], the height in [heightIn]. [spoken] gives it in
-         * words for the reroute speech: "3 low bridges, the first in 3 miles, lowest 6 feet 3 inches".
+         * words for the reroute speech: "3 low bridges, the first in 3 miles, lowest 6 foot 3 inches".
          */
         internal fun bridgeLineText(
             on: io.autonav.alerts.core.nav.RouteBridges.OnRoute, units: io.autonav.alerts.core.alerts.Units,
@@ -289,10 +289,10 @@ class RoutePreviewScreen(
             }
         }
 
-        /** A height in words: "6 feet 3 inches", "1.91 metres". */
+        /** A height in words: "6 foot 3 inches", "1.91 metres". */
         private fun spokenHeight(cm: Int, imperial: Boolean): String = if (imperial) {
             val inches = (cm / 2.54).roundToInt()
-            "${inches / 12} feet" + if (inches % 12 > 0) " ${inches % 12} inch${if (inches % 12 > 1) "es" else ""}" else ""
+            io.autonav.alerts.core.alerts.AlertTemplateRenderer.spokenFeet(inches / 12, inches % 12)
         } else "%.2f metres".format(java.util.Locale.ROOT, cm / 100.0)
 
         /** The preview on screen, if any, for the debug bench's `--ez go true`. */
