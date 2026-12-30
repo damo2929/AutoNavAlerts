@@ -119,7 +119,7 @@ class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEV
 
     /** The screens' session, as `NavSession` is to them; [limit] is what a report would capture. */
     class Host(override val deps: CarDeps, car: TestCarContext, override var imperial: Boolean) : CarScreenHost {
-        override val surface: MapSurface by lazy { MapSurface(car) { false } }
+        override val surface: MapSurface by lazy { MapSurface(car, io.autonav.alerts.nav.OfflineCache {}) { false } }
         var limit: Pair<Int?, LimitSource> = null to LimitSource.NONE
         override fun currentLimit() = limit
     }

@@ -111,6 +111,9 @@ Each camera on your road can alert three times.
 - **Bottom left:** the time left, the distance and when you arrive.
 - **To stop,** tap the cross at the end of that box.
 
+**No signal?** The drive goes on. The app keeps the map and roads around you and along your route on the phone while there is signal.
+The directions, a new route if you go wrong, and your camera alerts all still work. Search and live traffic don't.
+
 After dark the whole screen goes dark with the car.
 
 ![The same drive at night, with a dark map and dark buttons](images/manual/car-06-route-night.jpg)

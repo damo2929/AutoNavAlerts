@@ -83,6 +83,9 @@ class MapboxRoutesTest {
         assertEquals(RouteInfo(500, 2_000, freeFlowSeconds = 200, firstJamMeters = 1_000, description = "A999, B999"), i)
         assertEquals(Traffic.HEAVY, i.traffic)
         assertEquals(5, i.delayMinutes)
+        val offline = RouteInfo.of(r, live = false)
+        assertEquals("worked out without signal: no word about traffic", RouteInfo(500, 2_000, description = "A999, B999"), offline)
+        assertEquals(Traffic.UNKNOWN, offline.traffic)
     }
 
     @Test fun aRouteWithNoSuchDataSaysSo() {

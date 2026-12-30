@@ -140,7 +140,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         session("create api=${carContext.carAppApiLevel} host=${runCatching { carContext.hostInfo?.packageName }.getOrNull() ?: "?"}")
         deps.driveRecorder().start("car")
         // The map is only created once the user's own Mapbox token is applied: none is built in (hard rule 5, §19.7a).
-        surface = MapSurface(carContext) { deps.mapbox().applyToken() }
+        surface = MapSurface(carContext, deps.mapbox().offline) { deps.mapbox().applyToken() }
         // 36 dp marker icons (§8.1).
         markers = PoiMarkerLayer(deps.icons(), (36 * carContext.resources.displayMetrics.density).toInt())
         limitMarker = io.autonav.alerts.map.LimitChangeMarker(carContext.resources.displayMetrics.density)

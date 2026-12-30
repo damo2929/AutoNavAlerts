@@ -48,13 +48,14 @@ data class RouteInfo(
         /** Mapbox's congestion from 0 to 100; from here it calls the road heavy. */
         private const val JAM = 60
 
-        fun of(r: DirectionsRoute): RouteInfo {
+        /** The figures of [r]. [live] is false for a route worked out on the phone with no signal: its traffic isn't known (§19.5c). */
+        fun of(r: DirectionsRoute, live: Boolean = true): RouteInfo {
             val legs = r.legs().orEmpty()
             var along = 0.0
             var jam: Int? = null
             var delay = 0.0
             var known = false
-            for (a in legs.mapNotNull { it.annotation() }) {
+            if (live) for (a in legs.mapNotNull { it.annotation() }) {
                 val metres = a.distance().orEmpty()
                 val seconds = a.duration().orEmpty()
                 val free = a.freeflowSpeed().orEmpty()

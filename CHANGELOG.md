@@ -2,8 +2,11 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
-## 2026-12-30 (not released yet)
+## 2026-12-30
 
+- **Version 0.1.0-2026-12-30.2 (versionCode 8)**, the first release of the Mapbox version, with everything below, on GitHub Releases.
+- **The map no longer goes blank without signal.** The map and roads around you, along your route and around its end are kept on the phone (DESIGN §19.5c).
+- **A route worked out without signal no longer says "light traffic"** (DESIGN §19.5c).
 - **There is a manual** with pictures of every main screen: [docs/MANUAL.md](docs/MANUAL.md).
 - **Mapbox's logo stays in view** when the music card opens beside the map, and when you come back from a list (DESIGN §19.5).
 - **Bridge heights are spoken properly**: "12 foot 9 inches" or "3.9 metres", not "12 ft 9 in" or "3.9 m" (DESIGN §7.2).

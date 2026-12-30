@@ -6,8 +6,8 @@ Please follow the steps in order.
 > **Testing for Google Play?** The version on Google Play still uses Google's maps.
 > Its guide is [this same page as it was before the change](https://github.com/damo2929/AutoNavAlerts/blob/a844f27/docs/INSTALLATION.md).
 
-There is no ready-made download of the Mapbox version yet.
-You need a computer to build it and put it on the phone.
+Test releases of the Mapbox version are on the [releases page](https://github.com/damo2929/AutoNavAlerts/releases).
+You need a computer to put it on the phone.
 
 How to use the app, with pictures, is in [MANUAL.md](MANUAL.md).
 Every setting is explained in [SETTINGS.md](SETTINGS.md).
@@ -42,8 +42,8 @@ Two things to know first:
 
 ## 2. Put the app on the phone
 
-1. Build the app, as in [README section 6](../README.md#6-building-and-installing-it).
-   For a phone you will drive with, build the release: `./gradlew :app:assembleRelease`.
+1. Download the newest `.apk` from the [releases page](https://github.com/damo2929/AutoNavAlerts/releases) on your computer.
+   Or build it yourself, as in [README section 6](../README.md#6-building-and-installing-it): `./gradlew :app:assembleRelease`.
 2. On the phone, turn on **USB debugging**: Settings → About phone → tap **Build number** 7 times, then Settings → System → **Developer options** → **USB debugging**.
 3. Connect the cable, run `adb devices`, and accept the prompt on the phone.
    adb is the Android Debug Bridge, a command-line tool for phones. It comes with the Android SDK.
@@ -51,6 +51,7 @@ Two things to know first:
    ```bash
    adb install -r -i com.android.vending app/build/outputs/apk/release/app-release.apk
    ```
+   For a downloaded file, put its name in place of the path.
 
 **Already have the Google version?**
 Both use the same package, `uk.damiendye.autonav`, so this one replaces it.

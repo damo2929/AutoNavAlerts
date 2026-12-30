@@ -486,6 +486,7 @@ You see "Searching…" and then results or "No results for …", never a silent 
 - The POI database, settings and secrets are excluded from Android cloud backup and device-to-device transfer, as the PocketGPSWorld licence requires. After a reinstall or on a new phone, restore your own settings backup (section 1.7), or enter the token and login again, then sync.
 - The settings backup file (section 1.7) is the only thing that takes your token and login out of the app, and only when you save it. It is plain text. Please keep it private.
 - The debug logs and drive recordings (section 1.8) are excluded from backup and transfer too. They record where you drove and which cameras you passed, and leave the phone only when you Save or Share them.
+- **The map and roads around you and along your route are kept on the phone**, up to 500 MB, so a drive goes on without signal. They come over whatever connection the phone has, mobile data included: a 17-mile route took about 40 MB on test. There is no setting for it.
 - **What Mapbox gets:** your position while the map or navigation runs, your searches, your routes, your vehicle's height with a route, and any traffic report you send. **Never your cameras or imported POIs.**
 - Uninstalling the app deletes everything it stored.
 

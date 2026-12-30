@@ -34,6 +34,7 @@ import io.autonav.alerts.core.nav.MapPanel
 import io.autonav.alerts.core.nav.OverlayScale
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.nav.OfflineCache
 import io.autonav.alerts.nav.CarPosition
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
@@ -105,6 +106,7 @@ class CarMap(val markers: MarkerMap, val limitSign: MarkerMap, val density: Floa
  */
 class MapSurface(
     private val carContext: CarContext,
+    private val offline: OfflineCache,
     private val applyToken: suspend () -> Boolean,
 ) : SurfaceCallback {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -387,8 +389,9 @@ class MapSurface(
         showPuck(arrow = false)
         view.location.addOnIndicatorPositionChangedListener { at -> if (!previewShowing) routeLine?.onMarker(at) }
         view.mapboxMap.subscribeMapIdle { onMapIdle?.invoke() }
-        view.mapboxMap.subscribeMapLoadingError { log("map error ${it.type}: ${it.message.take(120)}") }
+        view.mapboxMap.subscribeMapLoadingError { mapError("${it.type}: ${it.message.take(120)}") }
         loadStyle()
+        offline.onMap(view.mapboxMap)
         following = true
         routes.firstOrNull()?.let(frame::onRouteChanged)
         car?.let { place(it, glide = false) }
@@ -975,7 +978,7 @@ class MapSurface(
         viewport = null
         routeLine?.close()
         routeLine = null
-        mapView?.let { v -> mapView = null; runCatching { v.onStop(); v.onDestroy() }.onFailure { Log.w(TAG, "map teardown", it) } }
+        mapView?.let { v -> mapView = null; offline.onMapGone(v.mapboxMap); runCatching { v.onStop(); v.onDestroy() }.onFailure { Log.w(TAG, "map teardown", it) } }
         presentation?.dismiss()
         presentation = null
         display?.release()
@@ -984,8 +987,22 @@ class MapSurface(
 
     private fun log(msg: String) = eventLog.record(EventLog.Channel.NAV, "Map", msg)
 
+    private var mapErrors = 0
+    private var mapErrorLoggedMs = 0L
+
+    /** One line a minute at most, with how many: with no signal every missing piece of map is an error, and they pushed the drive out of the log (§19.5c). */
+    private fun mapError(what: String) {
+        mapErrors++
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (mapErrorLoggedMs != 0L && now - mapErrorLoggedMs < MAP_ERROR_LOG_MS) return
+        log("map errors n=$mapErrors last=$what")
+        mapErrors = 0
+        mapErrorLoggedMs = now
+    }
+
     companion object {
         private const val TAG = "MapSurface"
+        private const val MAP_ERROR_LOG_MS = 60_000L
         /** The open end of the zoom range while panned or on the preview (§8: "3–17.5"). */
         private const val MIN_FOLLOW_ZOOM = 3f
         /** How far around a button a tap still counts for it (owner, 2026-11-01; DESIGN.md §8 "Map buttons"). */

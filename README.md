@@ -13,7 +13,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 > **This version uses Mapbox instead of Google.**
 > Everything the app took from Google is gone, so that it can run on a phone without Google's services, for example with microG.
 > The Google version it replaces is at [commit a844f27](https://github.com/damo2929/AutoNavAlerts/tree/a844f27), and is still the one on Google Play.
-> The Mapbox version is not finished and has no release yet.
+> The Mapbox version is not finished. Test releases are on the [releases page](https://github.com/damo2929/AutoNavAlerts/releases).
 
 > **AI-assisted code.**
 > This project is written with the help of Claude, Anthropic's AI assistant, through Claude Code.
@@ -85,6 +85,7 @@ Please read it before changing anything, and write design changes there first.
 - Drive to a contact's address. Only the address you pick is sent to Mapbox.
 - A route preview with the arrival time and traffic, and up to three routes to choose from.
 - Turn-by-turn guidance, spoken in your phone's own voice.
+- **It carries on without signal.** The map and roads around you, along your route and around its end are kept on the phone. Search and live traffic need signal.
 
 ### Works alongside music
 
@@ -175,7 +176,7 @@ The full list is in [ISSUES.md](ISSUES.md).
 
 ## 6. Building and installing it
 
-There is no ready-made download of this version, so you build it yourself.
+Test releases are on the [releases page](https://github.com/damo2929/AutoNavAlerts/releases). This section is for building it yourself.
 
 You need:
 

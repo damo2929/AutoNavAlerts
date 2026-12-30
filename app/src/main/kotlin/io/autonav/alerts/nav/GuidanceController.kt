@@ -261,7 +261,7 @@ class GuidanceController @Inject constructor(
                 val used = preview.firstOrNull()?.let { RouteRequest.notAvoided(it.directionsRoute) }.orEmpty()
                 if (used.isNotEmpty()) log("routes not avoided: $used")
                 _route.update {
-                    it.copy(destination = dest, selected = 0, routeNote = note ?: "Can't avoid everything you chose".takeIf { used.isNotEmpty() }, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute)) })
+                    it.copy(destination = dest, selected = 0, routeNote = note ?: "Can't avoid everything you chose".takeIf { used.isNotEmpty() }, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute, live = r.origin != com.mapbox.navigation.base.route.RouterOrigin.OFFLINE)) })
                 }
                 publishLines()
                 null

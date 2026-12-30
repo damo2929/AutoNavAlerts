@@ -29,7 +29,7 @@
 ### 1.2 Non-goals (v1)
 - Full navigation UI on the phone. The phone is for settings and import only.
 - Android Automotive OS (built-in car systems, as opposed to phone projection). The design doesn't rule it out but isn't aimed at it.
-- Offline maps or routing. Map tiles and routing come from Mapbox and need a connection, though POIs work offline.
+- Downloading whole regions or countries of map for use offline. The map and roads around the car, along the route and around its end **are** kept on the phone, so a drive goes on without signal (§19.5c; owner, 2026-12-30).
 - Public Google Play publication (store listing, review, open or production tracks). Distribution is Play's **internal testing track** since 2026-10-24 (§1.3 Distribution, §13.3 "Google Play"); the ADB sideload is the developer path.
 - Sharing POI data between users. Each user brings their own data, as PGW licensing requires.
 
@@ -231,6 +231,7 @@ app/src/main/kotlin/io/autonav/alerts/
     LimitChangeMarker.kt      The next limit change on the map (§8.4a)
     PoiMarkerLayer.kt         Markers redrawn per fix as a diff from the coordinator's MarkerState; dimmed facing-away cameras; verdicts from the engine; draws through MarkerMap (§8.1)
   nav/
+    OfflineCache.kt           The map and roads ahead kept on the phone, for no signal (§19.5c)
     MapboxNav.kt              The one MapboxNavigation, created only after applyToken(); NavUnavailable, why there is no map (§1.4, §19.6)
     MapboxRoutes.kt           Route requests and each route's figures for the preview (§19.6)
     MapboxTurns.kt            Mapbox's route progress as our NavInfo, the only place its manoeuvres are read (§19.6)
@@ -1611,7 +1612,7 @@ There is no Google Maps key in this version. Each user logs in to their own Mapb
 - The app exists in the owner's personal Play developer account as **AutoNavAlerts**, free, package `uk.damiendye.autonav`. The account's details (owner account, account ID, Console links, tester addresses) are in `play-console.md` in the private signing folder, never here.
 - **Play App Signing is enrolled with the shared key as the app signing key** (the key exported and encrypted with Google's PEPK tool, uploaded through Change key → "Export and upload a key from Java keystore"; the tool, Google's encryption public key and the encrypted output live in the private folder, gitignored). Google had generated its own key when the app was created; it was replaced before any release, with no installs. The upload key is the same shared key, so `:app:bundleRelease` signs the bundle and the Console accepts it. **Never let Google generate or rotate the key:** a build signed with another key can't update an installed one.
 - **Automatic protection (Play's installer check) stays off** (owner: "turn protection off"): a Play-protected build refuses to run when sideloaded, which would end the developer path and make the shipped build differ from the tested one.
-- **Every Play upload increments `versionCode`** in `app/build.gradle.kts`; the Console refuses a version code it has already seen. **The default `versionName` carries the date of the version bump as a suffix** (now `0.1.0-2026-12-30`, versionCode 7, the first bundle of the Mapbox version, built and not uploaded; versionCode 6, `0.1.0-2026-12-27`, was the last release of the Google version; a second bump on one day adds `.2`; owner, 2026-11-01: "bump the version to have the current date suffix"); it is updated with `versionCode` at each bump, and `-PversionName=` still stamps a one-off build.
+- **Every Play upload increments `versionCode`** in `app/build.gradle.kts`; the Console refuses a version code it has already seen. **The default `versionName` carries the date of the version bump as a suffix** (now `0.1.0-2026-12-30.2`, versionCode 8, the Mapbox version with the offline cache; versionCode 7, `0.1.0-2026-12-30`, was its first bundle; versionCode 6, `0.1.0-2026-12-27`, was the last release of the Google version; a second bump on one day adds `.2`; owner, 2026-11-01: "bump the version to have the current date suffix"); it is updated with `versionCode` at each bump, and `-PversionName=` still stamps a one-off build.
 - **The release bundle carries native debug symbols** (`ndk { debugSymbolLevel = "SYMBOL_TABLE" }` on the release build type, NDK `29.0.14206865` pinned by `ndkVersion`; the symbols are the `.so` files' symbol tables). Without them the Console warns on every upload and native crashes in Android vitals are unsymbolicated (owner, 2026-10-24: "we should comply with the warning").
 - **The Mapbox version is not on Play yet.** It is installed directly; a public Play review would fail it on rule NF-2 (§19.5a).
 - **Internal testing track:** one email list, "AutoNavAlerts testers", up to 100 Google accounts; a tester must be on it before the opt-in link works. The link is public and lives in docs/INSTALLATION.md. Releases are live within minutes, with no Play review. Until the store listing is finished and reviewed, Play shows the app under a temporary name (`uk.damiendye.autonav (unreviewed)`) to testers.
@@ -1818,7 +1819,7 @@ The app ships for 64-bit ARM only (§14). Google's emulator image translates ARM
 | `Horizon` | nav | `piece <id> limit raw= mph=`: each new piece of the road ahead (§19.6a) |
 | `Directions` | nav | `start`, `say kind= step= d= text=`, `stop reason=` (§12.3) |
 | `Trip` | nav | `navigationStarted` / `navigationEnded`, `update step= d= next= toDest=` every 5 s |
-| `Map` | nav | `surface w×h dpi=`, `ready followZoom= satellite= dark=`, `style …`, `map error …`, `no map (…): not logged in`, `visible … stable=`, `view <reason> padding=`, `tap x,y hit=`, `followOff (how)`, `recenter`, `dark=`, `centre again`, `layout probe opened` / `closed` |
+| `Map` | nav | `surface w×h dpi=`, `ready followZoom= satellite= dark=`, `style …`, `map errors n= last=` (one line a minute at most), `no map (…): not logged in`, `visible … stable=`, `view <reason> padding=`, `tap x,y hit=`, `followOff (how)`, `recenter`, `dark=`, `centre again`, `layout probe opened` / `closed` |
 | `Search` | nav | `textChanged len=`, `submitted len=`, `<searchbox\|geocode> n= ms= status=`, `results contacts= places=`, `NavigateIntent`: never the words typed |
 | `Location` | nav | `request hz`, `source car↔phone (+ms since last car fix)`, `heading src= hdg=`, `speed src=`, a 5 s `fix` sample (lat lon acc spd hdg src hz gpsBrg track), `gap ms=`, `accuracy>50m`, `TRACK_RESET reason=` |
 | `CarData` | nav | `listening`, `unavailable`, `firstSpeed`, `firstLocation`, `locationStatus`, `zeroFix` |
@@ -2091,6 +2092,26 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 - **Not Mapbox's voice "Feedback Agent"**, whose ready-made button is in another kit: it is a preview, has no British English, and will cost $0.02 a report.
 - Car API 5 and up, where the map takes taps.
 
+### 19.5c Without signal: the map and roads ahead are kept on the phone (owner, 2026-12-30: "ensure that the offline cache for nav works")
+**What was found first** (bench, network really off): guidance, rerouting and even a new route already worked, because Mapbox keeps road data around the car by itself. **The map did not**: after about a mile it was blank, with only the route line on it.
+
+- **Mapbox's own predictive cache** does it (`OfflineCache`, a `PredictiveCacheController`). It downloads ahead while there is signal; the driver does nothing and there is no setting.
+- **One tile store** for the map and the navigation, set after the user's token and before the first map.
+- **How far, in metres:**
+
+  | | Around the car | Each side of the route | Around its end |
+  |---|---|---|---|
+  | Map | 5,000 | 2,000 | 5,000 |
+  | Roads (guidance, reroute, new routes) | 20,000 | 5,000 | 20,000 |
+
+  Mapbox's defaults are 20, 5 and 50 km for both. The map is the larger download, and it goes over the user's mobile data.
+- **At most 500 MB** on the phone; Mapbox drops the oldest first.
+- **Day and night maps, never satellite**: it is large, and Mapbox refuses too many of its pictures (ISSUES B30). Without signal satellite shows only what was seen before.
+- **A route worked out without signal says nothing about traffic**, because it can't know (it said "light traffic").
+- **What still needs signal:** search, live traffic, and a route to somewhere outside the roads kept.
+- **Cost:** Mapbox's pages don't say how these downloads count. Its price list counts users and trips, not tiles, for an app on the Navigation SDK (§19.3).
+- PocketGPSWorld cameras and bridges are on the phone anyway, and alert without signal.
+
 ### 19.6 Routes and guidance
 - `driving-traffic` profile with alternatives, up to three on the preview. Avoid tolls is `exclude=toll`. The rest of what can be avoided: §19.6e.
 - **One owner:** `nav/MapboxNav.kt` holds the token, the one `MapboxNavigation` and its trip session, which runs while a car is connected or a route is guided. `GuidanceController` keeps the flows and functions the screens use.
@@ -2260,6 +2281,7 @@ Google's traffic and place data, energy-efficient routes, one-press key creation
 | Map, camera, markers, attribution, Mapbox's own panels (§19.5, §19.5a) | Built |
 | Routes, preview, guidance, reroute, arrival, route options, height (§19.6) | Built. A route round a low bridge not tried yet |
 | Search and geocoding (§19.7) | Built |
+| The map and roads ahead kept for no signal (§19.5c) | Built |
 | Traffic reports to Mapbox (§19.5b) | Built. Never sent for real |
 | Google's libraries out; release APK under 50 MB | Done: 49.3 MB |
 | Mapbox's road ahead for cameras (§19.6a, first part) | Built |

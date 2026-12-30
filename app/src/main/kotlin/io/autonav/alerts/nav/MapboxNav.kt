@@ -13,6 +13,7 @@ import com.mapbox.common.location.Location
 import com.mapbox.navigation.base.options.EHorizonOptions
 import com.mapbox.navigation.base.options.LocationOptions
 import com.mapbox.navigation.base.options.NavigationOptions
+import com.mapbox.navigation.base.options.RoutingTilesOptions
 import com.mapbox.navigation.core.MapboxNavigation
 import com.mapbox.navigation.core.MapboxNavigationProvider
 import com.mapbox.navigation.core.telemetry.UserFeedback
@@ -55,6 +56,8 @@ class MapboxNav @Inject constructor(
     private val eventLog: EventLog,
 ) {
     private var navigation: MapboxNavigation? = null
+    /** The map and roads ahead, kept for when there is no signal (§19.5c). */
+    val offline = OfflineCache { eventLog.record(EventLog.Channel.NAV, "Cache", it) }
     private val _unavailable = MutableStateFlow<NavUnavailable?>(null)
     /** Why there is no navigation; null when fine. */
     val unavailable: StateFlow<NavUnavailable?> = _unavailable
@@ -82,7 +85,7 @@ class MapboxNav @Inject constructor(
             _unavailable.value = NavUnavailable.NOT_LOGGED_IN
             return false
         }
-        withContext(Dispatchers.Main.immediate) { MapboxOptions.accessToken = token }
+        withContext(Dispatchers.Main.immediate) { MapboxOptions.accessToken = token; offline.share() }
         if (_unavailable.value == NavUnavailable.NOT_LOGGED_IN) _unavailable.value = null
         return true
     }
@@ -110,6 +113,7 @@ class MapboxNav @Inject constructor(
                     .locationProviderFactory({ ExpectedFactory.createValue(feed) }, LocationOptions.LocationProviderType.MIXED)
                     .build(),
             )
+            .routingTilesOptions(RoutingTilesOptions.Builder().tileStore(offline.store).build())
             .eHorizonOptions(EHorizonOptions.Builder().length(RoadAheadFeed.LENGTH_M).build())
             .build()
         return MapboxNavigationProvider.create(options).also {
@@ -117,6 +121,7 @@ class MapboxNav @Inject constructor(
             roadAhead = RoadAheadFeed(it, { m -> eventLog.record(EventLog.Channel.NAV, "Horizon", m) }).also(it::registerEHorizonObserver)
             navigation = it
             log("navigation created")
+            offline.start(it)
             updateTrip()
         }
     }
@@ -172,6 +177,7 @@ class MapboxNav @Inject constructor(
         if (navigation != null) {
             navigation = null
             roadAhead = null
+            offline.stop()
             MapboxNavigationProvider.destroy()
         }
         _position.value = null

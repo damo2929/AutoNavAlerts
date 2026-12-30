@@ -66,7 +66,7 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | V10 | `handover` between the car's GPS and the phone's | TESTING C7 |
 | V11 | **Mapbox's limits against OpenStreetMap's**, logged side by side, before the OpenStreetMap code goes | DESIGN §19.6c |
 | V12 | Whether a traffic report can be sent at all: only from a real drive, never a pretend one | DESIGN §19.5b |
-| V13 | **The release build**: 49.99 MB on 2026-12-30 (versionCode 7), just under the 50 MB rule; to be measured again before a release, and never run on a phone | DESIGN §14 |
+| V13 | **The release build**: 49.99 MB on 2026-12-30 (versionCode 8), just under the 50 MB rule; to be measured again before a release, and never run on a phone | DESIGN §14 |
 | V14 | AARE, the replacement for Google's Android Auto app. A release build refuses it until its certificate is added to `NavCarAppService` | DESIGN §19.8 |
 
 ### In the car or on a real phone
@@ -108,4 +108,4 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | N8 | **Heads-up alert notification extras** designed in DESIGN §12.2 but not built: a content intent that opens our car screen and a Mute action; the notification id is `20_000 + poi.id % 10_000`, so two POIs exactly 10,000 ids apart would share one | DESIGN §12.2 |
 | N7 | **Phone app items designed but not built**: the set editor's category list, 50-POI map preview and re-import/export actions; default stage modes for new sets; a Places page; the speech record ring on the phone's Diagnostics (it is on the car's More → Alerts) | DESIGN §13 |
 | N6 | **POI alerts on the driver's screen (cluster)**: designed in DESIGN §12.4 (the alert as an 8 s `Step` in the `Trip`), not built; `TripPublisher` sends the route's steps only | DESIGN §12.4 |
-| N5 | **A release of this version.** Google Play internal testing and GitHub Releases still have the Google version, 0.1.0-2026-12-27. The bundle for versionCode 7 is built and not uploaded | DESIGN §13.3 |
+| N5 | **A release of this version.** GitHub Releases has it, versionCode 8. Google Play internal testing still has the Google version; the bundle for versionCode 8 is built and not uploaded | DESIGN §13.3 |
