@@ -63,7 +63,7 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | V10 | `handover` between the car's GPS and the phone's | TESTING C7 |
 | V11 | **How often Mapbox has no speed limit on UK roads.** The panel shows "–" there, now that the OpenStreetMap download is gone | DESIGN §19.6c |
 | V12 | Whether a traffic report can be sent at all: only from a real drive, never a pretend one | DESIGN §19.5b |
-| V13 | **The release build**: 49.96 MB on 2026-12-31 (versionCode 9, not started on anything before its release), just under the 50 MB rule; to be measured again before a release, and never run on a phone | DESIGN §14 |
+| V13 | **The release build is over the 50 MB rule**: 50.48 MB for 0.2.1 (49.96 for 0.2.0). Find what to trim, or change the rule. 0.2.1 was started on the Google emulator, phone and car screen; never run on a phone | DESIGN §14 |
 | V14 | AARE, the replacement for Google's Android Auto app. A release build refuses it until its certificate is added to `NavCarAppService` | DESIGN §19.8 |
 | V15 | **A charging zone on a real drive.** On the bench, 2026-12-31: Birmingham's was told in free drive, once, 31 m before it, as the turn into it was only known then. With a route set, not yet seen | DESIGN §6.6; TESTING CZ8 |
 | V16 | **No charging zone for Aberdeen, Dundee, Bath, Newcastle and Portsmouth**: no outline the app may use. The owner asked all five councils on 2026-12-31 for the boundary as a map file and for permission to re-use it; answers are due about 2027-01-29 (Scotland may be a day or so later). Bath's site says what it releases this way is already under the Open Government Licence. As each says yes, add it to `tools/zone-outlines.py` with the credit it asks for. London's ULEZ could be added now. | DESIGN §6.6 |
@@ -109,4 +109,4 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | N8 | **Heads-up alert notification extras** designed in DESIGN §12.2 but not built: a content intent that opens our car screen and a Mute action; the notification id is `20_000 + poi.id % 10_000`, so two POIs exactly 10,000 ids apart would share one | DESIGN §12.2 |
 | N7 | **Phone app items designed but not built**: the set editor's category list, 50-POI map preview and re-import/export actions; default stage modes for new sets; a Places page; the speech record ring on the phone's Diagnostics (it is on the car's More → Alerts) | DESIGN §13 |
 | N6 | **POI alerts on the driver's screen (cluster)**: designed in DESIGN §12.4 (the alert as an 8 s `Step` in the `Trip`), not built; `TripPublisher` sends the route's steps only | DESIGN §12.4 |
-| N5 | **A release of this version.** GitHub Releases has it, versionCode 9. Its Play bundle is built, and the owner uploads it by hand | DESIGN §13.3 |
+| N5 | **This version on Google Play.** GitHub Releases has 0.2.1, versionCode 10. The owner uploads the Play bundle by hand | DESIGN §13.3 |

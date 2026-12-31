@@ -2458,7 +2458,7 @@ Google's traffic and place data, energy-efficient routes, one-press key creation
 | Search and geocoding (§19.7) | Built |
 | The map and roads ahead kept for no signal (§19.5c) | Built |
 | Traffic reports to Mapbox (§19.5b) | Built. Never sent for real |
-| Google's libraries out; release APK under 50 MB | Done: 49.96 MB |
+| Google's libraries out; release APK under 50 MB | Done for 0.2.0, 49.96 MB; 0.2.1 is 50.48 MB, over it (ISSUES V13) |
 | Mapbox's road ahead for cameras (§19.6a, first part) | Built |
 | Speed limits from Mapbox (§19.6c) | Built. The OpenStreetMap download is gone |
 | Cameras as road objects (§19.6a, the rest), Mapbox's own cameras (§19.6d), EV charging (§19.6b) | Not built |

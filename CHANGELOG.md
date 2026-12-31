@@ -2,7 +2,9 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
-## 0.2.1-2026-12-31 (versionCode 10), not released yet
+## 0.2.1-2026-12-31 (versionCode 10)
+
+On GitHub Releases, **without Network Rail's low bridges**: they wait for its permission, so only a build from the maintainer's PC has them.
 
 - **Charging zones**: a new **Zones** tab, with nothing to download: London's Congestion Charge, Birmingham, Bradford, Bristol, Sheffield, Edinburgh and Glasgow, each with its official road sign and a switch. You are warned once as you come up to one. They are built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data; any zones downloaded from there are removed. There is no warning for London's ULEZ, nor in Aberdeen, Bath, Dundee, Newcastle or Portsmouth (DESIGN §6.6).
 - **Low bridges say whose they are**: PocketGPSWorld's are now "PGW Bridge - 13ft 6in" on the map and in the lists, those already on your phone too. The spoken alert is unchanged. Every bridge has the same icon, the Highway Code's height limit sign with its own height on it (DESIGN §6.5, §6.5b).
