@@ -109,4 +109,4 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | N8 | **Heads-up alert notification extras** designed in DESIGN §12.2 but not built: a content intent that opens our car screen and a Mute action; the notification id is `20_000 + poi.id % 10_000`, so two POIs exactly 10,000 ids apart would share one | DESIGN §12.2 |
 | N7 | **Phone app items designed but not built**: the set editor's category list, 50-POI map preview and re-import/export actions; default stage modes for new sets; a Places page; the speech record ring on the phone's Diagnostics (it is on the car's More → Alerts) | DESIGN §13 |
 | N6 | **POI alerts on the driver's screen (cluster)**: designed in DESIGN §12.4 (the alert as an 8 s `Step` in the `Trip`), not built; `TripPublisher` sends the route's steps only | DESIGN §12.4 |
-| N5 | **This version on Google Play.** GitHub Releases has 0.2.1, versionCode 10. The owner uploads the Play bundle by hand | DESIGN §13.3 |
+| N5 | **0.2.1 from Google Play on a real phone.** It is on the internal testing track since 2026-12-31; nobody has said yet that it installs, runs and stays in Android Auto's launcher | DESIGN §13.3 |
