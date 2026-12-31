@@ -22,7 +22,7 @@ object StageRules {
      */
     fun problem(first: StageCols, second: StageCols): String? = when {
         !first.enabled -> "The 1st alert can't be turned off."
-        second.enabled && second.metres < SECOND_MIN_M -> "The 2nd alert must be at least 155 yd (142 m), well before the passing alert (at least 50 yd)."
+        second.enabled && second.metres < SECOND_MIN_M -> "The 2nd alert must be at least 155 yd (142 m), well before the final alert (at least 50 yd)."
         second.enabled && first.metres < second.metres + FIRST_GAP_M -> "The 1st alert must be at least 110 yd (100 m) before the 2nd."
         else -> null
     }

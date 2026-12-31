@@ -149,7 +149,7 @@ interface PlaceDao {
     @Query("SELECT * FROM place ORDER BY CASE kind WHEN 'HOME' THEN 0 WHEN 'WORK' THEN 1 WHEN 'FAVOURITE' THEN 2 ELSE 3 END, lastUsedAt DESC LIMIT :limit")
     suspend fun list(limit: Int = 50): List<PlaceEntity>
 
-    /** The dedupe lookup when a destination is remembered: same Google Place ID, same row (§8.2). */
+    /** The dedupe lookup when a destination is remembered: same place ID, same row (§8.2). */
     @Query("SELECT * FROM place WHERE placeId = :placeId LIMIT 1")
     suspend fun byPlaceId(placeId: String): PlaceEntity?
 

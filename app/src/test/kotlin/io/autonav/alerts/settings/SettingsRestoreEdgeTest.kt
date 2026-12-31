@@ -30,14 +30,14 @@ class SettingsRestoreEdgeTest {
     private fun apply(json: String) = SettingsBackup.applySet(phone, JSONObject(json), icons)
 
     @Test fun numbersAndBooleansWrittenAsStringsStillRestore() {
-        val r = SettingsBackup.applySettings(AppSettings(), JSONObject("""{"voiceOn":"false","alertLeadSeconds":"30","overspeedPct":"0.05","avoidTolls":"FALSE"}"""))
+        val r = SettingsBackup.applySettings(AppSettings(), JSONObject("""{"voiceOn":"false","finalAlertSeconds":"30","overspeedPct":"0.05","avoidTolls":"FALSE"}"""))
         assertEquals(false, r.voiceOn)
-        assertEquals(30, r.alertLeadSeconds)
+        assertEquals(30, r.finalAlertSeconds)
         assertEquals(0.05, r.overspeedPct, 0.0)
         assertEquals(false, r.avoidTolls)
         // Anything else that isn't a boolean keeps the current value.
         assertEquals(true, SettingsBackup.applySettings(AppSettings(), JSONObject("""{"voiceOn":1}""")).voiceOn)
-        assertEquals(15, SettingsBackup.applySettings(AppSettings(), JSONObject("""{"alertLeadSeconds":"soon"}""")).alertLeadSeconds)
+        assertEquals(5, SettingsBackup.applySettings(AppSettings(), JSONObject("""{"finalAlertSeconds":"soon"}""")).finalAlertSeconds)
     }
 
     @Test fun everyEnumValueRestoresByName() {

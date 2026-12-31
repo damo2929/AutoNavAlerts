@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 Drive the emulator's GPS along real roads (TESTING.md §3), for free-drive testing of camera alerts
-without the Navigation SDK's Simulate. The road route comes from the public OSRM demo router; the
+without the app's own Simulate. The road route comes from the public OSRM demo router; the
 default is a ~20 km loop around central London. Runs until stopped (Ctrl+C), looping the route.
 
   tools/drive.py                       # London loop at 30 mph
@@ -12,9 +12,9 @@ default is a ~20 km loop around central London. Runs until stopped (Ctrl+C), loo
   tools/drive.py --via "…" --limits    # follow the posted limits: under, at and over them in turn
   tools/drive.py --route app --limits --once   # drive the route the app is guiding on (debug build, DHU up)
 
---route app asks the debug app for the Navigation SDK's current route (the bench hook --ez route true
+--route app asks the debug app for its current route (the bench hook --ez route true
 writes files/bench/route.csv) and drives that instead of an OSRM route, so the drive never leaves the
-guided route: OSRM and Google pick different roads between the same two points. --route FILE drives a
+guided route: OSRM and Mapbox pick different roads between the same two points. --route FILE drives a
 saved copy ("lat,lon" per line). Keep exported routes out of the repo.
 
 With --limits the speed limit of each road comes from OpenStreetMap (maxspeed, via Overpass) and the

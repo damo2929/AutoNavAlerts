@@ -8,10 +8,10 @@ import io.autonav.alerts.core.geo.LatLngLike
 
 /**
  * The low bridges on a route, for the route preview's warning (DESIGN.md §6.5 "Warned on the route preview", owner
- * 2026-11-01). Google's routing can't avoid them, so the preview says so before Go. A bridge counts when it lies
+ * 2026-11-01). Mapbox avoids them only where it knows the height, so the preview says so before Go. A bridge counts when it lies
  * within [TOLERANCE_M] of any segment of the route; the distance to the first is measured along the route (owner
  * 2026-11-01: "when there is a low bridge on route say the distance"). Pure; the route preview calls it off the main thread with the
- * SDK's route points and the bridges that alert for the vehicle.
+ * route's points and the bridges that alert for the vehicle.
  */
 object RouteBridges {
     /** A bridge point and its signed height in centimetres (null: unknown). */

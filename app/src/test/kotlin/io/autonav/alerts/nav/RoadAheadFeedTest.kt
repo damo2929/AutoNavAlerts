@@ -4,7 +4,7 @@
 package io.autonav.alerts.nav
 
 import io.autonav.alerts.core.geo.LatLngPoint
-import io.autonav.alerts.core.osm.RoadAheadMatcher
+import io.autonav.alerts.core.alerts.RoadAheadMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +39,17 @@ class RoadAheadFeedTest {
         assertEquals(60, change.newMph)
         assertEquals("where it starts", d.lat, change.lat, 0.0)
         assertEquals(334.0, change.distanceM, 5.0)
+    }
+
+    /** Heard late on the bench, 2026-12-30: 40, 50 for a few metres, then 60. */
+    @Test fun aShortStepOnTheWayToAnotherLimitIsPassedOver() {
+        val step = LatLngPoint(b.lat - 0.0004, b.lon)
+        fun ahead(first: Int, short: Int, then: Int) = RoadAheadFeed.changeAhead(listOf(piece(first, a, b), piece(short, b, step), piece(then, step, c)), near.lat, near.lon)!!
+        assertEquals(60, ahead(40, 50, 60).newMph)
+        assertEquals("from where it starts", b.lat, ahead(40, 50, 60).lat, 0.0)
+        assertEquals(30, ahead(60, 40, 30).newMph)
+        assertEquals("a lower one is said", 30, ahead(40, 30, 60).newMph)
+        assertEquals("a long one is said", 50, RoadAheadFeed.changeAhead(listOf(piece(40, a, b), piece(50, b, c), piece(60, c, LatLngPoint(52.97, -1.4))), near.lat, near.lon)!!.newMph)
     }
 
     @Test fun noChangeWithoutBothSidesKnownOrTooFarOff() {

@@ -23,7 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The two always-on debug logs (DESIGN.md §15.5): `debug-nav.log` (route, map, navigation, the
+ * The two debug logs (DESIGN.md §15.5), on unless [enabled] is off: `debug-nav.log` (route, map, navigation, the
  * location feeds) and `alert-debug.log` (alerts and what was done at each camera), under
  * `files/diag/`. Lines collect in memory and go to the file in one write every 15 s as a block
  * headed by the span and a fix summary; a forced [flush] writes what's pending now.
@@ -70,6 +70,26 @@ class EventLog @Inject constructor(@ApplicationContext context: Context) {
     private val lastSample = ConcurrentHashMap<String, Long>()
     private val lastValue = ConcurrentHashMap<String, Any>()
 
+    /**
+     * The Diagnostics switch (§15.5; owner, 2026-12-30), kept to the setting by `App`: off, no line is taken and no file
+     * written. Turning it off writes what was pending first. Lines from before the setting is read wait in memory.
+     */
+    @Volatile var enabled = true
+        set(on) {
+            if (field == on) return
+            if (!on && !held) runOnDiag { flushNow() }
+            field = on
+        }
+
+    /** Lines are only kept in memory, until the setting is known. */
+    @Volatile private var held = false
+
+    /** `App`, at process start: nothing goes to a file before [follow] gives the setting. */
+    fun hold() { held = true }
+
+    /** The Diagnostics setting as read ([enabled]). */
+    fun follow(on: Boolean) { enabled = on; held = false }
+
     /** Epoch ms when the current block began, for the `--- from–to ---` header. */
     @Volatile private var blockStartMs = System.currentTimeMillis()
 
@@ -98,6 +118,7 @@ class EventLog @Inject constructor(@ApplicationContext context: Context) {
      * the mirror to logcat is for the emulator bench, since the owner's phone keeps no logcat (§15.5).
      */
     fun record(channel: Channel, tag: String, msg: String) {
+        if (!enabled) return
         val line = STAMP.format(Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZONE)) + " " + tag + " " + msg
         logs.getValue(channel).record(line)
         Log.i(LOGCAT_TAG, "$tag $msg")
@@ -110,11 +131,12 @@ class EventLog @Inject constructor(@ApplicationContext context: Context) {
 
     /** Counts a fix into the next block headers of both files. Never a line. */
     fun fix(summary: FixSummary) {
-        for (l in logs.values) l.fix(summary)
+        if (enabled) for (l in logs.values) l.fix(summary)
     }
 
     /** Records at most once per [intervalMs] for [key]; [msg] is only built when it will be written. */
     fun sample(key: String, intervalMs: Long, channel: Channel, tag: String, msg: () -> String) {
+        if (!enabled) return
         val now = System.currentTimeMillis()
         if (lastSample[key]?.let { now - it < intervalMs } == true) return
         lastSample[key] = now
@@ -123,6 +145,7 @@ class EventLog @Inject constructor(@ApplicationContext context: Context) {
 
     /** Records only when [value] differs from the last one seen for [key] (the first time counts). */
     fun onChange(key: String, value: Any?, channel: Channel, tag: String, msg: () -> String) {
+        if (!enabled) return
         val v: Any = value ?: NULL
         if (lastValue.put(key, v) == v) return
         record(channel, tag, msg())
@@ -135,6 +158,7 @@ class EventLog @Inject constructor(@ApplicationContext context: Context) {
      * Not used by the 15 s tick.
      */
     fun flush(reason: String, wait: Boolean = true) {
+        if (!enabled) return
         Log.i(LOGCAT_TAG, "Diag flush reason=$reason")
         if (wait) runOnDiag { flushNow() } else handler.post { flushNow() }
     }
@@ -170,6 +194,7 @@ class EventLog @Inject constructor(@ApplicationContext context: Context) {
 
     /** Diag thread only: one append per channel with something to say. */
     private fun flushNow() {
+        if (!enabled || held) return
         val from = blockStartMs
         val to = System.currentTimeMillis()
         blockStartMs = to

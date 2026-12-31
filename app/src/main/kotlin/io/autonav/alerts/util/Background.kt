@@ -14,10 +14,10 @@ import androidx.work.NetworkType
 
 /**
  * What the app's background jobs and notifications share (DESIGN.md §6.2 the PocketGPSWorld feed
- * check and sync, §8.4a the speed-limit download, §8.5 the report submit and the end-of-drive
+ * check and sync, §8.5 the report submit and the end-of-drive
  * reminder, §12.2 the alert heads-up): the WorkManager network constraint, the notification
  * channel each one posts on, and the `POST_NOTIFICATIONS` gate every post goes through. Plain
- * functions, safe from any thread; nothing here touches the Navigation SDK or Maps (hard rule 5).
+ * functions, safe from any thread; nothing here touches Mapbox (hard rule 5).
  */
 
 /** A constraints builder for a job that needs the network: Wi-Fi (unmetered) only when [wifiOnly], else any connection. */

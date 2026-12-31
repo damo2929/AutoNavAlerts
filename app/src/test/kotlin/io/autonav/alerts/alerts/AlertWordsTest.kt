@@ -84,8 +84,6 @@ class AlertWordsTest {
         // Voice off silences speech whatever the timer says.
         assertTrue(AppSettings(voiceOn = false).muted(now))
         assertTrue(AppSettings(voiceOn = false, mutedUntilMs = now + 1).muted(now))
-        // Sound (chime) has nothing to do with it.
-        assertFalse(AppSettings(chimeOn = false).muted(now))
     }
 
     @Test fun mobileSitesByCodeStemNameOrPendingSource() {
@@ -175,17 +173,17 @@ class AlertWordsTest {
 
     @Test fun testSpeakSaysWhatTheLiveAlertSaysAtEachStagesRealDistance() {
         // DESIGN.md §13 item 7 (owner 2026-10-25): Test speak renders through the live alerts' alertText.
-        val r = AlertCoordinator.resolve(poiAt(0.0, speed = 30), set(), cat(), leadSeconds = 30)
+        val r = AlertCoordinator.resolve(poiAt(0.0, speed = 30), set(), cat())
         val renderer = io.autonav.alerts.core.alerts.AlertTemplateRenderer(io.autonav.alerts.core.alerts.Units.METRIC)
         val v = r.alert.speedLimitMps!!
-        val first = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.FIRST, r, v)
-        val second = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.SECOND, r, v)
-        val passing = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, v)
-        // 30 mph is 13.4 m/s: the passing alert's 5 s is 67.1 m; the stages count
-        // out from it (§11.1, 2026-11-01): 67.1 + 402.3 = 469.4 m, and 67.1 + 201.2 = 268.2 m, inside the 1st by over 100 m.
+        val first = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.FIRST, r, v, 20)
+        val second = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.SECOND, r, v, 20)
+        val passing = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, v, 20)
+        // 30 mph is 13.4 m/s: a 20 s lead time is 268.2 m; the stages count
+        // out from it (§11.1, 2026-11-01): 268.2 + 201.2 = 469.4 m, and 268.2 + 100.6 = 368.8 m, inside the 1st by over 100 m.
         assertEquals(469.4, first, 0.5)
-        assertEquals(268.2, second, 0.5)
-        assertEquals(67.06, passing, 0.01)
+        assertEquals(368.8, second, 0.5)
+        assertEquals(268.22, passing, 0.01)
         assertTrue(first > second && second > passing)
         val text = AlertCoordinator.alertText(renderer, "{category} ahead, {speed} {units}, {distance}", r, first, "ahead")
         // Metric display units, as a live alert: the 30 mph limit in km/h, and 469 m said to the nearest 10 m.

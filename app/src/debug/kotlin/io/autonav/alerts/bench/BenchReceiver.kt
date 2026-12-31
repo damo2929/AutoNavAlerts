@@ -24,8 +24,6 @@ import io.autonav.alerts.car.screens.RoutePreviewScreen
 import io.autonav.alerts.car.screens.SearchScreen
 import io.autonav.alerts.contacts.Located
 import io.autonav.alerts.core.geo.Geo
-import io.autonav.alerts.core.osm.LimitIndex
-import io.autonav.alerts.core.osm.OsmSpeedLimits
 import io.autonav.alerts.core.poi.importers.CsvProfile
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.diag.EventLog
@@ -53,8 +51,6 @@ import java.util.Random
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es geo "53.38,-1.47"  # route preview there
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es contact "Mum"  # as if the first "Mum" contact row was tapped
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es zoom -2       # like tapping − twice
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --ei osmcheck 500   # random roads: does the lookup find their limit?
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --es osm download  # or download-any (mobile data too) / cancel / delete
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez views true      # log the car map window's views
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez overlays false  # hide our overlays (true shows)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez search true  # the empty search screen
@@ -70,7 +66,6 @@ import java.util.Random
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es bridges b.zip --ei vehicle 320  # made-up low bridges from files/bench/b.zip, vehicle 3.2 m
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez follow false  # stop the map following (true: like recenter)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ef zoomcap 21     # lift the zoom cap for a look above 17.5 (17.5 restores it)
- *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez satellite true # like tapping the Satellite pill (false: the road map)
  *   (add -p uk.damiendye.autonav, the application ID: Android only delivers explicit broadcasts to manifest receivers)
  *   Every command lands in debug-nav.log as a `Bench` line (DESIGN.md §15.5).
  *
@@ -91,7 +86,6 @@ class BenchReceiver : BroadcastReceiver() {
         val deps = CarDeps.from(context)
         val eventLog = deps.eventLog()
         eventLog.record(EventLog.Channel.NAV, "Bench", describe(intent))
-        val osm = intent.getStringExtra("osm")
         val import = intent.getStringExtra("import")
         when {
             intent.getBooleanExtra("diag", false) -> {
@@ -109,19 +103,6 @@ class BenchReceiver : BroadcastReceiver() {
                     store.update { it.copy(avoidTolls = intent.getBooleanExtra("tolls", true)) }
                     Log.i(TAG, "Route options: avoid tolls ${store.current().avoidTolls}")
                 }
-            }
-            intent.hasExtra("osmcheck") -> osmCheck(deps, intent)
-            // The OpenStreetMap limits download (DESIGN.md §8.4a); download-any ignores the Wi-Fi-only setting for the bench.
-            osm != null -> {
-                val repo = deps.speedLimits()
-                when (osm) {
-                    "download" -> repo.download(wifiOnly = true)
-                    "download-any" -> repo.download(wifiOnly = false)
-                    "cancel" -> repo.cancel()
-                    "delete" -> repo.delete()
-                    else -> Unit
-                }
-                App.appScope.launch(Dispatchers.IO) { Log.i(TAG, "OSM $osm: ${repo.stats()}") }
             }
             import != null -> import(context, deps, intent, import)
             // Made-up low bridges from files/bench/<zip> (one OV2 per height, §6.5), and the vehicle height in cm, for
@@ -187,12 +168,6 @@ class BenchReceiver : BroadcastReceiver() {
                 }
                 session.surface.overlayRoot?.let { walk(it, 0) } ?: Log.w(TAG, "No map window")
             }
-            intent.hasExtra("satellite") -> main.post {
-                // Like tapping the Satellite pill: the setting is written, so the map, More and the phone agree (§8).
-                val on = intent.getBooleanExtra("satellite", true)
-                session.surface.onSatelliteToggle?.invoke(on)
-                Log.i(TAG, "Satellite $on")
-            }
             intent.hasExtra("zoomcap") -> main.post {
                 // The zoom cap for a look above it (DESIGN.md §8 "Zoom cap 17.5"); release builds keep 17.5, which puts it back.
                 session.surface.zoomCap = intent.getFloatExtra("zoomcap", io.autonav.alerts.map.MapSurface.MAX_ZOOM)
@@ -213,7 +188,7 @@ class BenchReceiver : BroadcastReceiver() {
             banner != null -> main.post {
                 // A test alert banner (DESIGN.md §12.1), to check its place and size without a camera nearby.
                 val b = session.surface.alertBanner ?: run { Log.w(TAG, "No map window"); return@post }
-                b.show(-1L, null, banner, "300 yd · 30 mph", 8_000)
+                b.show(-1L, null, banner, "Test card · 300 yd", 8_000)
                 b.post { Log.i(TAG, "Banner at x=${b.left} y=${b.top} ${b.width}x${b.height} in ${(b.parent as View).width}x${(b.parent as View).height}") }
             }
             // A tap on the map at x,y in surface pixels, as the host delivers one (the DHU has no tap command): the Stop X, the pills.
@@ -247,43 +222,6 @@ class BenchReceiver : BroadcastReceiver() {
         if (uri == null) { Log.w(TAG, "Nothing to do: give --es q <text> or --es geo <lat,lon>"); return }
         Log.i(TAG, "Bench: $uri")
         main.post { session.onNewIntent(Intent(CarContext.ACTION_NAVIGATE, uri)) }
-    }
-
-    /**
-     * Random road pieces anywhere in the file: standing on each, facing along it, does the
-     * lookup give its limit? Also facing the other way and standing still. Logs a summary
-     * and a few positions to drive to.
-     */
-    private fun osmCheck(deps: CarDeps, intent: Intent) {
-        val n = intent.getIntExtra("osmcheck", 500)
-        val repo = deps.speedLimits()
-        // The whole check reads the limits file, so it runs on IO, never on the main thread the receiver was called on.
-        App.appScope.launch(Dispatchers.IO) {
-            val r = repo.reader() ?: run { Log.w(TAG, "OSM check: no limits file"); return@launch }
-            val rnd = Random(intent.getLongExtra("seed", 1L))
-            var along = 0; var reverse = 0; var still = 0; var tried = 0
-            val wrong = ArrayList<String>()
-            repeat(n) {
-                val tile = r.tileKeyAt(rnd.nextInt(r.tiles))
-                val segs = ArrayList<IntArray>()
-                r.forEachSegment(tile) { a, b, c, d, mph -> segs += intArrayOf(a, b, c, d, mph) }
-                if (segs.isEmpty()) return@repeat
-                val sg = segs[rnd.nextInt(segs.size)]
-                val lat = (sg[0] + sg[2]) / 2e6; val lon = (sg[1] + sg[3]) / 2e6
-                if (OsmSpeedLimits.tileKey(lat, lon) != tile) return@repeat
-                val h = Geo.bearingDeg(sg[0] / 1e6, sg[1] / 1e6, sg[2] / 1e6, sg[3] / 1e6)
-                val idx = LimitIndex.build(r, OsmSpeedLimits.around(lat, lon))
-                tried++
-                val a1 = idx.limitAt(lat, lon, h)?.toInt(); val a2 = idx.limitAt(lat, lon, h + 180)?.toInt(); val a3 = idx.limitAt(lat, lon, null)?.toInt()
-                // At most 15 misses and the first 12 samples are logged: enough to drive to, without flooding logcat.
-                if (a1 == sg[4]) along++ else if (wrong.size < 15) wrong += "%.5f,%.5f h%.0f want %d got %s".format(lat, lon, h, sg[4], a1)
-                if (a2 == sg[4]) reverse++
-                if (a3 == sg[4]) still++
-                if (it < 12) Log.i(TAG, "OSM sample %.6f %.6f %.0f %d".format(lat, lon, h, sg[4]))
-            }
-            Log.i(TAG, "OSM check: $tried random road pieces; facing along $along, facing back $reverse, standing still $still")
-            wrong.forEach { Log.i(TAG, "OSM check miss: $it") }
-        }
     }
 
     /**

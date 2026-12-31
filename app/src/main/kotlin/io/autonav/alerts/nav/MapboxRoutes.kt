@@ -113,7 +113,7 @@ object RouteRequest {
 
     /** The driver's own choices on [this], for a request and again for every reroute, which starts from the first one's options. */
     fun RouteOptions.driver(choices: Set<RouteOption>, heightCm: Int?): RouteOptions = toBuilder()
-        .exclude(choices.sorted().filterNot { it.allows }.joinToString(",") { it.param }.ifEmpty { null })
+        .exclude((choices.sorted().filterNot { it.allows }.map { it.param } + RouteOption.ALWAYS_AVOID).joinToString(","))
         .include(choices.sorted().filter { it.allows }.joinToString(",") { it.param }.ifEmpty { null })
         .maxHeight(heightCm?.let { (it / 100.0).coerceAtMost(MAX_HEIGHT_M) })
         .build()

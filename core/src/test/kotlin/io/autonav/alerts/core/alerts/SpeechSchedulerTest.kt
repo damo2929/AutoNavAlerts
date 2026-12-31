@@ -20,7 +20,7 @@ class SpeechSchedulerTest {
     private fun u(
         kind: AlertKind, poi: Long = 1, queuedMs: Long = 0, distanceM: Double = 400.0, staleBelowM: Double? = null,
         text: String = "Speed camera ahead", priority: Int = when (kind) { AlertKind.PASSING -> 100; AlertKind.SECOND -> 50; else -> 10 },
-    ) = Utterance(nextId++, poi, kind, text, priority, distanceM, staleBelowM, chime = false, queuedMs = queuedMs)
+    ) = Utterance(nextId++, poi, kind, text, priority, distanceM, staleBelowM, queuedMs = queuedMs)
 
     private fun speak(s: SpeechScheduler, now: Long): Utterance {
         val d = s.next(now)
@@ -35,9 +35,9 @@ class SpeechSchedulerTest {
     @Test
     fun limitChangeIsNotAStageAndTheNewestOneWins() {
         val s = SpeechScheduler()
-        val first = Utterance(900, -1, AlertKind.LIMIT_CHANGE, "Speed limit changes to thirty ahead", 10, 0.0, null, false, 0)
-        val camera = Utterance(901, 7, AlertKind.FIRST, "Fixed camera ahead", 10, 400.0, 200.0, false, 10)
-        val second = Utterance(902, -1, AlertKind.LIMIT_CHANGE, "Speed limit changes to forty ahead", 10, 0.0, null, false, 20)
+        val first = Utterance(900, -1, AlertKind.LIMIT_CHANGE, "Speed limit changes to thirty ahead", 10, 0.0, null, 0)
+        val camera = Utterance(901, 7, AlertKind.FIRST, "Fixed camera ahead", 10, 400.0, 200.0, 10)
+        val second = Utterance(902, -1, AlertKind.LIMIT_CHANGE, "Speed limit changes to forty ahead", 10, 0.0, null, 20)
         s.offer(first, 0)
         s.offer(camera, 10)
         val d = s.offer(second, 20)
@@ -47,7 +47,7 @@ class SpeechSchedulerTest {
         assertEquals(Outcome.REPLACED, s.records().last().outcome)
         assertTrue(!SpeechScheduler.isStage(AlertKind.LIMIT_CHANGE))
         // A camera stage never replaces, and is never replaced by, a limit announcement (different kinds, different POI).
-        s.offer(Utterance(903, 7, AlertKind.SECOND, "Fixed camera, 200 yards", 50, 200.0, null, false, 30), 30)
+        s.offer(Utterance(903, 7, AlertKind.SECOND, "Fixed camera, 200 yards", 50, 200.0, null, 30), 30)
         assertTrue(s.waiting.any { it.id == second.id })
     }
 
@@ -270,7 +270,7 @@ class SpeechSchedulerTest {
 
     @Test
     fun recordTextForTheSnapshotAndTheLog() {
-        val utt = Utterance(7, 4, AlertKind.SECOND, "Fixed camera, 200 yards", 50, 200.0, null, false, 1_000)
+        val utt = Utterance(7, 4, AlertKind.SECOND, "Fixed camera, 200 yards", 50, 200.0, null, 1_000)
         val spoken = SpeechScheduler.Record(utt, Outcome.SPOKEN, atMs = 4_000, startMs = 1_800, waitedMs = 800)
         assertEquals("SECOND poi=4 SPOKEN waited=800ms", spoken.describe())
         assertEquals("done SECOND poi=4 dur=2200 waited=800", spoken.logLine())
@@ -293,7 +293,7 @@ class SpeechSchedulerTest {
     // --- Directions (GUIDANCE, DESIGN.md §12.3) ---------------------------------------------------
 
     private fun dir(text: String, queuedMs: Long, distanceM: Double = 300.0, staleBelowM: Double? = null) =
-        Utterance(nextId++, -2, AlertKind.GUIDANCE, text, 80, distanceM, staleBelowM, chime = false, queuedMs = queuedMs)
+        Utterance(nextId++, -2, AlertKind.GUIDANCE, text, 80, distanceM, staleBelowM, queuedMs = queuedMs)
 
     @Test
     fun newerDirectionReplacesOneWaiting() {
@@ -434,7 +434,7 @@ class SpeechSchedulerTest {
     @Test
     fun aLateCallbackForTheCutOffUtteranceIsNotTakenForTheRepeat() {
         val s = SpeechScheduler()
-        val first = Utterance(nextId++, 7, AlertKind.FIRST, "Camera", 10, 400.0, null, false, 0, cardId = 70)
+        val first = Utterance(nextId++, 7, AlertKind.FIRST, "Camera", 10, 400.0, null, 0, cardId = 70)
         cutInOn(s, first)
         s.onDone(speak(s, 500), 2_500)
         val again = speak(s, 3_000)

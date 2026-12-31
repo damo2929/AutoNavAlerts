@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-// One signing key for every build, so a single SHA-1 is registered with Google (DESIGN.md §13.3).
+// One signing key for every build, so any build installs over any other (DESIGN.md §13.3).
 // It lives outside this public repo, in the private repo damo2929/autonavalerts-signing cloned to
 // ~/.config/autonavalerts (or AUTONAV_SIGNING = a signing.properties path). Without it, builds use
 // the PC's own debug key.
@@ -33,9 +33,9 @@ android {
         minSdk = 26
         targetSdk = 36
         // Google Play refuses a bundle whose versionCode it has already seen: bump this for every Play upload (DESIGN.md §13.3).
-        versionCode = 8
+        versionCode = 9
         // The default carries the date of the last version bump (DESIGN.md §13.3); -PversionName=… still stamps a one-off build.
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.0-2026-12-30.2"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.2.0-2026-12-31"
         // The git commit the build came from, shown in Settings → About; "-dirty" when the tree had changes.
         val commit = providers.exec { commandLine("git", "rev-parse", "--short=9", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
@@ -43,8 +43,8 @@ android {
             .standardOutput.asText.map { if (it.isBlank()) "" else "-dirty" }
         buildConfigField("String", "GIT_COMMIT", "\"${commit.get()}${dirty.get()}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // 64-bit ARM only, debug too (owner, 2026-12-24; DESIGN.md §14): the Navigation SDK's copies for PC emulators
-        // and 32-bit phones were 33 MB. The x86_64 Google bench emulator runs the arm64 code through its translator.
+        // 64-bit ARM only, debug too (owner, 2026-12-24; DESIGN.md §14): the libraries' copies for PC emulators
+        // and 32-bit phones would take it over 50 MB. The x86_64 Google Play emulator runs the arm64 code through its translator.
         ndk { abiFilters += "arm64-v8a" }
         // Emulators without that translator, such as /e/OS: `-PbenchX86` makes a PC-only test build (DESIGN.md §15.3a). Never a release.
         if (providers.gradleProperty("benchX86").isPresent) {
@@ -73,7 +73,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Native debug symbols (symbol tables of the Navigation SDK's .so files) go into the bundle, so Play
+            // Native debug symbols (symbol tables of Mapbox's .so files) go into the bundle, so Play
             // can symbolicate native crashes and stops warning on upload (DESIGN.md §13.3). Needs the NDK.
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
@@ -82,7 +82,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // Navigation SDK requires desugaring for java.time etc. on older API levels.
+        // java.time etc. on the older Android versions we run on.
         isCoreLibraryDesugaringEnabled = true
     }
 

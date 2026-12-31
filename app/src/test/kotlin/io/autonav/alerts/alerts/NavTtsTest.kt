@@ -79,8 +79,8 @@ class NavTtsTest {
         initEngine()
     }
 
-    private fun say(text: String, kind: AlertKind = AlertKind.FIRST, poiId: Long = 1, priority: Int = kind.priority, chime: Boolean = false) {
-        tts.speak(text, priority, poiId, chime, kind, 300.0, null)
+    private fun say(text: String, kind: AlertKind = AlertKind.FIRST, poiId: Long = 1, priority: Int = kind.priority) {
+        tts.speak(text, priority, poiId, kind, 300.0, null)
         looper.idle()
     }
 
@@ -155,11 +155,9 @@ class NavTtsTest {
         assertSame(first, engine())
     }
 
-    @Test fun theChimeComesFirstAndTheWords250MsLater() {
+    @Test fun aPassingAlertIsSaidAtOnce() {
         ready()
-        say("Passing camera", AlertKind.PASSING, chime = true)
-        assertTrue("words wait for the chime", shadowEngine().spokenTextList.isEmpty())
-        looper.idleFor(Duration.ofMillis(250))
+        say("Passing camera", AlertKind.PASSING)
         assertEquals(listOf("Passing camera"), shadowEngine().spokenTextList)
     }
 
@@ -274,11 +272,11 @@ class NavTtsTest {
             override fun onSpeechStart(cardId: Long) { cards += "start $cardId" }
             override fun onSpeechEnd(cardId: Long, outcome: Outcome) { cards += "end $cardId $outcome" }
         }
-        tts.speak("Second camera", 10, 2, false, AlertKind.FIRST, 300.0, null, cardId = 20)
+        tts.speak("Second camera", 10, 2, AlertKind.FIRST, 300.0, null, cardId = 20)
         looper.idle()
         started(1)
         val focus = audio.lastAudioFocusRequest.audioFocusRequest
-        tts.speak("Camera now", 100, 1, false, AlertKind.PASSING, 40.0, null, cardId = 10)
+        tts.speak("Camera now", 100, 1, AlertKind.PASSING, 40.0, null, cardId = 10)
         looper.idle()
         assertEquals("at once, no gap", listOf("Second camera", "Camera now"), shadowEngine().spokenTextList)
         // The engine reports the stop late: nothing changes.
@@ -298,14 +296,6 @@ class NavTtsTest {
         assertEquals(listOf("PASSING:1:true:SPOKEN", "FIRST:2:true:SPOKEN"), outcomes)
         assertEquals(listOf("start 20", "start 10", "end 10 SPOKEN", "start 20", "end 20 SPOKEN"), cards)
         assertNotNull("given back at the end", audio.lastAbandonedAudioFocusRequest)
-    }
-
-    @Test fun aPassingCutsInDuringTheChimeAndTheFirstWordsAreNotSaidOverIt() {
-        ready()
-        say("Zone", AlertKind.ZONE_ENTER, poiId = 2, chime = true)
-        say("Camera now", AlertKind.PASSING, poiId = 1)
-        looper.idleFor(Duration.ofMillis(300))
-        assertEquals(listOf("Camera now"), shadowEngine().spokenTextList)
     }
 
     @Test fun muteAfterACutInSilencesTheRepeatToo() {

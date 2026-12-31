@@ -16,10 +16,10 @@ import io.autonav.alerts.data.CameraIconPainter
  * The next speed-limit change on the map (DESIGN.md §8.4a, owner 2026-12-30): the new limit as a
  * European-style sign, a red ring round its number, where the change starts. One marker, its image made
  * once per value; [show] moves or redraws it only when the value or the position changed (no shake,
- * hard rule 3). Called once a second at most; map calls are posted to the main thread.
+ * hard rule 3). Called on every fix; map calls are posted to the main thread.
  *
  * Lifecycle: created by `NavSession.onCreateScreen`, given the map in `MapSurface.onMapReady`,
- * fed from the session's once-a-second `tickLimitAhead` (never per fix, §8.4a) and cleared in the
+ * fed from the session's `tickLimitAhead` (§8.4a) and cleared in the
  * session's `onDestroy`. It replaced the panel's "→ 30" chevron: one element per job (hard rule 2).
  * The number is in the display units; it reads upright at any map rotation (the marker isn't flat).
  *

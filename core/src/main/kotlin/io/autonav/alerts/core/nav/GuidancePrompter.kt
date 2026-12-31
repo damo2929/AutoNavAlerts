@@ -17,8 +17,7 @@ import io.autonav.alerts.core.geo.Geo
  * - **continue**: "Continue for 3 miles" when a step longer than 3 km starts.
  *
  * No Android, no threads of its own: the app's `DirectionsSpeaker` keeps one instance and calls
- * [onUpdate] on the main thread for every `NavInfo` from the Navigation SDK while its own voice is
- * off, then hands the prompt to `NavTts` as `AlertKind.GUIDANCE` (priority 80, §12.3). A step that
+ * [onUpdate] on the main thread for every `NavInfo` while guiding, then hands the prompt to `NavTts` as `AlertKind.GUIDANCE` (priority 80, §12.3). A step that
  * starts already inside a prompt's distance skips the earlier prompt; nothing repeats for one step;
  * nothing is said while rerouting. Metres and m/s in; the words follow the app's units.
  */
@@ -34,11 +33,11 @@ class GuidancePrompter(private val config: Config = Config()) {
     /** Which of the three prompts; also the log's `kind=`. */
     enum class Kind { PREPARE, NOW, CONTINUE }
 
-    /** The last step: the SDK's instruction is only the waypoint's title, so it's worded as Google does. */
+    /** The last step: Mapbox's instruction is only the place's title, so it has words of its own. */
     enum class Destination { AHEAD, LEFT, RIGHT }
 
     /** [staleBelowM]: not worth saying once the car is closer to the turn than this (the speech queue's rule). */
-    /** [step] is the SDK's step number, [distanceM] the distance to the manoeuvre when the prompt was made. */
+    /** [step] is the route's step number, [distanceM] the distance to the manoeuvre when the prompt was made. */
     data class Prompt(val kind: Kind, val step: Int, val text: String, val distanceM: Double, val staleBelowM: Double?)
 
     private var stepKey: String? = null

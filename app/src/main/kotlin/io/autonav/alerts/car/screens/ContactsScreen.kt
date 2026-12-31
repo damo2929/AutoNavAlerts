@@ -47,7 +47,7 @@ class ContactsScreen(carContext: CarContext, private val session: CarScreenHost)
     }
 
     // Geocoding happens only now, for the one address picked (never the whole address book, §8.3):
-    // from the 90-day cache, else one Places Text Search billed to the user's own key.
+    // from the 90-day cache, else one Mapbox search on the user's own account.
     private fun pick(c: ContactAddress) = CarUi.pickContact(this, session, c) { options ->
         screenManager.push(SearchScreen(carContext, session, initialQuery = c.name, contactsOnly = true, initialChoice = c to options))
     }

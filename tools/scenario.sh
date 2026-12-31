@@ -6,7 +6,7 @@
 # realism options, drives the car screen through the debug BenchReceiver where the scenario needs it,
 # and prints the TESTING.md rows and the debug-nav / alert-debug lines to look for (§7). The test
 # cameras are invented, on real roads near the A61 bench route (Clay Cross – Stretton – Higham) so
-# the OSM limits still apply: tools/scenarios/<name>.gpx, plus wrong-way.csv for the both-ways camera.
+# there are real limits to show: tools/scenarios/<name>.gpx, plus wrong-way.csv for the both-ways camera.
 # Import them on the phone's POIs tab first (the script pushes them to the emulator's Download folder).
 #
 #   tools/scenario.sh parked-then-go   # A16, M20: park 60 s with noise, preview, Go, drive 4.9 km

@@ -81,8 +81,7 @@ Please keep your token private. Anyone who has it can use Mapbox at your cost.
 ### 3.2 Permissions
 
 Press **Allow**. Accept location (precise), notifications, car speed and the car's fuel type.
-Then press **Allow all the time** for background location. The app says what it is for; press **Continue**.
-This keeps alerts working while music is on the car screen.
+For location, choose **While using the app**. That is enough, with the phone locked too.
 
 ### 3.3 Contacts (optional)
 
@@ -137,8 +136,8 @@ TomTom OV2, KML, GPX or CSV, zipped or not.
 1. Open AutoNavAlerts on the phone once after setup. Then connect to the car as you normally do.
 2. On the car screen, open the app grid and tap **AutoNavAlerts**.
 3. The first time you connect a vehicle, it asks how tall the vehicle is. Answer it, or choose **Don't ask for this vehicle**.
-4. You should see the map with your position, the speed limit and your speed at the top, search, camera report and More at the top right, and two buttons under them: sound and traffic reports.
-   Tap the map to bring up satellite and zoom.
+4. You should see the map with your position, the speed limit and your speed at the bottom right, search, camera report and More at the top right, and the sound button under them.
+   Zoom with **+** and **−**, under the sound button.
 5. Search for a destination and press **Go**.
 
 **AutoNavAlerts is not in the car's app grid?**
@@ -153,11 +152,11 @@ Go back to section 3.1.
 
 ## 7. Reporting what you find
 
-The app keeps two debug logs on the phone all the time, in private storage. It can also record a drive.
+The app keeps two debug logs on the phone, in private storage, unless you turn **Diagnostics** off in Settings. It can also record a drive.
 They contain where you drove and which cameras you passed, so please share them only with the maintainer.
 **Please never attach them to a public issue.**
 
-1. **Before a test drive:** Settings → **Diagnostics → Show** → **Clear** both logs, and turn **Drive recording** on.
+1. **Before a test drive:** Settings → **Diagnostics → Show** → check the switch is on → **Clear** both logs, and turn **Drive recording** on.
 2. **During the drive:** if something is wrong, note the time once you have stopped, or tap the **camera with a plus** on the car screen and go back without picking a type. Each tap leaves a time in the logs, and nothing is saved.
 3. **After the drive:** Settings → Diagnostics → **Share** for each log. Send them to the maintainer with a short description, the car and the head unit.
    Settings → **About** shows the exact build. Please include it.

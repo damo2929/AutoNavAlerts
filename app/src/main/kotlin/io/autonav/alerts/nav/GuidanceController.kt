@@ -92,8 +92,8 @@ data class RouteView(
  *
  * What it does: asks for the routes to a destination ([setDestination]), lets the preview pick one ([select]), starts
  * guidance with our own spoken directions ([startGuidance], §12.3), stops it with a logged reason ([stopGuidance],
- * §9.3), and serves the route's geometry to the alert engine ([locateCar], [routeMatcher], §11 step 4), the limit
- * lookahead ([routePointsAhead], §8.4a) and the map ([lines]).
+ * §9.3), and serves the route's geometry to the alert engine ([locateCar], [routeMatcher], §11 step 4) and the map
+ * ([lines]).
  *
  * The previewed routes are only ours until Go hands them to Mapbox, so a preview opened while guiding never touches the
  * guided route, and guidance can only start on a route that was found (§9.3).
@@ -212,34 +212,6 @@ class GuidanceController @Inject constructor(
     }
 
     /**
-     * The route from the car onward (first point at the car, then the route from the car's
-     * segment), for the limit lookahead (DESIGN.md §8.4a). Empty with no route, no fix, fewer than
-     * two points, or when the car is more than 100 m off the route (then it says nothing about the
-     * road the car is on). Doesn't move the engine's [RoutePolyline.carIndex].
-     */
-    fun routePointsAhead(): List<LatLngLike> {
-        val p = polyline ?: return emptyList()
-        val pts = guidedPoints
-        if (pts.size < 2) return emptyList()
-        val here = location.lastLocation.value ?: return emptyList()
-        val i = p.nearestSegment(here.latitude, here.longitude, p.carIndex).coerceIn(0, pts.size - 2)
-        // 100 m, looser than the engine's 50 m off-route rule: the lookahead only needs the road the car is
-        // about to be on, and a slightly wide snap is better than no limit change at a junction.
-        if (Geo.distanceToSegmentM(here.latitude, here.longitude, pts[i].lat, pts[i].lon, pts[i + 1].lat, pts[i + 1].lon) > 100.0) return emptyList()
-        val out = buildList<LatLngLike> {
-            var prev: LatLngLike = LatLngPoint(here.latitude, here.longitude).also(::add)
-            var m = 0.0
-            for (q in pts.subList(i + 1, pts.size)) {
-                add(q)
-                m += Geo.distanceM(prev.lat, prev.lon, q.lat, q.lon)
-                prev = q
-                if (m >= AHEAD_M || size > AHEAD_POINTS) break
-            }
-        }
-        return if (out.size >= 2) out else emptyList()
-    }
-
-    /**
      * Asks for the routes to [dest] (DESIGN.md §19.6), up to [MAX_CHOICES], for the preview. Null on success, or why
      * not, worded for the driver: the car screen shows it as it is. Main thread.
      */
@@ -261,7 +233,7 @@ class GuidanceController @Inject constructor(
                 val used = preview.firstOrNull()?.let { RouteRequest.notAvoided(it.directionsRoute) }.orEmpty()
                 if (used.isNotEmpty()) log("routes not avoided: $used")
                 _route.update {
-                    it.copy(destination = dest, selected = 0, routeNote = note ?: "Can't avoid everything you chose".takeIf { used.isNotEmpty() }, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute, live = r.origin != com.mapbox.navigation.base.route.RouterOrigin.OFFLINE)) })
+                    it.copy(destination = dest, selected = 0, routeNote = note ?: (if (used == listOf(RouteOption.ALWAYS_AVOID)) "This route has an unpaved road" else "Can't avoid everything you chose").takeIf { used.isNotEmpty() }, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute, live = r.origin != com.mapbox.navigation.base.route.RouterOrigin.OFFLINE)) })
                 }
                 publishLines()
                 null
@@ -506,9 +478,5 @@ class GuidanceController @Inject constructor(
         private const val CAR_OFF_ROUTE_M = 50.0
         /** Rows in the route preview: Android Auto shows three routes on most hosts (§8.3a). */
         private const val MAX_CHOICES = 3
-        /** How much route [routePointsAhead] returns: enough for the 600 m limit lookahead. */
-        private const val AHEAD_M = 1_500.0
-        /** A cap on the points [routePointsAhead] returns, so a dense polyline doesn't make the lookahead slow. */
-        private const val AHEAD_POINTS = 200
     }
 }

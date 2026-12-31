@@ -26,8 +26,8 @@ import javax.inject.Singleton
  */
 @Database(
     entities = [PoiSetEntity::class, PoiCategoryEntity::class, PoiEntity::class, PlaceEntity::class, CameraReportEntity::class, ContactGeocodeEntity::class],
-    // v9: pending mobile sites alert by default (MIGRATION_8_9, DESIGN.md §5.2). Bump this with every new migration.
-    version = 9,
+    // v10: nothing of the Google version's left in it (MIGRATION_9_10, DESIGN.md §19.2). Bump this with every new migration.
+    version = 10,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -93,11 +93,22 @@ val MIGRATION_6_7 = migration(
         "WHERE a2_mode = 'FIXED' AND a2_metres = 274",
 )
 
-/** Home and Work from Google were removed (DESIGN.md §8.2a): any stored rows go, and PlaceKind no longer has them. */
+/** Home and Work were removed (DESIGN.md §8.2a): any stored rows go, and PlaceKind no longer has them. */
 val MIGRATION_7_8 = migration(7, 8, "DELETE FROM place WHERE kind IN ('HOME', 'WORK')")
 
 /** Pending mobile sites alert by default now (DESIGN.md §5.2, owner 2026-10-23): off was only ever the default. */
 val MIGRATION_8_9 = migration(8, 9, "UPDATE poi_set SET alertsEnabled = 1 WHERE source = 'PGW_PENDING'")
+
+/**
+ * Nothing of the Google version's is left (DESIGN.md §19.2, owner 2026-12-30): its speed limits' source on old reports becomes
+ * "unknown", and its place IDs, which mean nothing to Mapbox, go. The places themselves and the reports stay.
+ */
+val MIGRATION_9_10 = migration(
+    9, 10,
+    "UPDATE camera_report SET limitSource = 'NONE' WHERE limitSource = 'GOOGLE'",
+    "UPDATE place SET placeId = NULL WHERE placeId LIKE 'ChIJ%'",
+    "UPDATE contact_geocode SET placeId = NULL WHERE placeId LIKE 'ChIJ%'",
+)
 
 /** Hilt binding for the one database. Opened lazily on first use; migrations run then. */
 @Module
@@ -107,7 +118,7 @@ object DatabaseModule {
     @Singleton
     fun db(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
             // Last resort for a version with no migration path (a downgrade, or a step forgotten above): the
             // data is wiped and the cameras re-synced (§6.4). Every release step must have a migration instead.
             .fallbackToDestructiveMigration(dropAllTables = true)

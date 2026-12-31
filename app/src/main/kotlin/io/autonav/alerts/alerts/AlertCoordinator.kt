@@ -21,7 +21,6 @@ import io.autonav.alerts.core.alerts.TraceInfo
 import io.autonav.alerts.core.alerts.Units
 import io.autonav.alerts.core.alerts.Verdict
 import io.autonav.alerts.core.geo.Geo
-import io.autonav.alerts.core.osm.RoadAheadMatcher
 import io.autonav.alerts.core.poi.Grid
 import io.autonav.alerts.core.poi.SpeedUnit
 import io.autonav.alerts.data.PoiCategoryEntity
@@ -32,7 +31,6 @@ import io.autonav.alerts.data.toStage
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.AdaptiveLocationSource
 import io.autonav.alerts.nav.GuidanceController
-import io.autonav.alerts.osm.SpeedLimitRepository
 import io.autonav.alerts.settings.AppSettings
 import io.autonav.alerts.settings.SettingsStore
 import io.autonav.alerts.util.view
@@ -123,13 +121,13 @@ data class MarkerState(
  *
  * What it does, per fix: reloads the candidates when the car enters a new grid cell (§4.3),
  * places the car on the route (`GuidanceController.locateCar`, §11 step 4), runs the core
- * `AlertEngine` with the right route matcher (the SDK's route, else the OSM road ahead, else the
+ * `AlertEngine` with the right route matcher (the guided route, else Mapbox's road ahead, else the
  * straight corridor), publishes the verdicts for the marker layer (§8.1), feeds the live
  * distances to the speech queue's staleness rule, renders each event's templates (§7.2: only
  * `{category} {speed} {units} {distance} {direction}`) and hands it to [AlertDispatcher].
  *
  * Rules upheld here (AGENTS.md §3.2; DESIGN.md §11, §11.1, §12.3): the three stages come from
- * the one global lead-time slider ([resolve], [leadStages]: N s and N/2 s, floors as the set has
+ * Alert lead time (the final alert) and the fixed times before it ([resolve], floors as the set has
  * them); the engine's events are never dropped and PASSING is never dropped (every event is
  * dispatched; the dispatcher and NavTts serialise speech, never this class); mute, set mute and
  * a report's quiet spot only clear `speak`, the engine and the cards are unchanged.
@@ -151,7 +149,6 @@ class AlertCoordinator @Inject constructor(
     private val carData: io.autonav.alerts.nav.CarDataSource,
     private val eventLog: EventLog,
     private val tts: NavTts,
-    private val speedLimits: SpeedLimitRepository,
     private val mapbox: io.autonav.alerts.nav.MapboxNav,
 ) {
     /** The cache by POI id, for rendering an event and for the trace's names. */
@@ -179,16 +176,14 @@ class AlertCoordinator @Inject constructor(
     private var job: Job? = null
 
     /** The grid cell the cache was built around; MIN_VALUE forces a reload on the next fix. */
-    /** POIs reported here moments ago (§8.5): kept out of the candidates until the car is [QUIET_UNTIL_M] away. */
     @Volatile private var cacheCentre: Long = Long.MIN_VALUE
+    /** POIs reported here moments ago (§8.5): kept out of the candidates until the car is [QUIET_UNTIL_M] away. */
     private val quiet: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     @Volatile private var cache: List<ResolvedPoi> = emptyList()
     /** The cache's alerting POIs as the engine takes them, built once per reload, not per fix. */
     @Volatile private var alertable: List<AlertPoi> = emptyList()
     /** The latest settings, kept by the collector so a fix doesn't re-read DataStore on every fix. */
     @Volatile private var latest: AppSettings? = null
-    /** The global lead-time slider (§11.1), applied when the cache is resolved. */
-    @Volatile private var leadSeconds: Int = io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
     /** The vehicle and its safety height for low bridges (§6.5); null until the settings are read, then re-read on a change. */
     @Volatile private var vehicle: Vehicle? = null
 
@@ -236,10 +231,9 @@ class AlertCoordinator @Inject constructor(
                         invalidateCache() // low bridges alert or not by the vehicle height (§6.5)
                         alertsLog("vehicle height=${v.heightCm ?: "-"} cm margin=${v.marginCm} cm")
                     }
-                    if (prev == null || prev.alertLeadSeconds != it.alertLeadSeconds) {
-                        leadSeconds = it.alertLeadSeconds
-                        invalidateCache() // re-resolve the candidates on the next fix
-                        alertsLog("lead=${it.alertLeadSeconds} s (1st ${it.alertLeadSeconds} s, 2nd ${it.alertLeadSeconds / 2.0} s)")
+                    if (prev == null || prev.finalAlertSeconds != it.finalAlertSeconds) {
+                        engine.passingLeadS = it.finalAlertSeconds.toDouble()
+                        alertsLog("lead=${it.finalAlertSeconds} s")
                     }
                     val muted = it.muted(System.currentTimeMillis())
                     eventLog.onChange("alerts.mute", muted, EventLog.Channel.ALERT, "Alerts") {
@@ -334,7 +328,7 @@ class AlertCoordinator @Inject constructor(
             Log.i(TAG, "${e.kind} poi=${e.poiId} at ${e.distanceM.toInt()} m, ${(fix.speedMps / Geo.MPS_PER_MPH).toInt()} mph: ${alert.display}")
             val setMuted = r?.let { (setMutes[it.set.id] ?: 0) > now } ?: false
             val speak = (r?.alert?.soundOn ?: true) && !globallyMuted && !setMuted
-            dispatcher.dispatch(alert, e, speak = speak, chime = s.chimeOn)
+            dispatcher.dispatch(alert, e, speak = speak)
         }
     }
 
@@ -387,9 +381,8 @@ class AlertCoordinator @Inject constructor(
         val pois = repo.poisInCells(Grid.neighbourhood(cell, rows, cols))
         val sets = repo.sets()
         val cats = repo.categories()
-        val lead = leadSeconds
         val veh = vehicle
-        val resolved = pois.mapNotNull { p -> resolve(p, sets[p.setId] ?: return@mapNotNull null, p.categoryId?.let { cats[it] }, lead, veh) }
+        val resolved = pois.mapNotNull { p -> resolve(p, sets[p.setId] ?: return@mapNotNull null, p.categoryId?.let { cats[it] }, veh) }
         cache = resolved
         byId = resolved.associateBy { it.poi.id }
         alertable = resolved.filter { it.alertsOn }.map { it.alert }
@@ -399,7 +392,7 @@ class AlertCoordinator @Inject constructor(
         if (cacheGen.get() == gen) cacheCentre = cell
         trace.prune(byId.keys)
         _markers.update { it.copy(nearby = resolved) }
-        alertsLog("cache n=${resolved.size} alertable=${alertable.size} cell=$cell lead=$lead s")
+        alertsLog("cache n=${resolved.size} alertable=${alertable.size} cell=$cell")
     }
 
     /**
@@ -418,7 +411,7 @@ class AlertCoordinator @Inject constructor(
         }
         append("stats: req ${st.requestedHz} Hz act ${"%.1f".format(st.actualHz)} Hz speed ${"%.0f".format(st.speedMph)} mph (${st.speedSrc}, car=${st.speedFromCar})")
         append(" dial=${st.dialSpeedMph?.let { "%.0f".format(it) } ?: "-"} heading ${st.headingSrc} chord=${st.chordM?.roundToInt() ?: "-"} gpsBrg=${st.gpsBrgDeg?.roundToInt() ?: "-"} lastReset=${st.lastReset ?: "-"}\n")
-        append("cache: n=${cache.size} alertable=${alertable.size} cell=$cacheCentre lead=$leadSeconds s overspeed=${"%.3f".format(engine.overspeedPct)}\n")
+        append("cache: n=${cache.size} alertable=${alertable.size} cell=$cacheCentre lead=${engine.passingLeadS.toInt()} s overspeed=${"%.3f".format(engine.overspeedPct)}\n")
         append("route: guiding=${guidance.guiding.value} destination=${guidance.destination.value?.title ?: "-"} zone=${engine.isInZone}\n")
         val s = latest
         val activeSetMutes = setMutes.filterValues { it > now }.keys
@@ -442,36 +435,17 @@ class AlertCoordinator @Inject constructor(
     }
 
     /**
-     * The free-drive road ahead and when it was walked (DESIGN.md §11 step 4): once a second, and at
-     * once when the heading has turned [ROAD_TURN_DEG] since the walk (a turn at a junction), though
-     * no more than every [ROAD_TURN_MIN_MS] so a wandering heading can't re-walk on every fix.
-     *
-     * Collector-only state (no lock needed): when the road ahead was last walked and the heading then.
-     */
-    private var road: Pair<Long, RoadAheadMatcher?> = 0L to null
-    private var roadHeading = 0.0
-
-    /**
      * What the engine measures cameras against: the route while the car is on it; otherwise the road
-     * ahead as Mapbox expects it (§19.6a), else followed through the OSM pieces, so a camera on another road is not
+     * ahead as Mapbox expects it (§19.6a), so a camera on another road is not
      * in scope until we turn onto it (owner, 2026-12-30); past
      * that road, or with none under the car, "no route" and the engine's straight corridor (§11 step 4).
      */
     private fun matcherFor(fix: Fix): RouteMatcher {
-        val now = System.currentTimeMillis()
-        val heading = fix.heading
-        val since = now - road.first
-        if (heading != null && (since >= ROAD_EVERY_MS || (since >= ROAD_TURN_MIN_MS && Geo.absAngleDiffDeg(heading, roadHeading) >= ROAD_TURN_DEG))) {
-            val m = speedLimits.roadAhead(fix.lat, fix.lon, heading, ROAD_AHEAD_M)?.let { RoadAheadMatcher(it) }
-            road = now to m
-            roadHeading = heading
-        }
         val ahead = mapbox.roadAhead?.matcher(fix.lat, fix.lon)
-        val freeDrive = ahead ?: road.second
-        val from = if (ahead != null) "mapbox" else if (freeDrive != null) "osm" else "none"
+        val from = if (ahead != null) "mapbox" else "none"
         eventLog.onChange("alerts.roadAhead", from, EventLog.Channel.ALERT, "Alerts") { "roadAhead $from" }
         return RouteMatcher { lat, lon ->
-            guidance.routeMatcher.distanceToRouteM(lat, lon) ?: freeDrive?.distanceToRouteM(lat, lon)
+            guidance.routeMatcher.distanceToRouteM(lat, lon) ?: ahead?.distanceToRouteM(lat, lon)
         }
     }
 
@@ -500,13 +474,15 @@ class AlertCoordinator @Inject constructor(
          * alerts only when its height, read from its name, is at or below [vehicle]'s height plus its safety
          * height (§6.5, `BridgeHeight`); otherwise it stays on the map without alerting. Pure; JVM-tested.
          */
-        fun resolve(p: PoiEntity, set: PoiSetEntity, cat: PoiCategoryEntity?, leadSeconds: Int? = null, vehicle: Vehicle? = null): ResolvedPoi {
+        fun resolve(p: PoiEntity, set: PoiSetEntity, cat: PoiCategoryEntity?, vehicle: Vehicle? = null): ResolvedPoi {
             val soundOn = cat?.soundEnabled ?: set.soundEnabled
             val bridgeOk = set.source != io.autonav.alerts.data.PoiSourceType.PGW_BRIDGE ||
                 io.autonav.alerts.core.poi.BridgeHeight.alerts(io.autonav.alerts.core.poi.BridgeHeight.parseCm(set.name), vehicle?.heightCm, vehicle?.marginCm ?: io.autonav.alerts.core.poi.BridgeHeight.DEFAULT_MARGIN_CM)
             val alertsOn = set.enabled && set.alertsEnabled && (cat?.alertsEnabled ?: true) && bridgeOk
             val limitMps = p.speedLimit?.let { if (p.speedUnit == SpeedUnit.KMH) it / 3.6 else it * Geo.MPS_PER_MPH }
-            val (first, second) = leadStages(set.firstAlert.toStage(), set.secondAlert.toStage(), leadSeconds)
+            // Seconds-ahead stages are worked backwards from the final alert by fixed times (§11.1); the set's stored seconds are not read.
+            val first = set.firstAlert.toStage().timedAs(AlertStage.DEFAULT_FIRST)
+            val second = set.secondAlert.toStage().timedAs(AlertStage.DEFAULT_SECOND)
             return ResolvedPoi(
                 poi = p, set = set, category = cat,
                 iconId = cat?.iconId ?: set.defaultIconId,
@@ -543,36 +519,24 @@ class AlertCoordinator @Inject constructor(
         /**
          * Where [kind]'s alert is said for [r] at [speedMps], by the engine's rules (§11.1): the 1st stage's
          * trigger; the 2nd's, at least 100 m inside the 1st and never under [AlertEngine.SECOND_FLOOR_M] (as
-         * `AlertEngine.effectiveSecondTrigger`); passing 5 s ahead, never under 50 yd, the stages counted out from it.
+         * `AlertEngine.effectiveSecondTrigger`); passing [finalS] ahead, never under 50 yd, the stages counted out from it.
          * Before the ratchet, so it's the distance a steady approach hears. For Test speak (§13 item 7).
          */
-        fun stageDistanceM(kind: AlertKind, r: ResolvedPoi, speedMps: Double): Double = when (kind) {
-            AlertKind.FIRST -> r.alert.first.triggerMetres(speedMps)
-            AlertKind.SECOND -> minOf(r.alert.second.triggerMetres(speedMps), r.alert.first.triggerMetres(speedMps) - 100.0)
-                .coerceAtLeast(AlertEngine.SECOND_FLOOR_M)
-            else -> AlertEngine.passingTriggerM(speedMps)
+        fun stageDistanceM(kind: AlertKind, r: ResolvedPoi, speedMps: Double, finalS: Int = io.autonav.alerts.settings.DEFAULT_FINAL_ALERT_SECONDS): Double {
+            val passing = AlertEngine.passingTriggerM(speedMps, finalS.toDouble())
+            val first = r.alert.first.triggerMetres(speedMps, passing)
+            return when (kind) {
+                AlertKind.FIRST -> first
+                AlertKind.SECOND -> minOf(r.alert.second.triggerMetres(speedMps, passing), first - 100.0).coerceAtLeast(AlertEngine.SECOND_FLOOR_M)
+                else -> passing
+            }
         }
 
-        /**
-         * The global lead-time slider (DESIGN.md §11.1): in TIME mode the 1st stage gets N s and the
-         * 2nd N/2 s; FIXED stages and every floor (`metres`) are left as the set has them. A null
-         * [leadSeconds] leaves both untouched.
-         */
-        fun leadStages(first: AlertStage, second: AlertStage, leadSeconds: Int?): Pair<AlertStage, AlertStage> {
-            if (leadSeconds == null) return first to second
-            return first.lead(leadSeconds.toDouble()) to second.lead(leadSeconds / 2.0)
-        }
-
-        /** The stage with the slider's [seconds] in TIME mode; a FIXED stage as it is. */
-        private fun AlertStage.lead(seconds: Double) = if (mode == DistanceMode.TIME) copy(seconds = seconds) else this
+        /** The stage with [d]'s seconds in TIME mode; a FIXED stage as it is. */
+        private fun AlertStage.timedAs(d: AlertStage) = if (mode == DistanceMode.TIME) copy(seconds = d.seconds) else this
 
         /** Mobile van sites may be marked up to this far beside the road (DESIGN.md §11 step 4). */
         private const val MOBILE_SIDE_M = 100.0
-        /** How far the free-drive road ahead is followed, and how often (DESIGN.md §11 step 4). */
-        private const val ROAD_AHEAD_M = 2_000.0
-        private const val ROAD_EVERY_MS = 1_000L
-        private const val ROAD_TURN_DEG = 10.0
-        private const val ROAD_TURN_MIN_MS = 250L
 
         /**
          * PGW mobile and pending-mobile sites (any format), and mobile camera reports.

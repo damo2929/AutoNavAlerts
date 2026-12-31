@@ -27,8 +27,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Places search with recents in the empty state (DESIGN.md §8, §8.2), and contacts' addresses
- * above the Places results (§8.3). [contactsOnly] is the typed contacts search: no Places results.
+ * Place search with recents in the empty state (DESIGN.md §8, §8.2), and contacts' addresses
+ * above the search results (§8.3). [contactsOnly] is the typed contacts search: no search results.
  * [initialChoice] opens straight on "Which address for …?" for a contact whose address matched
  * several places (from `ContactsScreen`).
  *
@@ -55,7 +55,7 @@ class SearchScreen(
 ) : Screen(carContext), DefaultLifecycleObserver {
     private val deps get() = session.deps
     private var query = initialQuery.orEmpty()
-    /** Places results for the current query (autocomplete while typing, text search on submit). */
+    /** Search results for the current query (autocomplete while typing, text search on submit). */
     private var hits: List<SearchHit> = emptyList()
     /** Matching contact addresses with their known distance in metres, shown above [hits] (§8.3). */
     private var contacts: List<Pair<ContactAddress, Int?>> = emptyList()
@@ -84,7 +84,7 @@ class SearchScreen(
     /**
      * The list for the current state, in this order of precedence: a contact's "Which address?"
      * choice; the empty state (recents, All recents, then the Contacts row); "Searching…" while a submit runs;
-     * else contacts above Places results, or "No results for …". Never a silent empty list (§8).
+     * else contacts above the search results, or "No results for …". Never a silent empty list (§8).
      */
     override fun onGetTemplate(): Template {
         val list = ItemList.Builder()
@@ -136,7 +136,7 @@ class SearchScreen(
             }
         }
         return SearchTemplate.Builder(object : SearchTemplate.SearchCallback {
-            // Each keystroke: cancel the last lookup, show matching contacts at once, then Places after the debounce.
+            // Each keystroke: cancel the last lookup, show matching contacts at once, then Mapbox after the debounce.
             override fun onSearchTextChanged(searchText: String) {
                 log("textChanged len=${searchText.length}")
                 query = searchText
@@ -145,11 +145,11 @@ class SearchScreen(
                 job?.cancel()
                 if (searchText.isBlank()) { hits = emptyList(); contacts = emptyList(); invalidate(); return }
                 job = lifecycleScope.launch {
-                    // Contacts are local: shown straight away, then Places after the usual pause.
+                    // Contacts are local: shown straight away, then Mapbox after the usual pause.
                     contacts = findContacts(searchText)
                     invalidate()
                     if (contactsOnly) return@launch
-                    // Autocomplete debounced 300 ms (§8): each keystroke cancels the job above, so only a pause asks Places.
+                    // Autocomplete debounced 300 ms (§8): each keystroke cancels the job above, so only a pause asks Mapbox.
                     delay(300)
                     hits = deps.places().autocomplete(searchText, deps.location().lastLocation.value)
                     invalidate()
@@ -168,7 +168,7 @@ class SearchScreen(
             .build()
     }
 
-    // Enter or voice: a full Places text search (not autocomplete), with "Searching…" shown meanwhile (§8).
+    // Enter or voice: a full search (not autocomplete), with "Searching…" shown meanwhile (§8).
     private fun submit(text: String) {
         log("submitted len=${text.length} contactsOnly=$contactsOnly")
         query = text
@@ -188,11 +188,11 @@ class SearchScreen(
 
     private suspend fun findContacts(text: String): List<Pair<ContactAddress, Int?>> {
         val near = deps.location().lastLocation.value
-        // Car lists are short: 3 contacts above the Places results, 6 in the contacts-only search.
+        // Car lists are short: 3 contacts above the search results, 6 in the contacts-only search.
         return deps.contacts().search(text, limit = if (contactsOnly) 6 else 3).map { it to deps.contacts().knownDistanceM(it, near) }
     }
 
-    /** A contact's address: located (cached or by Places), or a choice of results (§8.3). */
+    /** A contact's address: located (cached or by Mapbox), or a choice of results (§8.3). */
     private fun pickContact(c: ContactAddress) = CarUi.pickContact(this, session, c) { options -> choosing = c to options; invalidate() }
 
     // An autocomplete hit has no position yet: one Place Details call resolves it (billed to the user's key, §1.4).

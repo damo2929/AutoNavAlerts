@@ -41,16 +41,15 @@ import kotlin.math.roundToInt
  * Back (the header's `Action.BACK`, the error screen's Back, or the session ending with the
  * preview up) reaches `onDestroy`, which abandons the preview unless Go was pressed: the
  * destination and its route are cleared, or while guiding the guided route is put back (§8). While the screen is on screen `MapSurface.previewShowing`
- * is set, so the follow watchdog leaves the route overview alone (§8, §16 row 22).
+ * is set, so the camera stays on the route overview (§8).
  *
  * Pushed by Search, Recents, Contacts, the place detail and a navigate intent (§9.1), always with
- * a resolved [destination]; it pops to the root on Go. With the EV option on (§8.3a) the rows are
- * the fastest and the energy-efficient route with their traffic, the Go button names the selected
- * one, and selecting a row sets that route in the SDK so the map draws it. Main thread
- * (`lifecycleScope`); `GuidanceController` does the routing and the Routes API call off it.
+ * a resolved [destination]; it pops to the root on Go. The rows are up to three routes
+ * with their traffic, the Go button names the selected
+ * one, and the map draws it. Main thread
+ * (`lifecycleScope`); `GuidanceController` asks Mapbox for the routes off it.
  *
- * `previewShowing` also lifts the zoom lock while the overview is up (§8 "One view with and
- * without a route"). Hard rule 2: the one Go is the host's navigate action; there is no Stop here
+ * Hard rule 2: the one Go is the host's navigate action; there is no Stop here
  * either. The template is re-sent on load, on a selection and on error only (hard rule 3).
  */
 @Suppress("DEPRECATION")
@@ -232,7 +231,7 @@ class RoutePreviewScreen(
         lifecycleScope.launch {
             withContext(NonCancellable) {
                 App.appScope.async { runCatching { deps.places().remember(destination, destination.address) } }.await()
-                deps.eventLog().record(EventLog.Channel.NAV, "Guidance", "Places remember \"${destination.title}\"")
+                deps.eventLog().record(EventLog.Channel.NAV, "Guidance", "Recents remember \"${destination.title}\"")
             }
             // Only on a route that was found (DESIGN.md §9.3); otherwise say so and stay on the preview (hard rule 2).
             if (!deps.guidance().startGuidance(simulate)) {

@@ -54,7 +54,7 @@ import javax.inject.Inject
  * composables stay plain functions.
  *
  * Camera reports are reviewed and sent from here, on the phone, and nowhere else (AGENTS.md §3.1
- * rule 8). No Maps or Navigation SDK call is made before a key is saved (rule 5): the Settings
+ * rule 8). No Mapbox call is made before a token is saved (rule 5): the Settings
  * tab's guards and `MapboxNav` see to that (DESIGN.md §19.7a).
  */
 @AndroidEntryPoint
@@ -165,8 +165,6 @@ class PhoneDeps @Inject constructor(
     val contacts: io.autonav.alerts.contacts.ContactsSource,
     /** The connected car's own fuel type, shown beside the setting it overrides (DESIGN.md §10.6b). */
     val carData: io.autonav.alerts.nav.CarDataSource,
-    /** The OpenStreetMap limits download and its state (DESIGN.md §8.4a). */
-    val speedLimits: io.autonav.alerts.osm.SpeedLimitRepository,
     /** The two debug logs shown, saved and shared under Diagnostics (DESIGN.md §15.5). */
     val eventLog: io.autonav.alerts.diag.EventLog,
     /** The opt-in drive recorder: its latest CSV and recording state (DESIGN.md §15.5). */

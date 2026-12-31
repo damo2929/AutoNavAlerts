@@ -165,7 +165,7 @@ data class PoiEntity(
     @ColumnInfo(defaultValue = "NULL") val sourceId: String? = null,
 )
 
-/** RECENT or FAVOURITE only: Home and Work from Google were removed (DESIGN.md §8.2a; DB v8 deleted those rows). */
+/** RECENT or FAVOURITE only: Home and Work were removed (DESIGN.md §8.2a; DB v8 deleted those rows). */
 enum class PlaceKind { RECENT, FAVOURITE }
 
 /**
@@ -176,7 +176,7 @@ enum class PlaceKind { RECENT, FAVOURITE }
 @Entity(tableName = "place", indices = [Index("lastUsedAt")])
 data class PlaceEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** Google Place ID when known: the dedupe key in `PlacesSearch.remember` (§8.2). */
+    /** Mapbox's ID for the place when known: the dedupe key in `PlacesSearch.remember` (§8.2). */
     val placeId: String?,
     val name: String,
     val address: String?,
@@ -209,8 +209,8 @@ enum class ReportKind(val label: String, val type: Int, val knownAction: Int) {
     WRONG_DIRECTION("Wrong direction", 0, 2),
     WRONG_TYPE("Wrong camera type", 0, 2),
 }
-/** Where a report's captured speed limit came from (DESIGN.md §8.5): GOOGLE, CAMERA or NONE at the tap; USER once confirmed or changed at review. */
-enum class LimitSource { GOOGLE, CAMERA, NONE, USER }
+/** Where a report's captured speed limit came from (DESIGN.md §8.5): CAMERA or NONE at the tap; USER once confirmed or changed at review. */
+enum class LimitSource { CAMERA, NONE, USER }
 
 /**
  * A report's life (DESIGN.md §8.5): DRAFT from the car tap; QUEUED by Send on the phone; SENDING, SENT
@@ -236,7 +236,7 @@ data class CameraReportEntity(
     val speedMps: Float?,
     /** Fix accuracy in metres (§4.1). Not filled yet: the capture and the review both leave it null. */
     val accuracyM: Float?,
-    /** Navigation SDK road name (§4.1, §8.5 "road"). Not filled yet: the capture and the review both leave it null. */
+    /** Road name (§4.1, §8.5 "road"). Not filled yet: the capture and the review both leave it null. */
     val road: String?,
     /** Limit in mph (see [limitSource]); confirmed or set at review (§8.5). */
     val speedLimit: Int?,
@@ -269,7 +269,7 @@ data class CameraReportEntity(
 data class ContactGeocodeEntity(
     /** SHA-256 of the normalised address (`ContactMatch.key`, §8.3). */
     @PrimaryKey val key: String,
-    /** Google Place ID of the chosen result, when it had one. */
+    /** Mapbox's ID for the chosen result, when it had one. */
     val placeId: String?,
     val lat: Double,
     val lon: Double,

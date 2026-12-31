@@ -4,8 +4,8 @@
 package io.autonav.alerts.core.geo
 
 /**
- * A position in degrees, so `:core` can take route points from the app (the Navigation SDK's
- * `LatLng`) without depending on its map types. `RoutePolyline`, `LimitLookahead.roadAhead` and
+ * A position in degrees, so `:core` can take route points from the app (Mapbox's
+ * points) without depending on its types. `RoutePolyline`, `RoadAheadFeed` and
  * `RoadAheadMatcher` (DESIGN.md §11 step 4, §8.4a) speak this.
  */
 interface LatLngLike {

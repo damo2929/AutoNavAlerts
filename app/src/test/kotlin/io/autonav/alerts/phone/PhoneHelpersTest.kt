@@ -67,21 +67,6 @@ class PhoneHelpersTest {
         assertEquals(Int.MAX_VALUE, speedOrder("Fixed 30 mph"))
     }
 
-    @Test fun theSliderWritesItsSecondsIntoSecondsAheadStagesOnly() {
-        val s = set("x")
-        val r = withSliderSeconds(s, 15)
-        assertEquals(StageCols(true, DistanceMode.TIME, 242, 15), r.firstAlert)
-        // The 2nd here is a distance stage: left as it was.
-        assertEquals(s.secondAlert, r.secondAlert)
-        // Half is rounded down: 15 s → 7 s, 60 s → 30 s.
-        val both = s.copy(secondAlert = StageCols(true, DistanceMode.TIME, 142, 99))
-        assertEquals(7, withSliderSeconds(both, 15).secondAlert.seconds)
-        assertEquals(30, withSliderSeconds(both, 60).secondAlert.seconds)
-        assertEquals(60, withSliderSeconds(both, 60).firstAlert.seconds)
-        // Nothing else about the set changes.
-        assertEquals(both.copy(firstAlert = both.firstAlert.copy(seconds = 40), secondAlert = both.secondAlert.copy(seconds = 20)), withSliderSeconds(both, 40))
-    }
-
     @Test fun compassWordsCover45DegreesEach() {
         val expected = mapOf(
             0 to "N", 22 to "N", 23 to "NE", 67 to "NE", 68 to "E", 90 to "E", 135 to "SE", 180 to "S", 225 to "SW",
@@ -109,32 +94,30 @@ class PhoneHelpersTest {
     @Test fun permissionLinesInCardOrder() {
         assertEquals(
             listOf(
-                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
                 PermState.CAR_SPEED, PermState.CAR_FUEL, Manifest.permission.READ_CONTACTS,
             ),
             PERMS.map { it.permission },
         )
-        // Background location from Android 10, notifications from 13; the rest everywhere.
-        assertEquals(listOf(1, 29, 33, 1, 1, 1), PERMS.map { it.minSdk })
+        // Notifications from Android 13; the rest everywhere.
+        assertEquals(listOf(1, 33, 1, 1, 1), PERMS.map { it.minSdk })
         assertEquals("Location (needed)", PERMS.first().label)
     }
 
-    @Test fun allowAsksForTheMissingForegroundOnesInOneRequest() {
+    @Test fun allowAsksForTheMissingOnesInOneRequest() {
         val none = PermState(PERMS.associateWith { false })
-        // Fine location brings coarse; background location and contacts are asked for on their own.
+        // Fine location brings coarse; contacts are asked for on their own.
         assertEquals(
             listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
                 PermState.CAR_SPEED, PermState.CAR_FUEL),
-            none.missingForeground(),
+            none.missing(),
         )
-        assertFalse(none.background)
         assertFalse(none.contacts)
         val all = PermState(PERMS.associateWith { true })
-        assertTrue(all.missingForeground().isEmpty())
-        assertTrue(all.background)
+        assertTrue(all.missing().isEmpty())
         // Only what's still missing is asked for.
         val mostly = PermState(PERMS.associateWith { it.permission != PermState.CAR_SPEED })
-        assertEquals(listOf(PermState.CAR_SPEED), mostly.missingForeground())
+        assertEquals(listOf(PermState.CAR_SPEED), mostly.missing())
         assertTrue(mostly.granted(PERMS.first()))
     }
 
@@ -160,10 +143,12 @@ class PhoneHelpersTest {
         assertEquals(listOf("PGW fixed cameras"), cameraGroups(sets).map { it.name })
     }
 
-    /** Google Play's rule for background location (DESIGN.md §13 item 1): the words it looks for, and who gets the data. */
-    @org.junit.Test fun backgroundLocationIsExplainedBeforeAndroidAsks() {
-        for (words in listOf("collects location data", "even when the app is closed or not in use", "speed cameras", "Mapbox"))
-            org.junit.Assert.assertTrue(words, words in BACKGROUND_WHY)
-        org.junit.Assert.assertTrue(PRIVACY_URL.endsWith("/main/docs/PRIVACY.md"))
+    /** "While using the app" is enough (DESIGN.md §9.3): neither we nor a library may bring background location back. */
+    @org.junit.Test fun noBackgroundLocationInTheApp() {
+        val xml = java.io.File("src/main/AndroidManifest.xml").readText()
+        for (gone in listOf("ACCESS_BACKGROUND_LOCATION", "FOREGROUND_SERVICE_LOCATION"))
+            assertTrue(gone, "\"android.permission.$gone\" tools:node=\"remove\"" in xml)
+        assertFalse("foregroundServiceType" in xml)
+        assertTrue(PRIVACY_URL.endsWith("/main/docs/PRIVACY.md"))
     }
 }

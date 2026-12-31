@@ -39,7 +39,6 @@ import io.autonav.alerts.nav.DirectionsSpeaker
 import io.autonav.alerts.nav.GuidanceController
 import io.autonav.alerts.nav.MapboxNav
 import io.autonav.alerts.nav.RouteView
-import io.autonav.alerts.osm.SpeedLimitRepository
 import io.autonav.alerts.places.PlacesSearch
 import io.autonav.alerts.reports.CameraReportRepository
 import io.autonav.alerts.reports.DrivingState
@@ -90,8 +89,7 @@ class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEV
             GuidanceController(app, nav, loc, store, log, DirectionsSpeaker(tts, loc, store, log), tts)
         }
         val dispatch by lazy { AlertDispatcher(app, tts, iconRepo, log) }
-        val limits by lazy { SpeedLimitRepository(app) }
-        val coordinator by lazy { AlertCoordinator(loc, poiRepo, store, guide, dispatch, car, log, tts, limits, nav) }
+        val coordinator by lazy { AlertCoordinator(loc, poiRepo, store, guide, dispatch, car, log, tts, nav) }
         val reportRepo by lazy { CameraReportRepository(app, db, poiRepo) }
         val drivingState by lazy { DrivingState(app) }
 
@@ -109,7 +107,6 @@ class CarScreenRig(imperial: Boolean = true, apiLevel: Int = CarAppApiLevels.LEV
         override fun carData() = car
         override fun driving() = drivingState
         override fun contacts() = contactsSource
-        override fun speedLimits() = limits
         override fun eventLog() = log
         override fun driveRecorder() = recorder
 

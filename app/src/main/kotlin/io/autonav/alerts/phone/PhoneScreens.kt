@@ -102,9 +102,8 @@ import io.autonav.alerts.nav.CarDataSource
 import io.autonav.alerts.settings.HeightUnits
 import io.autonav.alerts.settings.Vehicles
 import io.autonav.alerts.settings.FuelType
-import io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
-import io.autonav.alerts.settings.MAX_ALERT_LEAD_SECONDS
-import io.autonav.alerts.settings.MIN_ALERT_LEAD_SECONDS
+import io.autonav.alerts.settings.DEFAULT_FINAL_ALERT_SECONDS
+import io.autonav.alerts.settings.LEAD_SECONDS
 import io.autonav.alerts.settings.MapboxAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -131,28 +130,26 @@ import io.autonav.alerts.nav.withRoute
 // The composables in the order they appear on the phone (tab, then top to bottom):
 //
 //   POIs tab       PoiSetsScreen → SetCard (swipe: DeleteSetDialog) → ImportDialog (ColField)
-//                  → SetEditor (StageEditor, TemplateField; validate, withSliderSeconds)
+//                  → SetEditor (StageEditor, TemplateField; validate)
 //                                                      DESIGN.md §13 items 3 to 7; docs/SETTINGS.md §3
 //   Cameras tab    CameraDbScreen: subscription, download format, database, CameraSets
 //                  (CameraGroup, cameraGroups, speedOrder) → SetCard / SetEditor, manual import
 //                                                      DESIGN.md §13 item 8; docs/SETTINGS.md §4
 //   Reports tab    ReportsScreen → ReportCard (compass)   DESIGN.md §8.5, §13 item 2; docs/SETTINGS.md §5
 //   Settings tab   SettingsScreen:
-//                    SetupSections (CreateKeyWithGoogle → GuidedKeySetup; PermState, PermLine,
-//                      openAppSettings)                  DESIGN.md §13 item 1, §13.1, §13.2; docs/SETTINGS.md §2
-//                    Car screen (units, speed panel, satellite)      docs/SETTINGS.md §1.1, §1.4
-//                    Alerts (OverLimitSlider, AlertLeadSlider)       docs/SETTINGS.md §1.2
+//                    SetupSections (MapboxAccountSection; PermState, PermLine,
+//                      openAppSettings)                  DESIGN.md §13 item 1, §19.7a; docs/SETTINGS.md §2
+//                    Car screen (units, speed panel, camera icons) docs/SETTINGS.md §1.1, §1.4
+//                    Alerts (OverLimitSlider, AlertLeadSlider, LimitDistance) docs/SETTINGS.md §1.2
 //                    Speed and location source                       docs/SETTINGS.md §1.3
 //                    Routing                                         docs/SETTINGS.md §1.4b
-//                    Speed limits (OsmLimitsSection)                 docs/SETTINGS.md §1.4a
 //                    Bench testing (debug builds only)               docs/SETTINGS.md §1.6
 //                    Backup (save, restore dialog)                   docs/SETTINGS.md §1.7; DESIGN.md §13.4
 //                    Diagnostics (DiagnosticsSection → DiagLogCard, MonoLines)
 //                                                                    docs/SETTINGS.md §1.8; DESIGN.md §15.5
-//                    Connecting to a car (CarConnectionSection)      docs/SETTINGS.md §1.8a
 //                    About                                           docs/SETTINGS.md §1.9
 //   Shared         SetListHost (the editor swap and delete confirm of the POIs and Cameras tabs),
-//                  sizeText, pctLabel, halfSecondsLabel, leadDistanceText, FIRST_ALERT_FLOOR_M;
+//                  sizeText, pctLabel, leadDistanceText;
 //                  the cards, rows, text styles, chips, folds and dialogs are in PhoneUi.kt
 //
 // Every screen takes the one [PhoneDeps] from MainActivity and runs on the main thread; Room,
@@ -178,7 +175,6 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     var refresh by remember { mutableStateOf(0) }
     var loggedIn by remember { mutableStateOf(false) }
     var askedOnce by remember { mutableStateOf(false) }
-    var explainBackground by remember { mutableStateOf(false) }
     LaunchedEffect(refresh) {
         loggedIn = deps.settings.mapboxToken() != null
     }
@@ -186,22 +182,11 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
-    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
-
-    if (explainBackground) BackgroundLocationDialog(
-        onPolicy = { activity.openUrl(PRIVACY_URL) },
-        onDismiss = { explainBackground = false },
-        onContinue = {
-            explainBackground = false
-            askedOnce = true
-            if (Build.VERSION.SDK_INT >= 29) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        },
-    )
 
     // Re-read on every result and whenever the app comes back to the front (e.g. from Settings).
     val st = remember(refresh) { PermState.read(ctx) }
     // Setup done: the sections fold into one row, so the settings start at the top (DESIGN.md §13 item 1).
-    val complete = loggedIn && st.missingForeground().isEmpty() && st.background
+    val complete = loggedIn && st.missing().isEmpty()
     var showSetup by remember { mutableStateOf(false) }
     if (complete) Section("Setup") {
         ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Logged in to Mapbox, permissions allowed.", Modifier.weight(1f)) }
@@ -211,14 +196,12 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     // Step 0 (DESIGN.md §13 item 1): the user's own account, or nothing (AGENTS.md §3.1 rule 5).
     MapboxAccountSection(activity, deps, onChanged = { refresh++ })
 
-    // Steps 1 to 3 (DESIGN.md §13 item 1; docs/SETTINGS.md §2 "Permissions"): foreground grants in one request, background location after.
+    // Steps 1 to 3 (DESIGN.md §13 item 1; docs/SETTINGS.md §2 "Permissions"): all in one request.
     Section("Permissions") {
         PERMS.forEach { PermLine(it.label, st.granted(it)) }
-        val missing = st.missingForeground()
-        if (missing.isNotEmpty() || !st.background) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Background location is asked for on its own, after the foreground grant: Android 10+ refuses it in the same request.
-            if (missing.isNotEmpty()) Button(onClick = { askedOnce = true; permLauncher.launch(missing.toTypedArray()) }) { Text("Allow") }
-            else Button(onClick = { explainBackground = true }) { Text("Allow all the time") }
+        val missing = st.missing()
+        if (missing.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { askedOnce = true; permLauncher.launch(missing.toTypedArray()) }) { Text("Allow") }
             if (askedOnce) OutlinedButton(onClick = { openAppSettings(ctx) }) { Text("Open app settings") }
         } else Ok("✓ All permissions allowed.")
         // Contacts are optional, so they have their own button rather than being part of Allow (DESIGN.md §8.3).
@@ -226,17 +209,15 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         else TextButton(onClick = {
             scope.launch { deps.contacts.clearCache(); Toast.makeText(ctx, "Contact locations cleared", Toast.LENGTH_SHORT).show() }
         }) { Text("Clear contact locations") }
-        if (askedOnce && (missing.isNotEmpty() || !st.background)) {
+        if (askedOnce && missing.isNotEmpty()) {
             Help("If no prompt appears, Android has stopped asking. Use \"Open app settings\" → Permissions to allow them there.")
         }
-        Help("\"All the time\" keeps camera alerts working while another app (like music) fills the car screen.")
+        Help("For location, \"While using the app\" is enough, with the phone locked too.")
     }
 
-    // Step 4 (DESIGN.md §13 item 1): developer mode and Unknown sources are only for sideloaded developer builds; a Play install needs neither.
+    // Step 4 (DESIGN.md §13 item 1). What a developer build needs is in docs/INSTALLATION.md §4, not here.
     Section("Android Auto") {
-        Text("Installed from Google Play? There is nothing to turn on: pick AutoNavAlerts as your navigation app on the car screen. " +
-            "A sideloaded developer build also needs Android Auto's developer mode (tap the version number repeatedly) " +
-            "and \"Unknown sources\" in its developer settings.")
+        Text("There is nothing to turn on: pick AutoNavAlerts as your navigation app on the car screen.")
         OpenAndroidAutoButton()
     }
 }
@@ -244,72 +225,17 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
 /** The privacy policy, the copy on `main` (DESIGN.md §13.3): Google Play wants it inside the app too. */
 internal const val PRIVACY_URL = "https://github.com/damo2929/AutoNavAlerts/blob/main/docs/PRIVACY.md"
 
-/** What is said before Android asks for background location (DESIGN.md §13 item 1). Google Play's rule fixes what it must say: what, what for, when, and who gets it. */
-internal const val BACKGROUND_WHY = "AutoNavAlerts collects location data to guide you and to warn you about speed cameras and low bridges, " +
-    "even when the app is closed or not in use.\n\n" +
-    "It does this while your phone is connected to the car or a route is running. " +
-    "Your position goes to Mapbox, which supplies the maps and routes.\n\n" +
-    "On the next screen, choose \"Allow all the time\"."
-
-/** [BACKGROUND_WHY], with Continue to go on to Android's own prompt; Not now asks nothing. */
-@Composable
-internal fun BackgroundLocationDialog(onPolicy: () -> Unit, onDismiss: () -> Unit, onContinue: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("Location all the time") },
-    text = {
-        Column {
-            Text(BACKGROUND_WHY)
-            TextButton(onClick = onPolicy) { Text("Privacy policy") }
-        }
-    },
-    confirmButton = { Button(onClick = onContinue) { Text("Continue") } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
-)
-
-/** The steps behind Settings → Connecting to a car (DESIGN.md §13 item 12). */
-@Composable
-private fun CarConnectionSection() {
-    @Composable
-    fun Steps(title: String, steps: List<String>) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        steps.forEachIndexed { i, step -> Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium) }
-    }
-    // DESIGN.md §13 item 12; docs/SETTINGS.md §1.8a. Plain numbered steps: the one card allowed more than one line of help, because it's a manual, not a control.
-    Steps("On a car (wired or wireless)", listOf(
-        "Installed from Google Play (the internal-testing link): nothing to turn on in Android Auto.",
-        "Sideloaded developer build only: in Android Auto settings tap Version about 10 times for developer mode, then ⋮ → Developer settings → tick Unknown sources.",
-        "Android Auto → Customise Launcher → make sure AutoNavAlerts is ticked (a sideloaded build is not kept in this list; that doesn't stop it appearing on the car).",
-        "Open AutoNavAlerts on the phone once: logged in to Mapbox, permissions allowed.",
-        "Connect to the car: a data cable for a wired car, or Bluetooth and Wi-Fi on for wireless. Open the car's app grid and pick AutoNavAlerts.",
-        "Not there? Android Auto only picks up a newly installed or updated app when it next connects: disconnect and reconnect once.",
-        "Still missing: Android settings → Apps → Android Auto → Force stop, then reconnect.",
-        "Still missing: connect the phone once to a head unit on a computer (below), then reconnect the car.",
-    ))
-    Steps("Debugging on a head unit (computer)", listOf(
-        "Install the Android SDK with \"Android Auto Desktop Head Unit\" (extras/google/auto).",
-        "Android Auto ⋮ → Start head unit server (again after every phone restart).",
-        "Turn on USB debugging and plug the phone into the computer with a data cable.",
-        "On the computer: adb forward tcp:5277 tcp:5277",
-        "Then run desktop-head-unit from extras/google/auto. The car screen opens in a window.",
-        "The app's logs are in Diagnostics above (Share or Save).",
-        "When done: Android Auto ⋮ → Stop head unit server, before driving.",
-    ))
-    OpenAndroidAutoButton()
-}
-
 /**
  * One line of the Permissions card (docs/SETTINGS.md §2): its [label], the [permission] whose grant it shows, the first
  * Android that has it ([minSdk]; older ones count it as granted) and what Allow [asks] for (fine location brings coarse).
  */
 internal class Perm(val label: String, val permission: String, val minSdk: Int = 1, val asks: Array<String> = arrayOf(permission))
 
-private val BACKGROUND = Perm("Location all the time (recommended)", Manifest.permission.ACCESS_BACKGROUND_LOCATION, minSdk = 29)
 private val CONTACTS = Perm("Contacts (optional: drive to a contact's address)", Manifest.permission.READ_CONTACTS)
 
-/** The card's lines in order. Allow asks for all but background location (asked on its own after) and contacts (its own button, DESIGN.md §8.3). Internal, like the pure helpers below, for `PhoneHelpersTest`. */
+/** The card's lines in order. Allow asks for all but contacts (its own button, DESIGN.md §8.3). Internal, like the pure helpers below, for `PhoneHelpersTest`. */
 internal val PERMS = listOf(
     Perm("Location (needed)", Manifest.permission.ACCESS_FINE_LOCATION, asks = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
-    BACKGROUND,
     Perm("Notifications (needed for alerts behind other apps)", Manifest.permission.POST_NOTIFICATIONS, minSdk = 33),
     Perm("Car speed (speed panel uses the car's own speed)", PermState.CAR_SPEED),
     Perm("Car fuel type (turns on EV mode in an electric car)", PermState.CAR_FUEL),
@@ -318,12 +244,11 @@ internal val PERMS = listOf(
 
 /** Current runtime-permission state for the setup sections: whether each [Perm] is granted. */
 internal class PermState(private val ok: Map<Perm, Boolean>) {
-    val background get() = ok.getValue(BACKGROUND)
     val contacts get() = ok.getValue(CONTACTS)
     fun granted(p: Perm) = ok.getValue(p)
 
-    /** The permissions "Allow" still has to ask for, in one request; background location is asked for separately. */
-    fun missingForeground(): List<String> = PERMS.filter { it != BACKGROUND && it != CONTACTS && !ok.getValue(it) }.flatMap { it.asks.asList() }
+    /** The permissions "Allow" still has to ask for, in one request. */
+    fun missing(): List<String> = PERMS.filter { it != CONTACTS && !ok.getValue(it) }.flatMap { it.asks.asList() }
 
     companion object {
         /** Reads the current grants; a permission that doesn't exist on this Android version counts as granted. */
@@ -367,9 +292,10 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
             Ok(account?.let { "✓ Billed to the Mapbox account $it." } ?: "✓ Your Mapbox token is saved.")
             Btn("Log out", scope, outlined = true) { deps.mapbox.logOut(); deps.mapboxNav.accountChanged(); problem = null; refresh++; onChanged() }
             Help("This removes the token from this phone. To delete the token itself, use Mapbox's site.")
-            // Mapbox's terms: whoever uses the app can turn its usage statistics off (DESIGN.md §19.5).
-            var telemetry by remember { mutableStateOf(com.mapbox.common.TelemetryUtils.getEventsCollectionState()) }
-            SwitchRow("Share usage statistics with Mapbox", telemetry) { v -> telemetry = v; com.mapbox.common.TelemetryUtils.setEventsCollectionState(v, null) }
+            // Off until the user turns it on (DESIGN.md §19.5).
+            val s by deps.settings.settings.collectAsState(initial = AppSettings())
+            SwitchRow("Share usage statistics with Mapbox", s.shareWithMapbox) { v -> scope.launch { deps.mapboxNav.shareStatistics(v) } }
+            Help("Off unless you turn it on. The traffic report button on the car's map needs it, so the button is hidden while this is off.")
         } else {
             Err("Not logged in yet.")
             Help("Maps, search and routes are billed to your own Mapbox account. Each month has a free amount. " +
@@ -771,16 +697,15 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
     val scope = rememberCoroutineScope()
     var set by remember { mutableStateOf(initial) }
     var units by remember { mutableStateOf(Units.IMPERIAL) }
-    var leadSeconds by remember { mutableIntStateOf(DEFAULT_ALERT_LEAD_SECONDS) }
+    var finalS by remember { mutableIntStateOf(DEFAULT_FINAL_ALERT_SECONDS) }
     var pickIcon by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var chime by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { deps.settings.current().let { units = it.units; leadSeconds = it.alertLeadSeconds; chime = it.chimeOn } }
+    LaunchedEffect(Unit) { deps.settings.current().let { units = it.units; finalS = it.finalAlertSeconds } }
     // One of the set's own cameras, resolved against the edits as they stand, for Test speak (DESIGN.md §13 item 7).
     val sample by produceState<Pair<io.autonav.alerts.data.PoiEntity, io.autonav.alerts.data.PoiCategoryEntity?>?>(null, initial.id) {
         value = deps.pois.samplePoi(initial.id)
     }
-    val resolved = sample?.let { (p, cat) -> AlertCoordinator.resolve(p, set, cat, leadSeconds) }
+    val resolved = sample?.let { (p, cat) -> AlertCoordinator.resolve(p, set, cat) }
     val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { deps.icons.addUserIcon(it)?.let { id -> set = set.copy(defaultIconId = id) } }
     }
@@ -801,7 +726,7 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
         Section("Show and alert") {
             SwitchRow("Show on map", set.showOnMap) { set = set.copy(showOnMap = it) }
             SwitchRow("Alerts", set.alertsEnabled) { set = set.copy(alertsEnabled = it) }
-            SwitchRow("Sound (makes the passing alert compulsory)", set.soundEnabled) { set = set.copy(soundEnabled = it) }
+            SwitchRow("Sound (the final alert always plays)", set.soundEnabled) { set = set.copy(soundEnabled = it) }
         }
         Section("Icon") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -820,27 +745,24 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
                 }
             }
         }
-        // In seconds-ahead mode the seconds come from the Alerts slider (DESIGN.md §11.1): the
-        // cards say so, and Save writes them into a1_seconds/a2_seconds so older readers see sane values.
-        val sliderNote = "Seconds: from the Alerts slider ($leadSeconds s / ${halfSecondsLabel(leadSeconds)})"
-        StageEditor("1st alert", set.firstAlert, canDisable = false, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(firstAlert = it) }
-        StageEditor("2nd alert", set.secondAlert, canDisable = true, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(secondAlert = it) }
+        StageEditor("1st alert", set.firstAlert, canDisable = false, unitLabel, ::toUser, ::fromUser, "15 s before the final alert.") { set = set.copy(firstAlert = it) }
+        StageEditor("2nd alert", set.secondAlert, canDisable = true, unitLabel, ::toUser, ::fromUser, "7.5 s before the final alert.") { set = set.copy(secondAlert = it) }
         // Compulsory and fixed (DESIGN.md §11.1; AGENTS.md §3.2): shown so the user knows it exists, with nothing to change.
-        Section("Passing alert (5 s ahead, at least ${if (yd) "50 yd" else "46 m"})") {
-            Help("Always on while sound is enabled for this set.")
+        Section("Final alert ($finalS s ahead, at least ${if (yd) "50 yd" else "46 m"})") {
+            Help("Always on while sound is on. Set the time in Settings → Alerts.")
         }
         // Only these five placeholders exist (DESIGN.md §7.2; AGENTS.md §3.2).
         Section("Spoken text") {
             Help("Placeholders: {category} {speed} {units} {distance} {direction}")
-            TemplateField(deps, "1st alert", AlertKind.FIRST, set.firstTemplate, units, resolved, chime) { set = set.copy(firstTemplate = it) }
-            TemplateField(deps, "2nd alert", AlertKind.SECOND, set.secondTemplate, units, resolved, chime) { set = set.copy(secondTemplate = it) }
-            TemplateField(deps, "Passing", AlertKind.PASSING, set.passingTemplate, units, resolved, chime) { set = set.copy(passingTemplate = it) }
+            TemplateField(deps, "1st alert", AlertKind.FIRST, set.firstTemplate, units, resolved, finalS) { set = set.copy(firstTemplate = it) }
+            TemplateField(deps, "2nd alert", AlertKind.SECOND, set.secondTemplate, units, resolved, finalS) { set = set.copy(secondTemplate = it) }
+            TemplateField(deps, "Final alert", AlertKind.PASSING, set.passingTemplate, units, resolved, finalS) { set = set.copy(passingTemplate = it) }
         }
         val error = validate(set)
         error?.let { Err(it, Modifier.padding(16.dp)) }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = error == null && set.name.isNotBlank(), onClick = {
-                scope.launch { deps.pois.updateSet(withSliderSeconds(set, leadSeconds)); onDone() }
+                scope.launch { deps.pois.updateSet(set); onDone() }
             }) { Text("Save") }
             OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete set") }
         }
@@ -852,21 +774,11 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
 /** DESIGN.md §11.1 validation: 2nd ≥ 142 m; 1st ≥ 2nd + 100 m (FIXED distances). */
 private fun validate(set: PoiSetEntity): String? = io.autonav.alerts.data.StageRules.problem(set.firstAlert, set.secondAlert)
 
-/**
- * The DB's a1_seconds/a2_seconds are no longer edited: in seconds-ahead mode they're the slider's
- * value and its half (rounded down, as the 7 s default was), so anything still reading them agrees
- * with what the slider says. Distance-mode stages keep whatever they had.
- */
-internal fun withSliderSeconds(set: PoiSetEntity, leadSeconds: Int): PoiSetEntity {
-    fun StageCols.fromSlider(seconds: Int) = if (mode == DistanceMode.TIME) copy(seconds = seconds) else this
-    return set.copy(firstAlert = set.firstAlert.fromSlider(leadSeconds), secondAlert = set.secondAlert.fromSlider(leadSeconds / 2))
-}
-
 /** One alert stage: on/off (2nd only), distance or seconds-ahead mode, and the metres (floor in seconds-ahead mode). */
 @Composable
 private fun StageEditor(
     title: String, stage: StageCols, canDisable: Boolean, unit: String,
-    toUser: (Int) -> Int, fromUser: (Int) -> Int, sliderNote: String, onChange: (StageCols) -> Unit,
+    toUser: (Int) -> Int, fromUser: (Int) -> Int, timeNote: String, onChange: (StageCols) -> Unit,
 ) {
     Section(title) {
         if (canDisable) SwitchRow("On", stage.enabled) { onChange(stage.copy(enabled = it)) }
@@ -875,7 +787,7 @@ private fun StageEditor(
             OutlinedTextField(toUser(stage.metres).toString(), { v -> v.toIntOrNull()?.let { onChange(stage.copy(metres = fromUser(it))) } },
                 label = { Text(if (stage.mode == DistanceMode.TIME) "Minimum ($unit)" else "Distance ($unit)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-            if (stage.mode == DistanceMode.TIME) Help(sliderNote)
+            if (stage.mode == DistanceMode.TIME) Help(timeNote)
         }
     }
 }
@@ -885,18 +797,18 @@ private fun StageEditor(
  * [NavTts] so the audio route can be checked. Both say what [kind]'s alert would say for [camera], one of the
  * set's own cameras resolved against the edits: the field's template filled by [AlertCoordinator.alertText]
  * (the live alerts' code) at [AlertCoordinator.stageDistanceM] with the camera's limit as the speed, spoken
- * as the dispatcher speaks it (the stage's priority; the chime on passing when it is on). An empty set falls
+ * as the dispatcher speaks it (the stage's priority). An empty set falls
  * back to a sample 30 mph fixed camera 400 m ahead. POI id -1: tied to no real camera.
  */
 @Composable
 private fun TemplateField(
-    deps: PhoneDeps, label: String, kind: AlertKind, value: String, units: Units, camera: ResolvedPoi?, chime: Boolean,
+    deps: PhoneDeps, label: String, kind: AlertKind, value: String, units: Units, camera: ResolvedPoi?, finalS: Int,
     onChange: (String) -> Unit,
 ) {
     val renderer = AlertTemplateRenderer(units)
     val rendered = camera?.let {
         val speedMps = it.alert.speedLimitMps ?: (30 * Geo.MPS_PER_MPH)
-        AlertCoordinator.alertText(renderer, value, it, AlertCoordinator.stageDistanceM(kind, it, speedMps), "ahead")
+        AlertCoordinator.alertText(renderer, value, it, AlertCoordinator.stageDistanceM(kind, it, speedMps, finalS), "ahead")
     } ?: renderer.render(value, TemplateValues(category = "Fixed camera", speed = 30, speedUnit = SpeedUnit.MPH, distanceM = 400.0, direction = "ahead"))
     OutlinedTextField(value, onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -904,7 +816,7 @@ private fun TemplateField(
         val ctx = LocalContext.current
         TextButton(onClick = {
             val problem = deps.tts.problem.value
-            if (problem == null) deps.tts.speak(rendered.spoken, kind.priority, -1, chime = chime && kind.priority >= 100, kind = kind)
+            if (problem == null) deps.tts.speak(rendered.spoken, kind.priority, -1, kind = kind)
             else { Toast.makeText(ctx, problem.text, Toast.LENGTH_LONG).show(); deps.tts.recheck() }
         }) { Text("Test speak") }
     }
@@ -1210,15 +1122,15 @@ private fun ReportCard(activity: Activity, deps: PhoneDeps, initial: CameraRepor
 internal fun compass(deg: Int): String = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((deg + 22) % 360) / 45]
 
 /** Where a report's speed limit came from, as the review card says it (DESIGN.md §8.5 "with its source shown"). */
-private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.GOOGLE to "from Google", LimitSource.CAMERA to "from camera data", LimitSource.USER to "set by you", LimitSource.NONE to "unknown")
+private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.CAMERA to "from camera data", LimitSource.USER to "set by you", LimitSource.NONE to "unknown")
 
 // --- Settings ----------------------------------------------------------------------------------
 
 /**
  * The Settings tab (DESIGN.md §13 item 9; docs/SETTINGS.md §1): one scrolling column of cards in
  * this order: the setup sections (folded into one row once complete), Car screen, Alerts, Speed
- * and location source, Routing, Speed limits (OpenStreetMap), Bench testing (debug builds only),
- * Backup, Diagnostics and Connecting to a car (both folded behind Show), About. Each control
+ * and location source, Routing, Bench testing (debug builds only),
+ * Backup, Diagnostics (folded behind Show), About. Each control
  * carries at most one short line of help; the full explanation is docs/SETTINGS.md. Every change
  * is written to [SettingsStore] at once; the car screen and the alert engine observe the same
  * flow, so there is no Save button.
@@ -1232,7 +1144,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
         SpeechSection(deps)
         SetupSections(activity, deps)
-        // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9). Satellite is the same setting as the car's Satellite button.
+        // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9).
         Section("Car screen") {
             Text("Units", style = MaterialTheme.typography.titleSmall)
             // Null is "by country" (DESIGN.md §13.5): the car session sets the units from its position.
@@ -1241,7 +1153,6 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             }
             if (s.unitsAuto) Help("Now ${if (s.units == Units.IMPERIAL) "mph and miles" else "km/h and km"}. Changes when you drive into another country in Europe.")
             SwitchRow("Show speed and limit on the map", s.speedPanelOn) { v -> set { it.copy(speedPanelOn = v) } }
-            SwitchRow("Satellite map in the car", s.satelliteMap) { v -> set { it.copy(satelliteMap = v) } }
             // docs/SETTINGS.md §1.4; DESIGN.md §7.1.
             Text("Camera icons", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             ChoiceChips(listOf(CameraIconStyle.OURS to "AutoNavAlerts", CameraIconStyle.DOWNLOAD to "From the download"), s.cameraIcons) { v ->
@@ -1252,11 +1163,10 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.2. Voice silences the POI alerts only; the directions are always spoken (DESIGN.md §12.3).
         Section("Alerts") {
             SwitchRow("Voice", s.voiceOn) { v -> set { it.copy(voiceOn = v) } }
-            SwitchRow("Chime before the passing alert", s.chimeOn) { v -> set { it.copy(chimeOn = v) } }
             OverLimitSlider(s.overspeedPct) { p -> set { it.copy(overspeedPct = p) } }
-            AlertLeadSlider(s.alertLeadSeconds, s.units) { n -> set { it.copy(alertLeadSeconds = n) } }
-            SwitchRow("Announce speed limit changes ahead", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
-            Help("Spoken once per change, and when you turn onto a road with another limit.")
+            LeadSlider("Alert lead time", s.finalAlertSeconds, s.units) { n -> set { it.copy(finalAlertSeconds = n) } }
+            SwitchRow("Announce speed limit changes", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
+            if (s.announceLimitChanges) LeadSlider("Speed limit lead time", s.limitLeadSeconds, s.units) { n -> set { it.copy(limitLeadSeconds = n) } }
         }
         // DESIGN.md §10.6b; docs/SETTINGS.md §1.2a. The car's own answer beats the setting.
         Section("Vehicle") {
@@ -1281,8 +1191,6 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                 SwitchRow(o.title, o in s.routeChoices) { v -> set { it.withRoute(o, v) } }
             }
         }
-        // docs/SETTINGS.md §1.4a; DESIGN.md §8.4a.
-        Section("Speed limits (OpenStreetMap)") { OsmLimitsSection(activity, deps, s) { b -> set(b) } }
         // docs/SETTINGS.md §1.6: the Simulate drive exists only in debug builds (TESTING.md §5).
         if (io.autonav.alerts.BuildConfig.DEBUG) Section("Bench testing (debug builds)") {
             Help("Speed of the Simulate drive on the car screen; 1× is real time.")
@@ -1328,64 +1236,27 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                         Text("Mapbox token: " + if (p.hasMapbox) "included" else "not included")
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
                         Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
-                        // Terms are never restored: Google's terms are accepted per install (DESIGN.md §13.4 step 4).
                         Help("This replaces your current settings.")
                     }
                 }
             }
         }
         // Folded: one line when closed, the developer panel when open (DESIGN.md §13 item 11).
-        Fold("Diagnostics", "Two debug logs always on · drive recording ${if (s.driveRecordingOn) "on" else "off"}") {
+        Fold("Diagnostics", if (s.diagnosticsOn) "On · drive recording ${if (s.driveRecordingOn) "on" else "off"}" else "Off") {
             DiagnosticsSection(activity, deps, s) { b -> set(b) }
         }
-        // Folded like Diagnostics: the car set-up manual (DESIGN.md §13 item 12).
-        Fold("Connecting to a car", "Getting AutoNavAlerts on the car screen, and debugging on a head unit") { CarConnectionSection() }
         // docs/SETTINGS.md §1.9: the build stamp (DESIGN.md §1.3) and the licence; no icon credit (§5.2a); nothing to set.
         Section("About") {
             Text("AutoNavAlerts ${io.autonav.alerts.BuildConfig.VERSION_NAME} by Damien Dye")
             Help("Build ${io.autonav.alerts.BuildConfig.GIT_COMMIT}" + if (io.autonav.alerts.BuildConfig.DEBUG) " (debug)" else "")
             TextButton(onClick = { activity.openUrl("https://github.com/damo2929/AutoNavAlerts") }) { Text("github.com/damo2929/AutoNavAlerts") }
             TextButton(onClick = { activity.openUrl(PRIVACY_URL) }) { Text("Privacy policy") }
+            // The car map shows only Mapbox's logo (DESIGN.md §19.5), so the credits are kept here.
+            Text("Map: © Mapbox, © OpenStreetMap contributors (Open Database Licence)")
+            TextButton(onClick = { activity.openUrl("https://www.openstreetmap.org/copyright") }) { Text("OpenStreetMap licence") }
+            TextButton(onClick = { activity.openUrl("https://www.mapbox.com/about/maps/") }) { Text("About Mapbox maps") }
             Help("Apache License 2.0. AI-assisted code, written with Claude Fable and Claude Opus.")
         }
-    }
-}
-
-/**
- * OpenStreetMap limits for the UK (DESIGN.md §8.4a): one Wi-Fi download from Geofabrik,
- * progress, what's on the phone, Delete, and the attribution the licence asks for.
- */
-@Composable
-private fun OsmLimitsSection(
-    activity: Activity, deps: PhoneDeps, s: AppSettings,
-    set: ((AppSettings) -> AppSettings) -> Unit,
-) {
-    val progress by deps.speedLimits.progress.collectAsState()
-    var stats by remember { mutableStateOf<io.autonav.alerts.osm.SpeedLimitRepository.Stats?>(null) }
-    LaunchedEffect(progress?.finished) { stats = io { deps.speedLimits.stats() } }
-
-    Help("Fills the speed panel's limit where Mapbox has none. Downloaded once; nothing is looked up while driving.")
-    SwitchRow("Show OpenStreetMap limits", s.osmLimitsOn) { v -> set { it.copy(osmLimitsOn = v) } }
-    val p = progress
-    if (p != null && !p.finished) {
-        Text(if (p.total > 0) "${p.region}: ${p.step} · ${p.done / 1_000_000} of ${p.total / 1_000_000} MB" else p.step)
-        if (p.total > 0) androidx.compose.material3.LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = { deps.speedLimits.cancel() }) { Text("Cancel") }
-    } else {
-        p?.error?.let { Help("The last download failed: $it", color = MaterialTheme.colorScheme.error) }
-        SwitchRow("Download on Wi-Fi only", s.osmWifiOnly) { v -> set { it.copy(osmWifiOnly = v) } }
-        Button(onClick = { deps.speedLimits.download(s.osmWifiOnly) }) {
-            Text(if (stats == null) "Download speed limits for the UK" else "Update speed limits")
-        }
-        // The Geofabrik extract is about 1.1 GB to download and about 30 MB once reduced to limits (DESIGN.md §8.4a).
-        Help((if (s.osmWifiOnly) "About 1.1 GB on Wi-Fi only" else "About 1.1 GB, over mobile data too") + ", in the background; about 30 MB kept on the phone.")
-    }
-    stats?.let { st ->
-        Help("Data from ${st.dataDate} · ${"%,d".format(st.roads)} roads · ${st.bytes / 1_000_000} MB. Update every few months.")
-        TextButton(onClick = { deps.speedLimits.delete(); stats = null }) { Text("Delete downloaded limits") }
-    }
-    TextButton(onClick = { activity.openUrl("https://www.openstreetmap.org/copyright") }) {
-        Text("Speed limits © OpenStreetMap contributors (ODbL), extract by Geofabrik")
     }
 }
 
@@ -1397,11 +1268,10 @@ private fun OverLimitSlider(current: Double, onChange: (Double) -> Unit) {
     val pct = v / 10.0
     Text("Over-limit warning: ${pctLabel(pct / 100)}", style = MaterialTheme.typography.bodyLarge)
     // Only there: nothing is said away from cameras (DESIGN.md §11 step 9).
-    Help("Spoken with camera alerts and in average speed zones only.")
-    Help(when {
-        pct < 0 -> "Warns ${pctLabel(-pct / 100)} before you reach the limit"
-        pct == 0.0 -> "Warns as soon as you go over the limit"
-        else -> "Warns when you're more than ${pctLabel(pct / 100)} over the limit"
+    Help("Added to camera alerts " + when {
+        pct < 0 -> "from ${pctLabel(-pct / 100)} under the limit."
+        pct == 0.0 -> "as soon as you are over the limit."
+        else -> "from ${pctLabel(pct / 100)} over the limit."
     })
     androidx.compose.material3.Slider(
         value = v, onValueChange = { v = Math.round(it).toFloat() },
@@ -1415,49 +1285,32 @@ private fun OverLimitSlider(current: Double, onChange: (Double) -> Unit) {
     }
 }
 
-/**
- * Alert lead time: 15–60 s in 1 s steps (DESIGN.md §11.1). The 1st alert of every set in
- * seconds-ahead mode fires this many seconds ahead at the current speed, the 2nd at half, each
- * lifted to its metre floor; the helper text shows what that gives at 30, 50 and 70 mph.
- */
+/** A lead time in whole seconds (DESIGN.md §11.1, §8.4a), [title] with the value, and the distances it gives; the camera alerts and the speed limit changes share it. */
 @Composable
-private fun AlertLeadSlider(current: Int, units: Units, onChange: (Int) -> Unit) {
+private fun LeadSlider(title: String, current: Int, units: Units, onChange: (Int) -> Unit) {
     var v by remember(current) { mutableIntStateOf(current) }
-    Text("Alert lead time", style = MaterialTheme.typography.bodyLarge)
-    Help("First alert $v s before the passing alert, second ${halfSecondsLabel(v)} before it. The passing alert is 5 s before the camera.")
+    Text("$title: $v s", style = MaterialTheme.typography.bodyLarge)
+    // Everyday speeds in the user's own units.
+    Help(if (units == Units.IMPERIAL) listOf(30, 50, 70).joinToString(" · ") { "${leadDistanceText(it * Geo.MPS_PER_MPH, v, units)} at $it mph" }
+        else listOf(50, 80, 110).joinToString(" · ") { "${leadDistanceText(it / 3.6, v, units)} at $it km/h" })
     androidx.compose.material3.Slider(
         value = v.toFloat(), onValueChange = { v = Math.round(it) },
         onValueChangeFinished = { onChange(v) },
-        valueRange = MIN_ALERT_LEAD_SECONDS.toFloat()..MAX_ALERT_LEAD_SECONDS.toFloat(),
-        steps = MAX_ALERT_LEAD_SECONDS - MIN_ALERT_LEAD_SECONDS - 1,
+        valueRange = LEAD_SECONDS.first.toFloat()..LEAD_SECONDS.last.toFloat(),
+        steps = LEAD_SECONDS.last - LEAD_SECONDS.first - 1,
     )
-    RangeLabels("$MIN_ALERT_LEAD_SECONDS s", "$MAX_ALERT_LEAD_SECONDS s")
-    // Everyday speeds in the user's own units.
-    Help("First alert at " + if (units == Units.IMPERIAL) listOf(30, 50, 70).joinToString(" · ") { "$it mph: ${leadDistanceText(it, v, units)}" }
-        else listOf(50, 80, 110).joinToString(" · ") { "$it km/h: ${leadDistanceText(it / 3.6, v, units)}" })
+    RangeLabels("${LEAD_SECONDS.first} s", "${LEAD_SECONDS.last} s")
 }
 
-/** "7.5 s" for 15, "8 s" for 16: half the lead time, as the 2nd alert uses it. */
-internal fun halfSecondsLabel(seconds: Int): String = if (seconds % 2 == 0) "${seconds / 2} s" else "${seconds / 2}.5 s"
+/** How far [seconds] is at [v] m/s by the engine's own rule (DESIGN.md §11.1), in the user's units. */
+internal fun leadDistanceText(v: Double, seconds: Int, units: Units): String =
+    distanceText(io.autonav.alerts.core.alerts.AlertEngine.passingTriggerM(v, seconds.toDouble()).roundToInt(), units)
 
-/**
- * The 1st alert's distance at [mph] with [seconds] of lead, by the engine's rule: max(242 m floor, the passing
- * alert's distance + speed × seconds) (DESIGN.md §11.1, owner 2026-11-01), in the user's units, marked
- * "(minimum)" when the floor applies.
- */
-internal fun leadDistanceText(mph: Int, seconds: Int, units: Units): String = leadDistanceText(mph * Geo.MPS_PER_MPH, seconds, units)
-
-/** The same at [v] m/s, for the km/h examples. */
-internal fun leadDistanceText(v: Double, seconds: Int, units: Units): String {
-    val bySpeed = (io.autonav.alerts.core.alerts.AlertEngine.passingTriggerM(v) + v * seconds).roundToInt()
-    val metres = bySpeed.coerceAtLeast(FIRST_ALERT_FLOOR_M)
+/** [metres] in the user's units: metres, or yards and from 1,000 of them miles. */
+internal fun distanceText(metres: Int, units: Units): String {
     val yards = metres / Geo.METRES_PER_YARD
-    val text = if (units != Units.IMPERIAL) "$metres m" else if (yards < 1000) "${yards.roundToInt()} yd" else "%.2f mi".format(yards / 1760)
-    return if (bySpeed < FIRST_ALERT_FLOOR_M) "$text (minimum)" else text
+    return if (units != Units.IMPERIAL) "$metres m" else if (yards < 1000) "${yards.roundToInt()} yd" else "%.2f mi".format(yards / 1760)
 }
-
-/** The 1st alert never fires closer than this in seconds-ahead mode (DESIGN.md §11.1). */
-private const val FIRST_ALERT_FLOOR_M = 242
 
 /** "−0.1%", "0%", "5%"… for the over-limit setting. */
 internal fun pctLabel(p: Double): String {
@@ -1468,7 +1321,7 @@ internal fun pctLabel(p: Double): String {
 // --- Diagnostics (DESIGN.md §15.5, §13 item 11; docs/SETTINGS.md §1.8) ------------------------
 
 /**
- * The two always-on debug logs and the opt-in drive recorder: a status line per file, the last
+ * The Diagnostics switch, the two debug logs and the opt-in drive recorder: a status line per file, the last
  * 200 lines, Save (file picker), Share (share sheet via the diag FileProvider), Clear, the engine
  * snapshot, the Drive recording switch and its Save, and the privacy note.
  */
@@ -1482,6 +1335,8 @@ private fun DiagnosticsSection(
 ) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
+    SwitchRow("Diagnostics", s.diagnosticsOn) { v -> set { it.copy(diagnosticsOn = v) } }
+    if (!s.diagnosticsOn) Help("Nothing is logged or recorded. What is already here stays until you clear it.")
     Help("debug-nav: routes, the map and the location feed. alert-debug: every camera and alert. 15-second blocks, up to 2 MB each.")
     for (ch in EventLog.Channel.entries) key(ch) { DiagLogCard(activity, deps, ch, refresh) }
 
@@ -1492,7 +1347,7 @@ private fun DiagnosticsSection(
             refresh++
             Toast.makeText(activity, "Debug logs cleared", Toast.LENGTH_SHORT).show()
         }
-        Button(onClick = {
+        if (s.diagnosticsOn) Button(onClick = {
             scope.launch {
                 // The snapshot is also written to alert-debug, so the file shows what the engine saw at that moment (DESIGN.md §15.5).
                 val text = withContext(Dispatchers.Default) {
@@ -1508,11 +1363,11 @@ private fun DiagnosticsSection(
     }
 
     HorizontalDivider()
-    SwitchRow("Drive recording", s.driveRecordingOn) { v -> set { it.copy(driveRecordingOn = v) } }
+    if (s.diagnosticsOn) SwitchRow("Drive recording", s.driveRecordingOn) { v -> set { it.copy(driveRecordingOn = v) } }
     Help("Every GPS fix to a CSV, for replaying a drive on the bench. About 1–8 MB an hour; the newest 3 are kept.")
     var latest by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
-    LaunchedEffect(refresh, s.driveRecordingOn) { io { latest = deps.driveRecorder.latest(); recording = deps.driveRecorder.isRecording } }
+    LaunchedEffect(refresh, s.driveRecordingOn, s.diagnosticsOn) { io { latest = deps.driveRecorder.latest(); recording = deps.driveRecorder.isRecording } }
     Help(latest?.let { "Latest: ${it.name} · ${sizeText(it.length())}" + (if (recording) " · recording now" else "") } ?: "No recordings yet")
     val csvSaver = rememberSaveTo("text/csv", "Drive recording saved", "Couldn't save the recording") { uri ->
         io { deps.driveRecorder.flush(); DiagFiles.writeTo(activity, uri, listOf(checkNotNull(latest))) }

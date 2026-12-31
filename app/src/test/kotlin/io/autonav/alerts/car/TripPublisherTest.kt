@@ -26,12 +26,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import io.autonav.alerts.nav.TurnType as Sdk
+import io.autonav.alerts.nav.TurnType
 
 /**
  * The session's trip feed to the host (DESIGN.md §9.3, §12.4): `navigationStarted` once when guidance starts,
- * a `Trip` per update while en route (the host's travel-estimate card with Google's X, the one stop, hard rule 2;
- * the cluster's turn card), a loading trip while rerouting, nothing for a stopped or unknown state, and
+ * a `Trip` per update while en route (the rail and the cluster's turn card), a loading trip while rerouting, nothing for a stopped or unknown state, and
  * `navigationEnded` once when guidance stops. Robolectric main looper; the Car App Library's
  * `TestNavigationManager` records what the host would receive.
  */
@@ -55,7 +54,7 @@ class TripPublisherTest {
     }
 
     private fun info(state: Int = NavState.ENROUTE, road: String = "Main Rd"): NavInfo = NavInfo(
-        navState = state, currentStep = StepInfo(maneuver = Sdk.TURN_LEFT, simpleRoadName = road), remainingSteps = listOf(StepInfo(maneuver = Sdk.TURN_RIGHT, simpleRoadName = "High St")),
+        navState = state, currentStep = StepInfo(maneuver = TurnType.TURN_LEFT, simpleRoadName = road), remainingSteps = listOf(StepInfo(maneuver = TurnType.TURN_RIGHT, simpleRoadName = "High St")),
         distanceToCurrentStepMeters = 150, timeToCurrentStepSeconds = 20,
         distanceToFinalDestinationMeters = 12_000, timeToFinalDestinationSeconds = 900,
     )

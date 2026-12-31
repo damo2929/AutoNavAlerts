@@ -13,7 +13,7 @@ import io.autonav.alerts.core.geo.LatLngLike
  * never to segments behind. [locate] finds the car's segment with a hint (the last one), so a
  * route that passes the same spot twice matches the pass the car is on.
  *
- * No Android, no threads of its own. The app's `GuidanceController` builds one from the SDK's
+ * No Android, no threads of its own. The app's `GuidanceController` builds one from Mapbox's
  * route polyline whenever the route changes and calls [locate] once per fix, from the car's
  * position and heading, before the engine runs (`locateCar`); the engine then measures each POI
  * through [distanceToRouteM] on the alert thread. When the car itself is over 50 m from its
@@ -37,7 +37,7 @@ class RoutePolyline(points: List<LatLngLike>, private val aheadM: Double = 3_000
     /**
      * Updates [carIndex] from the car's position and returns it. With [headingDeg], only segments
      * running the car's way (bearing within [sameWayDeg] of the heading) count, so a route that
-     * doubles back along the same road (the SDK's U-turn route from a parked car, 2026-10-13) can't
+     * doubles back along the same road (a U-turn route from a parked car, 2026-10-13) can't
      * pin the car to the leg going the other way, which sits a few metres from the one it's on.
      */
     fun locate(carLat: Double, carLon: Double, headingDeg: Double? = null): Int {

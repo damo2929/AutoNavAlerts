@@ -62,14 +62,14 @@ class CameraReportRepositoryTest {
 
     @Test fun aTapSavesADraftAndAProvisionalMarkerFacingTheWayOfTravel() = runBlocking<Unit> {
         val before = System.currentTimeMillis()
-        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, limit = 30, limitSource = LimitSource.GOOGLE, relatedPoiId = null)
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, limit = 30, limitSource = LimitSource.CAMERA, relatedPoiId = null)
 
         val r = db.reports().get(id)!!
         assertEquals(ReportStatus.DRAFT, r.status)
         assertEquals("the type picked in the car", ReportKind.MOBILE_SEEN, r.kind)
         assertEquals(DirectionType.ONE_WAY, r.directionType)
         assertEquals(274.4f, r.heading)
-        assertEquals(LimitSource.GOOGLE, r.limitSource)
+        assertEquals(LimitSource.CAMERA, r.limitSource)
         val marker = pois.poi(r.localPoiId!!)!!
         assertEquals(PoiSourceType.REPORT, db.poiSets().get(marker.setId)!!.source)
         assertEquals(DirectionType.ONE_WAY, marker.directionType)
@@ -100,7 +100,7 @@ class CameraReportRepositoryTest {
     }
 
     @Test fun reviewMakesAFixedCameraPermanentAndMovesIt() = runBlocking<Unit> {
-        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.GOOGLE, null)
+        val id = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.CAMERA, null)
         val r = db.reports().get(id)!!
         reports.saveReview(r.copy(kind = ReportKind.NEW_FIXED, lat = 52.49, lon = -1.91, speedLimit = 40, directionType = DirectionType.BOTH, limitSource = LimitSource.USER))
 
@@ -113,7 +113,7 @@ class CameraReportRepositoryTest {
         assertNull(m.expiresAt)
 
         // A mobile site keeps its 24 h expiry even after review.
-        val mobile = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.GOOGLE, null)
+        val mobile = reports.capture(ReportKind.MOBILE_SEEN, snap, 30, LimitSource.CAMERA, null)
         val rm = db.reports().get(mobile)!!
         reports.saveReview(rm.copy(kind = ReportKind.MOBILE_SEEN))
         assertNotNull(pois.poi(rm.localPoiId!!)!!.expiresAt)

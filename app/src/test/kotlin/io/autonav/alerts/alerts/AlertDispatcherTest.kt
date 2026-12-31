@@ -80,7 +80,7 @@ class AlertDispatcherTest {
     @Test fun theCarScreenTakesTheAlertAndNoNotificationIsPosted() {
         grant()
         dispatcher.carSink = CarAlertSink { a, _ -> shown += a.poiId; true }
-        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true, chime = false)
+        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true)
         looper.idle()
         assertEquals(listOf(42L), shown)
         assertTrue(shadowOf(nm).allNotifications.isEmpty())
@@ -88,7 +88,7 @@ class AlertDispatcherTest {
 
     @Test fun withNoCarScreenTheHeadsUpIsANavigationNotificationForTheCar() {
         grant()
-        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true, chime = false)
+        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true)
         val n: Notification = shadowOf(nm).getNotification(20_042)!!
         assertEquals(NotificationCompat.CATEGORY_NAVIGATION, n.category)
         assertEquals(AlertDispatcher.CHANNEL, n.channelId)
@@ -108,7 +108,7 @@ class AlertDispatcherTest {
 
     @Test fun theChannelIsHighImportanceSilentAndStill() {
         grant()
-        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true, chime = false)
+        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true)
         val ch = nm.getNotificationChannel(AlertDispatcher.CHANNEL)!!
         assertEquals(NotificationManager.IMPORTANCE_HIGH, ch.importance)
         assertNull("the TTS does the speaking", ch.sound)
@@ -123,14 +123,14 @@ class AlertDispatcherTest {
 
     @Test fun laterStagesForOnePoiUpdateOneNotificationAndAnotherPoiGetsItsOwn() {
         grant()
-        dispatcher.dispatch(alert(display = "Camera 500 yd"), event(AlertKind.FIRST), speak = true, chime = false)
-        dispatcher.dispatch(alert(display = "Camera 150 yd"), event(AlertKind.SECOND), speak = true, chime = false)
-        dispatcher.dispatch(alert(display = "Camera passing"), event(AlertKind.PASSING), speak = true, chime = false)
+        dispatcher.dispatch(alert(display = "Camera 500 yd"), event(AlertKind.FIRST), speak = true)
+        dispatcher.dispatch(alert(display = "Camera 150 yd"), event(AlertKind.SECOND), speak = true)
+        dispatcher.dispatch(alert(display = "Camera passing"), event(AlertKind.PASSING), speak = true)
         assertEquals(1, shadowOf(nm).allNotifications.size)
         assertEquals("Camera passing", shadowOf(nm).getNotification(20_042)!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        dispatcher.dispatch(alert(poiId = 10_042, display = "Other"), event(AlertKind.FIRST, poiId = 10_042), speak = true, chime = false)
+        dispatcher.dispatch(alert(poiId = 10_042, display = "Other"), event(AlertKind.FIRST, poiId = 10_042), speak = true)
         assertEquals("ids wrap at 10,000 (§12.2: two POIs 10,000 apart share one)", 1, shadowOf(nm).allNotifications.size)
-        dispatcher.dispatch(alert(poiId = 7, display = "Seven"), event(AlertKind.FIRST, poiId = 7), speak = true, chime = false)
+        dispatcher.dispatch(alert(poiId = 7, display = "Seven"), event(AlertKind.FIRST, poiId = 7), speak = true)
         assertEquals(2, shadowOf(nm).allNotifications.size)
         assertNotNull(shadowOf(nm).getNotification(20_007))
     }
@@ -138,15 +138,15 @@ class AlertDispatcherTest {
     @Test fun aSinkThatDeclinesOrThrowsFallsBackToTheNotification() {
         grant()
         dispatcher.carSink = CarAlertSink { _, _ -> false }
-        dispatcher.dispatch(alert(poiId = 1), event(AlertKind.FIRST, poiId = 1), speak = true, chime = false)
+        dispatcher.dispatch(alert(poiId = 1), event(AlertKind.FIRST, poiId = 1), speak = true)
         dispatcher.carSink = CarAlertSink { _, _ -> error("surface gone") }
-        dispatcher.dispatch(alert(poiId = 2), event(AlertKind.FIRST, poiId = 2), speak = true, chime = false)
+        dispatcher.dispatch(alert(poiId = 2), event(AlertKind.FIRST, poiId = 2), speak = true)
         assertEquals(2, shadowOf(nm).allNotifications.size)
     }
 
     @Test fun withoutNotificationPermissionNothingIsPostedButTheAlertIsStillSpoken() {
         val progress = readyEngine()
-        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true, chime = false)
+        dispatcher.dispatch(alert(), event(AlertKind.FIRST), speak = true)
         looper.idle()
         assertTrue(shadowOf(nm).allNotifications.isEmpty())
         assertEquals(listOf("Speed camera in 300 yards"), spoken())
@@ -157,7 +157,7 @@ class AlertDispatcherTest {
 
     @Test fun speechOffRecordsMutedAndStillShowsTheCard() {
         grant()
-        dispatcher.dispatch(alert(), event(AlertKind.PASSING), speak = false, chime = true)
+        dispatcher.dispatch(alert(), event(AlertKind.PASSING), speak = false)
         looper.idle()
         assertNotNull("mute silences speech only: the card still shows", shadowOf(nm).getNotification(20_042))
         val r = tts.records.value.single()
@@ -169,7 +169,7 @@ class AlertDispatcherTest {
 
     @Test fun theUtteranceCarriesTheEventsKindPriorityDistanceAndStaleness() {
         val progress = readyEngine()
-        dispatcher.dispatch(alert(), event(AlertKind.SECOND, staleBelowM = 130.0), speak = true, chime = false)
+        dispatcher.dispatch(alert(), event(AlertKind.SECOND, staleBelowM = 130.0), speak = true)
         looper.idle()
         progress.onDone("autonav-1")
         looper.idle()
@@ -181,36 +181,12 @@ class AlertDispatcherTest {
         assertEquals(130.0, u.staleBelowM!!, 0.0)
     }
 
-    @Test fun theChimeIsOnlyForPassingPriorityEventsWithTheSettingOn() {
-        val progress = readyEngine()
-        val cases = listOf(
-            Triple(AlertKind.PASSING, true, true),
-            Triple(AlertKind.PASSING, false, false),
-            Triple(AlertKind.FIRST, true, false),
-            Triple(AlertKind.SECOND, true, false),
-        )
-        for ((i, c) in cases.withIndex()) {
-            val (kind, setting, expected) = c
-            val id = i + 1L
-            dispatcher.dispatch(alert(poiId = id), event(kind, poiId = id), speak = true, chime = setting)
-            looper.idle()
-            // With the chime, the words wait 250 ms for it.
-            assertEquals("$kind chime=$setting", expected, spoken().size < i + 1)
-            looper.idleFor(Duration.ofMillis(250))
-            assertEquals(i + 1, spoken().size)
-            progress.onDone("autonav-$id")
-            looper.idle()
-            assertEquals(expected, tts.records.value.last().utterance.chime)
-            looper.idleFor(Duration.ofMillis(400))
-        }
-    }
-
     @Test fun theSinkIsToldWhetherThereAreWordsAndTheUtteranceCarriesTheCard() {
         readyEngine()
         val speaks = ArrayList<Boolean>()
         dispatcher.carSink = CarAlertSink { _, speak -> speaks += speak; true }
-        dispatcher.dispatch(alert().copy(cardId = 5), event(AlertKind.FIRST), speak = false, chime = false)
-        dispatcher.dispatch(alert().copy(cardId = 6), event(AlertKind.SECOND), speak = true, chime = false)
+        dispatcher.dispatch(alert().copy(cardId = 5), event(AlertKind.FIRST), speak = false)
+        dispatcher.dispatch(alert().copy(cardId = 6), event(AlertKind.SECOND), speak = true)
         val started = ArrayList<Long>()
         val ended = ArrayList<String>()
         tts.cardListener = object : NavTts.CardListener {

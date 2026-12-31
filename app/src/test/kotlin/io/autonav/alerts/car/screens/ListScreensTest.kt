@@ -65,7 +65,7 @@ class ListScreensTest {
         PlaceEntity(placeId = null, name = name, address = address, lat = 52.5, lon = -1.5, kind = kind, lastUsedAt = used)
 
     private fun record(kind: AlertKind, outcome: SpeechScheduler.Outcome, poi: Long = 7, waited: Long? = null, by: AlertKind? = null, detail: String? = null, at: Long = 1_000) =
-        SpeechScheduler.Record(SpeechScheduler.Utterance(at, poi, kind, "text", kind.priority, 100.0, null, false, at), outcome, at, waitedMs = waited, byKind = by, detail = detail)
+        SpeechScheduler.Record(SpeechScheduler.Utterance(at, poi, kind, "text", kind.priority, 100.0, null, at), outcome, at, waitedMs = waited, byKind = by, detail = detail)
 
     /**
      * Waits for the screen's first load. Not for a template re-send: a load that finishes before the
@@ -97,7 +97,7 @@ class ListScreensTest {
         rig.start(s)
         awaitLoaded(s)
         val rows = s.onGetTemplate().list.rows
-        assertEquals(listOf("Avoid tolls", "Avoid motorways", "Avoid ferries", "Avoid tunnels", "Avoid unpaved roads", "More route options"), rows.map { it.titleText })
+        assertEquals(listOf("Avoid tolls", "Avoid motorways", "Avoid ferries", "Avoid tunnels", "Avoid cash-only tolls", "More route options"), rows.map { it.titleText })
         val row = rows[0]
         assertTrue("the others start off", rows.subList(1, 5).none { it.toggle!!.isChecked })
         assertEquals(listOf("Where there's a way round"), row.lines)
@@ -126,14 +126,14 @@ class ListScreensTest {
         assertFalse(runBlocking { rig.deps.store.current() }.avoidTolls)
     }
 
-    @Test fun theSecondPageHasTheOtherSixAndSavesThem() {
+    @Test fun theSecondPageHasTheOtherFiveAndSavesThem() {
         val s = RouteOptionsScreen(rig.car, rig.host, second = true)
         rig.start(s)
         awaitLoaded(s)
         val rows = s.onGetTemplate().list.rows
-        assertEquals(6, rows.size)
-        rows[3].switch(true)
-        rig.awaitUntil { s.onGetTemplate().list.rows[3].toggle!!.isChecked }
+        assertEquals(5, rows.size)
+        rows[2].switch(true)
+        rig.awaitUntil { s.onGetTemplate().list.rows[2].toggle!!.isChecked }
         assertEquals(setOf(io.autonav.alerts.nav.RouteOption.LANES_2), runBlocking { rig.deps.store.current() }.routeOptions)
     }
 

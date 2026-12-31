@@ -2,9 +2,31 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
-## Not released yet
+## 0.2.0-2026-12-31 (versionCode 9)
 
-- **The app says what background location is for** before Android asks for it, and links to the privacy policy there and in Settings → About (DESIGN §13).
+- **Settings no longer has "Connecting to a car"**, nor the developer-mode steps. They are in [docs/INSTALLATION.md](docs/INSTALLATION.md) (DESIGN §13 item 12).
+- **Satellite view is gone**, because its pictures often didn't load. Its buttons and switch are gone and the car always shows the road map (DESIGN §8).
+- **Nothing of Google's navigation is left**, old place IDs and limit sources on an updated phone included. Your recents and reports stay (DESIGN §19.2).
+- **Alert lead time now sets the final alert**: 5 to 30 seconds before the camera. The 2nd and 1st come 7.5 and 15 seconds before it. It starts at 5, which is what it was (DESIGN §11.1).
+- **You choose how many seconds ahead a new speed limit is said**: Settings → Alerts → Speed limit lead time, 5 to 30, starting at 20 (DESIGN §8.4a).
+- **The chime before the passing alert is gone**; it never worked (DESIGN §12.3).
+- **The small screen with music open is laid out again**: all the buttons, the 3 dots included, are smaller and together at the top right, so the trip, the camera alert and the road's name have the whole bottom row (DESIGN §8).
+- **The recentre button shows when the map isn't following the car, and only then**, on a route too. The button for the whole route, which looked like it, is gone (DESIGN §19.5a).
+- **+ and − are at the right-hand edge under the sound button** (DESIGN §19.5a).
+- **The limit and your speed are at the bottom right, over the road's name**, on every screen (DESIGN §19.5a).
+- **The turn at the top left is 12% bigger** (DESIGN §19.5a).
+- **The trip card, the road's name, the limit with your speed and the camera alert are bigger**, the same with music open or closed and on every screen (DESIGN §19.5a).
+- **Only Mapbox's logo stays on the car map**: the copyright text is in the phone's About (DESIGN §19.5).
+- **Save current zoom as default**, in the 3-dots menu: that car's map starts at that zoom from then on; each car keeps its own (DESIGN §19.5a).
+- **Zoom in and zoom out stay on the car's map**. They used to show only for a few seconds after a tap (DESIGN §19.5a).
+- **Unpaved roads are always avoided**, with no setting; the preview says so when there is no other way (DESIGN §19.6e).
+- **Diagnostics can be switched off** in Settings (DESIGN §15.5).
+- **The Alerts settings are shorter and clearer** (DESIGN §13).
+- **A new speed limit is said sooner**: about 20 seconds ahead; sooner after a turn; and in time when two changes come close together or you pass the same place twice (DESIGN §8.4a).
+- **The speed-limit download is gone.** Limits come from Mapbox and the cameras; where neither has one, the sign shows "–". An older version's file is deleted from the phone (DESIGN §19.6c).
+- **Location "While using the app" is enough.** The app no longer asks for location all the time; alerts and the map carry on with the phone locked and its screen off (DESIGN §9.3).
+- **Nothing is shared with Mapbox for its statistics unless you turn it on.** Updating turns it off too. The traffic report button on the car's map is hidden while it is off, and Settings says so (DESIGN §19.5, §19.5b).
+- **Settings → About links to the privacy policy** (DESIGN §13.3).
 
 ## 2026-12-30
 

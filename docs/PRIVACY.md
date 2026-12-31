@@ -1,6 +1,6 @@
 # AutoNavAlerts privacy policy
 
-This policy covers the AutoNavAlerts app for Android, package `uk.damiendye.autonav`, from version 0.1.0-2026-12-30.2.
+This policy covers the AutoNavAlerts app for Android, package `uk.damiendye.autonav`, from version 0.2.0-2026-12-31.
 The app is made by Damien Dye, a private developer in the United Kingdom.
 
 Last changed: 30th December 2026.
@@ -15,7 +15,7 @@ Last changed: 30th December 2026.
 
 | What | Why | Where it goes |
 |---|---|---|
-| **Your precise position, direction and speed**, also while the app is in the background or the screen is off | To show you on the map, guide you, and warn you about cameras and low bridges during a drive | Mapbox, while the map or navigation runs. Also kept in the logs on your phone |
+| **Your precise position, direction and speed**, also while your phone is locked or another app is on the screen | To show you on the map, guide you, and warn you about cameras and low bridges during a drive | Mapbox, while the map or navigation runs. Also kept in the logs on your phone |
 | **Your car's speed, GPS position and fuel type**, when the car shares them | A more accurate speed and position | The speed and position are used in place of the phone's, and go to Mapbox the same way. The fuel type stays on your phone |
 | **What you search for, and where you ask to go** | To find the place and work out a route | Mapbox. Recent places are kept on your phone |
 | **Your contacts' names and postal addresses**, only if you allow it | To drive to a contact | Read on your phone. Only the address you pick is sent to Mapbox, to find it on the map. Names and other contacts are never sent |
@@ -23,22 +23,21 @@ Last changed: 30th December 2026.
 | **Your Mapbox token** | To use Mapbox on your account | Encrypted on your phone. Sent to Mapbox only |
 | **Your PocketGPSWorld login**, if you use it | To download the cameras and bridges you subscribe to | Encrypted on your phone. Sent to PocketGPSWorld only |
 | **Camera reports you save** | So you can report a camera you have seen | Your phone. Sent to PocketGPSWorld only when you press **Send** |
-| **Traffic reports you make** | To tell Mapbox about a jam or a closed road | Mapbox, with the place, when you pick one |
+| **Traffic reports you make** | To tell Mapbox about a jam or a closed road | Mapbox, with the place, when you pick one. Only offered if you share usage statistics with it |
 
 The app has no advertising and does not use an advertising ID.
 It does not sell your data.
 
-## Position in the background
+## While your phone is locked
 
-The app reads your position in the background so that guidance and alerts carry on during a drive when another app is on the screen, or the phone's screen is off.
-It does this while your phone is connected to the car or a route is running.
-You can refuse this in Android's settings. Alerts may then stop when the app is not on the screen.
+While your phone is connected to the car, the app goes on reading your position with the phone locked or another app on the screen, so that guidance and alerts carry on.
+It stops when you disconnect.
+It does not ask for location "all the time".
 
 ## Other companies
 
-- **Mapbox** supplies maps, search, routes and traffic. Its SDK also sends usage statistics, which can include positions, crash and fault reports, and an ID made for your installation. You can turn those off in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
+- **Mapbox** supplies maps, search, routes and traffic. Its SDK can also send usage statistics, which can include positions, crash and fault reports, and an ID made for your installation. The app has these **turned off** unless you turn them on in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
 - **PocketGPSWorld** supplies cameras and bridges, if you subscribe. See its own site, [pocketgpsworld.com](https://www.pocketgpsworld.com/).
-- **Geofabrik** supplies the OpenStreetMap speed limits, if you download them. It sees the download, not your position.
 - **Android Auto**, made by Google, shows the app in your car. See [Google's privacy policy](https://policies.google.com/privacy).
 
 Each of these also sees your internet address, as any site you connect to does.
@@ -48,6 +47,7 @@ All connections are encrypted.
 
 The app keeps two logs on your phone, to help find faults. They record where you drove, which cameras you passed and your speed.
 They are limited in size, and the oldest part is overwritten.
+You can turn them off in **Settings → Diagnostics**. What is already there stays until you clear it.
 A drive recording is made only if you turn it on.
 None of this leaves your phone unless you press **Save** or **Share**.
 

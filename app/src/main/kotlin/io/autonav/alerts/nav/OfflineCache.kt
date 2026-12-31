@@ -20,8 +20,7 @@ import com.mapbox.navigation.ui.maps.PredictiveCacheController
  * Keeps the map and the roads ahead on the phone, so a drive goes on where there is no signal (DESIGN.md §19.5c): Mapbox's
  * own predictive cache, around the car, along the route and around its end.
  *
- * The map and the navigation share one [store]. The day and night maps are cached, satellite never (it is large, and
- * Mapbox refuses too many of its pictures, ISSUES B30). Nothing of ours goes to Mapbox: no camera, only which map tiles.
+ * The map and the navigation share one [store]. The day and night maps are cached, the only two there are. Nothing of ours goes to Mapbox: no camera, only which map tiles.
  *
  * [MapboxNav] owns it. Main thread only; [store] is first touched after the user's token is set (AGENTS.md §3.1 rule 5).
  */

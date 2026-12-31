@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import com.mapbox.navigation.base.speed.model.SpeedUnit
@@ -94,7 +93,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     private lateinit var eventLog: EventLog
     private var tripPublisher: TripPublisher? = null
     /**
-     * The settings the session reads on every fix (units, speed panel, OSM limits, limit announcements, voice,
+     * The settings the session reads on every fix (units, speed panel, limit announcements, voice,
      * mute), copied from the store's flow so the hot paths never touch DataStore; the defaults until it answers.
      */
     @Volatile private var settings = AppSettings()
@@ -128,7 +127,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             androidx.car.app.CarToast.makeText(carContext, "Rerouted. ${w.text}", androidx.car.app.CarToast.LENGTH_LONG).show()
             val st = deps.settings().current()
             // The same mute as the camera alerts: the car's Mute or Voice off (§12.3).
-            if (!with(AlertCoordinator) { st.muted(System.currentTimeMillis()) }) deps.tts().speak("Rerouted. ${w.spoken}", 10, BRIDGE_SPEECH_ID, false)
+            if (!with(AlertCoordinator) { st.muted(System.currentTimeMillis()) }) deps.tts().speak("Rerouted. ${w.spoken}", 10, BRIDGE_SPEECH_ID)
         }
         lastBridges = w?.same
     }
@@ -170,7 +169,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         // Report sending is refused while a car session is open (§8.5 "Never while driving").
         deps.driving().carSessionOpen = true
         deps.tts().warmUp()
-        // The alert engine runs on the app scope, so it outlives the session with the foreground service (§9.3).
+        // The alert engine runs on the app scope, so a session made again finds it as it was (§9.3).
         deps.alerts().start(App.appScope)
         deps.guidance().carSession(open = true)
         alertCards = AlertCards(deps.tts(), ::showCard)
@@ -260,7 +259,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         session("units=$units (by country)")
     }
 
-    /** A `Session …` line in debug-nav (§15.5): create, destroy, the host's stop, the SDK listener. */
+    /** A `Session …` line in debug-nav (§15.5): create, destroy, the host's stop. */
     private fun session(msg: String) = eventLog.record(EventLog.Channel.NAV, "Session", msg)
 
     private var wasDark: Boolean? = null
@@ -282,7 +281,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     override fun currentLimit(): Pair<Int?, io.autonav.alerts.data.LimitSource> {
         val now = System.currentTimeMillis()
         freshAlert(deps.alerts().active.value, now)?.let { a ->
-            a.speedLimit?.let { return io.autonav.alerts.core.osm.LimitSnap.toMph(it, a.speedUnit) to io.autonav.alerts.data.LimitSource.CAMERA }
+            a.speedLimit?.let { return io.autonav.alerts.core.geo.LimitSnap.toMph(it, a.speedUnit) to io.autonav.alerts.data.LimitSource.CAMERA }
         }
         return null to io.autonav.alerts.data.LimitSource.NONE
     }
@@ -322,23 +321,20 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             deps.settings().update { CarDataSource.evMode(it, car) }
         }.launchIn(lifecycleScope)
         // Settings the session reads on every fix are copied into fields here, so the hot paths never
-        // touch DataStore. The map follows the one satellite setting (§8 "Satellite view"), and only
-        // when it differs: setting it re-applies the view.
+        // touch DataStore.
         deps.settings().settings.onEach {
             settings = it
             surface.imperial = it.units == Units.IMPERIAL
             surface.muted = it.mutedUntilMs > System.currentTimeMillis()
-            if (surface.satellite != it.satelliteMap) surface.satellite = it.satelliteMap
+            surface.canReport = it.shareWithMapbox
+            surface.vehicles = it.vehicles
+            limitAnnouncer.leadS = it.limitLeadSeconds.toDouble()
         }.launchIn(lifecycleScope)
         // Mapbox's sound button (§19.5a): speech only, for 30 minutes; cards still show (§12.3).
         surface.onSoundTap = {
             lifecycleScope.launch {
                 deps.settings().update { val now = System.currentTimeMillis(); it.copy(mutedUntilMs = if (it.mutedUntilMs > now) 0L else now + 30 * 60_000L) }
             }
-        }
-        // The map's pill writes the setting, like More's toggle and the phone's, so all three agree (§8).
-        surface.onSatelliteToggle = { on ->
-            lifecycleScope.launch { deps.settings().update { it.copy(satelliteMap = on) } }
         }
         // A log-in or log-out on the phone is followed live (§1.4).
         deps.mapbox().setupChanges.drop(1).onEach { surface.onAccountChanged(); deps.mapbox().ensure() }.launchIn(lifecycleScope)
@@ -359,14 +355,9 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             markers.redraw(m)
             m.lastFix?.let { followCountryUnits(it) }
             updateSpeedPanel(m.lastFix?.speedMps, m.active)
+            // The camera engine's own fix, so limits and cameras are told on one clock (hard rule, §1.3, §8.4a).
+            runCatching { tickLimitAhead(m.lastFix) }.onFailure { Log.w(TAG, "limitAhead", it) }
         }.launchIn(lifecycleScope)
-        // Limit changes ahead (DESIGN.md §8.4a): once a second, never per fix.
-        lifecycleScope.launch {
-            while (isActive) {
-                delay(1_000)
-                runCatching { tickLimitAhead() }.onFailure { Log.w(TAG, "limitAhead", it) }
-            }
-        }
     }
 
     // Camera idle: the same state as the last fix, drawn for the new viewport (§8.1).
@@ -378,33 +369,30 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     private val limitAnnouncer = LimitAnnouncer()
 
     /**
-     * The next change of limit on our road, from the OSM data on the phone and the route ahead:
+     * The next change of limit on our road, from Mapbox's road ahead (§19.6c):
      * the limit sign on the map where it starts, one `limitAhead` line per change, and one spoken announcement
-     * within max(300 m, speed × 12 s) when `announceLimitChanges` is on (voice on, not muted).
+     * as far ahead as the setting says, by the cameras' rule, when `announceLimitChanges` is on (voice on, not muted).
      */
-    private fun tickLimitAhead() {
-        val fix = deps.alerts().lastFix.value
+    private fun tickLimitAhead(fix: io.autonav.alerts.core.alerts.Fix?) {
         val heading = fix?.heading
         // No heading (parked, crawling): the walk along the road can't start, so nothing ahead (§8.4a).
         if (fix == null || heading == null) { setUpcoming(null); return }
-        // Mapbox's road ahead, which is the route's while guiding (§19.6c). Only where it isn't known, OpenStreetMap's:
-        // along the route, or the road by connectivity (§8.4a).
-        val road = deps.mapbox().roadAhead?.takeIf { it.knows(fix.lat, fix.lon) }
-        val change = if (road != null) road.limitAhead(fix.lat, fix.lon) else if (!settings.osmLimitsOn) null
-        else deps.speedLimits().nextChange(fix.lat, fix.lon, heading, deps.guidance().routePointsAhead().takeIf { it.size >= 2 })
+        // Mapbox's road ahead, which is the route's while guiding (§19.6c). Where it isn't known, nothing is said.
+        val change = deps.mapbox().roadAhead?.limitAhead(fix.lat, fix.lon, limitAnnouncer.triggerM(fix.speedMps))
         // Already under it (the panel shows that limit): nothing ahead to say. Both in display units (§8.4).
-        val upcoming = change?.let { io.autonav.alerts.core.osm.OsmSpeedLimits.display(it.newMph.toDouble(), imperial) }
-        if (change == null || upcoming == lastLimit?.limit) { setUpcoming(null); return }
+        val upcoming = change?.let { limitShown(it.newMph, SpeedUnit.MILES_PER_HOUR) }
+        if (change == null || upcoming == lastLimit?.limit) { limitAnnouncer.nothingAhead(); setUpcoming(null); return }
+        if (!limitAnnouncer.confirmed(change.newMph, change.distanceM, change.lat, change.lon)) return
         setUpcoming(change, upcoming)
-        eventLog.onChange("alerts.limitAhead", change.newMph to change.viaRoute, EventLog.Channel.ALERT, "Alerts") {
-            "limitAhead new=${change.newMph} d=${change.distanceM.toInt()} via=${if (change.viaRoute) "route" else "road"}"
+        eventLog.onChange("alerts.limitAhead", change.newMph, EventLog.Channel.ALERT, "Alerts") {
+            "limitAhead new=${change.newMph} d=${change.distanceM.toInt()}"
         }
         if (!limitAnnouncer.shouldAnnounce(change.newMph, change.distanceM, fix.lat, fix.lon, fix.speedMps, heading, change.lat, change.lon)) return
-        limitAnnouncer.announcedAhead(upcoming!!)
+        limitAnnouncer.announcedAhead(upcoming!!, change.stepMph?.let { limitShown(it, SpeedUnit.MILES_PER_HOUR) }, (change.distanceM / fix.speedMps * 1_000).toLong())
         val speak = speakLimits()
         eventLog.record(EventLog.Channel.ALERT, "Alerts", "limitAhead announce new=${change.newMph} d=${change.distanceM.toInt()} spd=${fix.speedMps.roundToInt()} speak=$speak")
         // Its own kind: never reported, listed or traced as a camera stage (owner, 2026-10-13).
-        if (speak) deps.tts().speak(LimitAnnouncer.text(upcoming, change.distanceM), 10, -1, false, kind = io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE)
+        if (speak) deps.tts().speak(LimitAnnouncer.text(upcoming, change.distanceM), 10, -1, kind = io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE)
     }
 
     private fun speakLimits() = settings.announceLimitChanges && settings.voiceOn && settings.mutedUntilMs <= System.currentTimeMillis()
@@ -414,30 +402,28 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         if (!limitAnnouncer.turnedInto(limit, System.currentTimeMillis(), speedMps)) return
         val speak = speakLimits()
         eventLog.record(EventLog.Channel.ALERT, "Alerts", "limitTurnedInto new=$limit speak=$speak")
-        if (speak) deps.tts().speak(LimitAnnouncer.turnedInText(limit!!), 10, -1, false, kind = AlertKind.LIMIT_CHANGE)
+        if (speak) deps.tts().speak(LimitAnnouncer.turnedInText(limit!!), 10, -1, kind = AlertKind.LIMIT_CHANGE)
     }
 
     /** The map marker for the change ahead ([limit] in display units), or none; redrawn only on a change (§8.4a). */
-    private fun setUpcoming(change: io.autonav.alerts.core.osm.LimitLookahead.Change?, limit: Int? = null) {
+    private fun setUpcoming(change: io.autonav.alerts.nav.RoadAheadFeed.LimitChange?, limit: Int? = null) {
         if (change == null || limit == null) limitMarker.clear() else limitMarker.show(limit, change.lat, change.lon)
         if (limit == null) eventLog.onChange("alerts.limitAhead", null, EventLog.Channel.ALERT, "Alerts") { "limitAhead none" }
     }
 
     /** Where the limit shown comes from (§8.4, §19.6c). */
-    private enum class From { MAPBOX, CAMERA, OSM }
+    private enum class From { MAPBOX, CAMERA }
     /** A limit shown on the panel, with when and where it was last confirmed (for the hold rules, §8.4). */
     private data class HeldLimit(val limit: Int, val source: From, val timeMs: Long, val lat: Double, val lon: Double)
     /** The limit last shown, held through gaps for up to 30 s or 300 m (§8.4). */
     private var lastLimit: HeldLimit? = null
-    /** A different OSM limit waiting out the 2 s / 40 m steadiness rule before it replaces the shown one (§8.4). */
-    private var pendingOsm: HeldLimit? = null
     /** What the panel last showed, for the `limitChanged a→b` log line. */
     private var shownLimit: Int? = null
 
     /**
      * The speed panel for one fix (DESIGN.md §8.4): the display speed and the limit from the first
-     * source that has one (camera or zone, OpenStreetMap, else none), with the hold and
-     * steadiness rules below. Runs on the collector (main thread); the view is updated through its
+     * source that has one (Mapbox, camera or zone, else none), with the hold
+     * rule below. Runs on the collector (main thread); the view is updated through its
      * own `post`, and the view itself redraws only when a shown value changed (hard rule 3).
      */
     private fun updateSpeedPanel(speedMps: Double?, active: ActiveAlert?) {
@@ -450,32 +436,11 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         val shown = display(shownMps).roundToInt()
         val now = System.currentTimeMillis()
         // Mapbox's limit for the road, then the camera being alerted (20 s; a zone exit has no limit of its own to show),
-        // then OpenStreetMap until Mapbox's has been compared with it (§19.6c). All in the display units.
+        // §19.6c. Both in the display units.
         val mapbox = deps.mapbox().position.value?.match?.speedLimitInfo?.let { l -> l.speed?.let { limitShown(it, l.unit) } }
         val camera = freshAlert(active, now)?.takeIf { it.kind != AlertKind.ZONE_EXIT }?.limitShown(imperial)
-        // From the downloaded tiles, never a live lookup (§8.4a).
-        val osm = if (settings.osmLimitsOn) {
-            deps.alerts().lastFix.value?.let { f -> deps.speedLimits().limitAt(f.lat, f.lon, f.heading) }
-                ?.let { io.autonav.alerts.core.osm.OsmSpeedLimits.display(it, imperial) }
-        } else null
-        eventLog.onChange("limits.compare", mapbox to osm, EventLog.Channel.NAV, "Limits") { "mapbox=${mapbox ?: "–"} osm=${osm ?: "–"} $unit" }
-        var (limit, source) = when {
-            mapbox != null -> mapbox to From.MAPBOX
-            camera != null -> camera to From.CAMERA
-            else -> osm to From.OSM
-        }
-        // Steady OSM changes (DESIGN.md §8.4): at junctions a side road within 20 m can match for a
-        // fix or two. A different OSM limit replaces the shown one only after 2 s or 40 m.
-        val fixNow = deps.alerts().lastFix.value
-        val shownNow = lastLimit
-        if (source == From.OSM && limit != null && shownNow != null &&
-            shownNow.source == From.OSM && limit != shownNow.limit && fixNow != null
-        ) {
-            val q = pendingOsm?.takeIf { it.limit == limit } ?: HeldLimit(limit, source, now, fixNow.lat, fixNow.lon)
-            val held = now - q.timeMs >= 2_000 || Geo.distanceM(q.lat, q.lon, fixNow.lat, fixNow.lon) >= 40
-            pendingOsm = if (held) null else q
-            if (!held) limit = shownNow.limit
-        } else pendingOsm = null
+        var limit = mapbox ?: camera
+        var source = if (mapbox != null) From.MAPBOX else From.CAMERA
         // Hold the last limit through short gaps (junctions, road pieces meeting): up to 30 s or
         // 300 m (DESIGN.md §8.4), so the sign doesn't blink to "–".
         val fix = deps.alerts().lastFix.value

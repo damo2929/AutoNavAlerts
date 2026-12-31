@@ -80,8 +80,8 @@ Please read it before changing anything, and write design changes there first.
 ### Navigation on the car screen
 
 - A Mapbox map with live traffic, in light or dark with the car.
-- As much map as possible. The next turn is at the top left, the speed limit and your speed are at the top, and the trip's time, distance and arrival are at the bottom left with a stop button.
-- Search, camera report and More at the top right. Buttons down the right: sound, and traffic reports. Tap the map to bring up satellite, zoom in and zoom out for a few seconds.
+- As much map as possible. The next turn is at the top left, the speed limit and your speed are at the bottom right over the road's name, and the trip's time, distance and arrival are at the bottom left with a stop button.
+- Search, camera report and More at the top right. Buttons down the right: sound, and traffic reports if you share usage statistics with Mapbox (off until you turn it on). Zoom in and zoom out are under the sound button.
 - Search for a place. Your recent places show before you type.
 - Drive to a contact's address. Only the address you pick is sent to Mapbox.
 - A route preview with the arrival time and traffic, and up to three routes to choose from.
@@ -96,8 +96,8 @@ Please read it before changing anything, and write design changes there first.
 ### Camera and POI alerts
 
 - Three alerts for each camera:
-  - a passing alert 5 seconds before the camera, never less than 50 yards away. This one always plays while sound is on.
-  - a 2nd alert and a 1st alert further out. One slider sets how far.
+  - a final alert 5 seconds before the camera (you can choose up to 30), never less than 50 yards away. This one always plays while sound is on.
+  - a 2nd alert and a 1st alert before it, 7.5 and 15 seconds earlier.
 - **Only cameras on your own road alert.** One down a side road stays silent until you turn onto that road, or your route goes that way.
 - Alerts know which way a camera faces. One facing the other way does not alert. It is drawn dimmed, so you can see why.
 - A camera stays on the map until you have passed it.
@@ -123,13 +123,13 @@ Please read it before changing anything, and write design changes there first.
 
 ### Route options
 
-- **Avoid** tolls (on by default), motorways, ferries, tunnels, unpaved roads, cash-only tolls, country borders and state borders.
+- **Avoid** tolls (on by default), motorways, ferries, tunnels, cash-only tolls, country borders and state borders. Unpaved roads are always avoided where there is another way.
 - **Allow** car-share lanes: 2+, 3+ and those that charge a toll.
 - They are in the car under **More → Route options**, and on the phone in **Settings**.
 
 ### Tell Mapbox about the road
 
-- The speech-bubble button reports a traffic jam, slow traffic, no traffic, a closed road, a wrong speed limit or an accident, in two taps.
+- With statistics sharing on, the speech-bubble button reports a traffic jam, slow traffic, no traffic, a closed road, a wrong speed limit or an accident, in two taps.
 - It sends the place and what you chose. It never sends a picture of the map, or any camera.
 
 ### Report a camera with two taps
@@ -169,7 +169,6 @@ Mapbox has no spending limit you can set, so please check your use on its site.
 
 - Mapbox's own speed cameras alongside PocketGPSWorld's.
 - Electric car charging and routing, once Mapbox offers them on its free tier.
-- Removing the OpenStreetMap speed limit download, once Mapbox's limits have been compared with it.
 - Warnings for charging zones, such as clean air zones and the London Congestion Charge.
 - A Home Assistant people finder: navigate to a family member's live location.
 

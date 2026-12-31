@@ -205,7 +205,6 @@ class CameraReportRepository @Inject constructor(
                 if (r.kind.name.startsWith("WRONG")) append(r.kind.name.lowercase().replace('_', ' ')).append(". ")
                 append("Reported via AutoNavAlerts")
                 r.heading?.let { append("; heading ").append(it.roundToInt()).append("°") }
-                if (r.limitSource == LimitSource.GOOGLE) append("; limit from Google")
                 r.road?.let { append("; road ").append(it) }
             }
             // mapCountry2: 0 United Kingdom, 1 Ireland (§8.5 field table). A rough box for the island of Ireland (west of

@@ -1,16 +1,15 @@
 // Copyright 2026 Damien Dye
 // SPDX-License-Identifier: Apache-2.0
 
-package io.autonav.alerts.core.osm
+package io.autonav.alerts.core.geo
 
 /**
- * Northern Ireland's border (DESIGN.md §8.4a), for keeping only its roads from Geofabrik's
- * "Ireland and Northern Ireland" file. From OpenStreetMap relation 156393 (coastal waters
- * included), simplified to 50 m; © OpenStreetMap contributors, ODbL.
+ * Northern Ireland's border (DESIGN.md §13.5), the UK's only land border: which side the car is on settles mph or km/h
+ * ([UnitsByCountry]). From OpenStreetMap relation 156393 (coastal waters included), simplified to 50 m;
+ * © OpenStreetMap contributors, ODbL.
  *
  * Built into the app; fetched once when the code was written and never looked up at run time.
- * Stateless after the ring is decoded. The app's `SpeedLimitWorker` calls [keeps] for every road
- * of the Ireland file on WorkManager's thread. Degrees in.
+ * Stateless after the ring is decoded. Degrees in.
  */
 object NorthernIreland {
     /**
@@ -19,13 +18,13 @@ object NorthernIreland {
      */
     private val lon: DoubleArray
     private val lat: DoubleArray
-    // Bounding box of the ring: a quick reject before the ray test, since most of the file is the Republic.
+    // Bounding box of the ring: a quick reject before the ray test, since most fixes are nowhere near.
     private const val MIN_LAT = 53.87; private const val MAX_LAT = 55.45
     private const val MIN_LON = -8.18; private const val MAX_LON = -5.07
 
     init {
-        // The full path, not one relative to the class: the release build renames this class out of its package (§8.4a).
-        val pts = javaClass.getResourceAsStream("/io/autonav/alerts/core/osm/ni_ring.txt")!!.bufferedReader().use { it.readText() }.trim().split(Regex("\\s+"))
+        // The full path, not one relative to the class: the release build renames this class out of its package (§13.5).
+        val pts = javaClass.getResourceAsStream("/io/autonav/alerts/core/geo/ni_ring.txt")!!.bufferedReader().use { it.readText() }.trim().split(Regex("\\s+"))
         lon = DoubleArray(pts.size) { pts[it].substringBefore(',').toInt() / 1e4 }
         lat = DoubleArray(pts.size) { pts[it].substringAfter(',').toInt() / 1e4 }
     }
@@ -42,17 +41,5 @@ object NorthernIreland {
             j = i
         }
         return inside
-    }
-
-    /**
-     * Whether a road from the Ireland file belongs to Northern Ireland: its middle point is inside
-     * the border and its limit is a UK one (a whole multiple of 5 mph).
-     */
-    // The 5 mph multiple test (§8.4a) drops a stray Republic road (km/h limits) that the 50 m
-    // simplification lets in at the border.
-    fun keeps(mph: Int, xy: DoubleArray): Boolean {
-        if (mph % 5 != 0) return false
-        val m = (xy.size / 2) / 2
-        return contains(xy[2 * m + 1], xy[2 * m])
     }
 }

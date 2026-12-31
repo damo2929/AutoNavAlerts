@@ -34,7 +34,7 @@ class RouteLine(context: Context, private val view: MapView, below: String) {
         draw()
     }
 
-    /** Draws the routes again: a new style (day, night, satellite) has none. */
+    /** Draws the routes again: a new style (day or night) has none. */
     fun draw() {
         val style = view.mapboxMap.style ?: return
         if (routes.isEmpty()) api.clearRouteLine { drawing.renderClearRouteLineValue(style, it) }
