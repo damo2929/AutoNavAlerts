@@ -158,7 +158,7 @@ export JAVA_HOME=~/.local/jdk/jdk-21.0.12.1+1
 | Our map as the small half | Android Auto keeps the first tap to enlarge it (ISSUES L9) |
 | Mapbox views | The logo takes new margins without asking for a layout; `coordinateBoundsForRect` is wrong on a turned map (DESIGN §19.5) |
 | Contracts between parts of the code | `AlertCoordinator`'s public members, `PoiMarkerLayer`'s constructor and `NavTts.speak(…)`: add, don't rename |
-| Forum | Thread t=100497 on PocketGPSWorld. Its pictures are `docs/images/mapbox-1…8` on the branch **`mapbox-navigation`**: don't delete that branch or rename them, or the post loses them. They show the dark buttons from before 2026-12-30's change |
+| Forum | Thread t=100497 on PocketGPSWorld. Its pictures are `docs/images/mapbox-1…8` on the branch **`mapbox-navigation`**: don't delete that branch or rename them, or the post loses them. They show the dark buttons from before 2026-12-30's change. **Pictures of 0.2.1** are `docs/images/release-0.2.1-1…4`, for post 651825, under the same rule: made-up cameras on the A170, OpenStreetMap's on the Sheffield preview, none of PocketGPSWorld's data or Network Rail's bridges |
 
 ## 9. Commits of this version
 
