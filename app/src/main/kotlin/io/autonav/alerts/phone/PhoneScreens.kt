@@ -85,6 +85,7 @@ import io.autonav.alerts.core.alerts.Units
 import io.autonav.alerts.core.poi.BridgeHeight
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.pgw.PgwConfig
+import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.poi.SpeedUnit
 import io.autonav.alerts.core.poi.importers.CsvImporter
 import io.autonav.alerts.core.poi.importers.CsvProfile
@@ -132,13 +133,16 @@ import io.autonav.alerts.nav.withRoute
 //   POIs tab       PoiSetsScreen → SetCard (swipe: DeleteSetDialog) → ImportDialog (ColField)
 //                  → SetEditor (StageEditor, TemplateField; validate)
 //                                                      DESIGN.md §13 items 3 to 7; docs/SETTINGS.md §3
-//   Cameras tab    CameraDbScreen: subscription, download format, database, CameraSets
+//   Cameras tab    CameraDbScreen: database, CameraSets
 //                  (CameraGroup, cameraGroups, speedOrder) → SetCard / SetEditor, manual import
 //                                                      DESIGN.md §13 item 8; docs/SETTINGS.md §4
+//   Bridges tab    BridgesScreen → PoiDownloadRows, SetCard   DESIGN.md §6.5; docs/SETTINGS.md §4a
+//   Zones tab      ZonesScreen → PoiDownloadRows, SetCard     DESIGN.md §6.6; docs/SETTINGS.md §4b
 //   Reports tab    ReportsScreen → ReportCard (compass)   DESIGN.md §8.5, §13 item 2; docs/SETTINGS.md §5
 //   Settings tab   SettingsScreen:
 //                    SetupSections (MapboxAccountSection; PermState, PermLine,
 //                      openAppSettings)                  DESIGN.md §13 item 1, §19.7a; docs/SETTINGS.md §2
+//                    PgwLoginSection                   DESIGN.md §6.1, §13 item 8; docs/SETTINGS.md §2
 //                    Car screen (units, speed panel, camera icons) docs/SETTINGS.md §1.1, §1.4
 //                    Alerts (OverLimitSlider, AlertLeadSlider, LimitDistance) docs/SETTINGS.md §1.2
 //                    Speed and location source                       docs/SETTINGS.md §1.3
@@ -147,6 +151,7 @@ import io.autonav.alerts.nav.withRoute
 //                    Backup (save, restore dialog)                   docs/SETTINGS.md §1.7; DESIGN.md §13.4
 //                    Diagnostics (DiagnosticsSection → DiagLogCard, MonoLines)
 //                                                                    docs/SETTINGS.md §1.8; DESIGN.md §15.5
+//                    Third-party software and data (SbomSection, Sbom.kt) docs/SETTINGS.md §1.8a
 //                    About                                           docs/SETTINGS.md §1.9
 //   Shared         SetListHost (the editor swap and delete confirm of the POIs and Cameras tabs),
 //                  sizeText, pctLabel, leadDistanceText;
@@ -318,6 +323,56 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
 }
 
 /**
+ * The user's own PocketGPSWorld login (DESIGN.md §6.1, §13 item 8; docs/SETTINGS.md §2), for the cameras, the low bridges
+ * and the charging zones; on the Settings tab since 2026-12-31 (owner). Hard rule 6: no built-in account, and what is
+ * downloaded with it stays on this phone.
+ */
+@Composable
+private fun PgwLoginSection(deps: PhoneDeps) {
+    val scope = rememberCoroutineScope()
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    // What the last login press did, and whether it worked: a refused login is an error, never a "✓" line.
+    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    Section("PocketGPSWorld login") {
+        Help("For the cameras, low bridges and charging zones. Uses your own subscription. The data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
+        if (hasLogin) Text("Login saved.") else {
+            OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!hasLogin) Btn("Save and test", scope, enabled = user.isNotBlank() && pass.isNotBlank()) {
+                deps.settings.setPgwCredentials(user.trim(), pass)
+                // A new login must not reuse the old session cookies (DESIGN.md §6.1).
+                deps.pgw.forgetSession()
+                status = runCatching { deps.pgw.ensureLoggedIn() }.fold({
+                    // An old "Login problem" on the Database card no longer holds.
+                    deps.settings.updatePgw { p -> if (p.lastResult?.startsWith("Login problem") == true) p.copy(lastResult = null) else p }
+                    "Logged in." to true
+                }, {
+                    // Refused by the site: not kept, so the page never says "Login saved" for one that doesn't work.
+                    if (it is io.autonav.alerts.pgw.PgwAuthException) {
+                        deps.settings.setPgwCredentials(null, null)
+                        (it.message ?: "Login failed") to false
+                    } else "Login saved, but it couldn't be tested: ${it.message}" to false
+                })
+                pass = ""
+                deps.scheduler.schedule()
+            } else Btn("Forget login", scope, outlined = true) {
+                deps.settings.setPgwCredentials(null, null); deps.pgw.forgetSession(); deps.scheduler.schedule(); status = null
+            }
+        }
+        status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
+    }
+}
+
+/** On each page with a PocketGPSWorld download while there is no login: where to add it. */
+@Composable
+private fun LoginNeeded() = Help("Add your PocketGPSWorld login in Settings first.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
+
+/**
  * Shown only while the phone can't speak (DESIGN.md §12.3 "No speech engine, or no voice"; docs/SETTINGS.md §1.2): what
  * is missing and the way to get it. Looked for again whenever the app comes back to the front.
  */
@@ -403,19 +458,19 @@ fun PoiSetsScreen(deps: PhoneDeps) {
 }
 
 /**
- * The Bridges tab (DESIGN.md §6.5; docs/SETTINGS.md): PocketGPSWorld's low bridges, one set per signed height. Shows
+ * The Bridges tab (DESIGN.md §6.5; docs/SETTINGS.md §4a): PocketGPSWorld's low bridges, one set per
+ * signed height. Shows
  * the vehicle the alerts are judged against (set in Settings → Low bridges), the installed and site
  * versions with the last result, the **Download low bridges** button (skips when already up to date; refused while
- * navigating, by `PgwBridgeWorker`) and the bridge sets lowest first, each a [SetCard] like the other tabs. Uses the
- * camera login from the Cameras tab (hard rule 6: the member's own; the data stays on this phone).
+ * navigating, by `PgwPoiWorker`) and the bridge sets lowest first, each a [SetCard] like the other tabs. Uses the
+ * PocketGPSWorld login from the Settings tab (hard rule 6: the member's own; the data stays on this phone).
  */
 @Composable
 fun BridgesScreen(deps: PhoneDeps) {
     val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
     val state by deps.settings.pgwState.collectAsState(initial = PgwState())
     val settings by deps.settings.settings.collectAsState(initial = AppSettings())
-    var hasLogin by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { hasLogin = deps.settings.pgwCredentials() != null }
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val bridges = bridgeSets(sets)
     val vehicle = settings.vehicleHeightCm.takeIf { it > 0 }
@@ -425,6 +480,7 @@ fun BridgesScreen(deps: PhoneDeps) {
         LazyColumn {
             item {
                 Text("Low bridges", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                if (!hasLogin) LoginNeeded()
                 Section("Your vehicle") {
                     if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     else Text("${heightText(vehicle, settings.heightIn)} + ${marginText(settings.bridgeMarginCm, settings.heightIn)} safety height")
@@ -432,14 +488,8 @@ fun BridgesScreen(deps: PhoneDeps) {
                     if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge heights alert for your vehicle; the rest show on the map only.")
                 }
                 Section("PocketGPSWorld") {
-                    Help("Subscriber data, downloaded with your PocketGPSWorld login as one set per signed height. It stays on this phone.")
-                    if (!hasLogin) Help("Add your PocketGPSWorld login on the Cameras tab first.", color = MaterialTheme.colorScheme.primary)
-                    Text("Installed: ${state.bridgeInstalled ?: "none"}")
-                    state.bridgeSite?.let { Help("On the site when last checked: $it") }
-                    if (state.bridgeLastMs > 0) Help("Last download: ${df.format(Date(state.bridgeLastMs))}")
-                    state.bridgeResult?.let { Help(it) }
-                    Button(enabled = hasLogin, onClick = { deps.scheduler.bridgesNow(force = false) }) { Text("Download low bridges") }
-                    Help("Not while navigating. Force re-download is in Settings.")
+                    Help("One set per signed height.")
+                    PoiDownloadRows(deps, PgwPois.LOW_BRIDGES, state, hasLogin, df)
                 }
                 list.message?.let { Ok(it, Modifier.padding(16.dp)) }
                 if (bridges.isEmpty()) Text("No low bridges yet. Use Download low bridges.", Modifier.padding(16.dp))
@@ -449,6 +499,53 @@ fun BridgesScreen(deps: PhoneDeps) {
             }
         }
     }
+}
+
+/**
+ * The Zones tab (DESIGN.md §6.6; docs/SETTINGS.md §4b; owner, 2026-12-31: "on there own tab"): PocketGPSWorld's clean air
+ * zones, low emission zones and London Congestion Charge, one [SetCard] each with its switch, and their **Download
+ * charging zones** button (as the bridges', [PoiDownloadRows]).
+ */
+@Composable
+fun ZonesScreen(deps: PhoneDeps) {
+    val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
+    val state by deps.settings.pgwState.collectAsState(initial = PgwState())
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
+    val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    val zones = sets.filter { it.source == PoiSourceType.PGW_ZONE }.sortedBy { it.name }
+    SetListHost(deps) { list ->
+        LazyColumn {
+            item {
+                Text("Charging zones", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                if (!hasLogin) LoginNeeded()
+                Section("PocketGPSWorld") {
+                    Help("Clean air zones, low emission zones and the London Congestion Charge. One warning as you come up to each.")
+                    Help(NO_ULEZ, color = MaterialTheme.colorScheme.primary)
+                    PoiDownloadRows(deps, PgwPois.CHARGING_ZONES, state, hasLogin, df)
+                }
+                list.message?.let { Ok(it, Modifier.padding(16.dp)) }
+                if (zones.isEmpty()) Text("No charging zones yet. Use Download charging zones.", Modifier.padding(16.dp))
+            }
+            items(zones, key = { it.id }) { set ->
+                SetCard(deps, set, onEdit = { list.editing = set }, onDelete = { list.confirmDelete = set })
+            }
+        }
+    }
+}
+
+/** Said wherever the charging zones are offered (DESIGN.md §6.6): no warning in London must not read as no charge. */
+private const val NO_ULEZ = "PocketGPSWorld has no file for London's ULEZ or its Low Emission Zone, so there is no warning for those."
+
+/** One POI-database download on the Bridges or Zones tab (DESIGN.md §6.5, §6.6): the versions, the last result and the **Download** button. */
+@Composable
+private fun PoiDownloadRows(deps: PhoneDeps, pois: PgwPois, all: PgwState, hasLogin: Boolean, df: DateFormat) {
+    val state = all.of(pois)
+    Text("Installed: ${state.installed ?: "none"}")
+    state.site?.let { Help("On the site when last checked: $it") }
+    if (state.lastMs > 0) Help("Last download: ${df.format(Date(state.lastMs))}")
+    state.result?.let { Help(it) }
+    Button(enabled = hasLogin, onClick = { deps.scheduler.poisNow(pois, force = false) }) { Text("Download ${pois.noun}") }
+    Help("From PocketGPSWorld, with your login. It stays on this phone. Not while navigating. Force re-download is in Settings.")
 }
 
 /** The low-bridge sets, lowest height first and "Unknown Height" last (DESIGN.md §6.5). Internal for `PhoneHelpersTest`. */
@@ -479,12 +576,11 @@ internal fun heightCmFromMetres(metres: String): Int? =
 /**
  * Settings → Low bridges (DESIGN.md §6.5; docs/SETTINGS.md): the vehicle height in the user's units
  * (feet and inches, or metres; Clear sets none, so no bridge alerts), the safety height slider (0 to 1 m), and
- * **Force re-download low bridges** (whatever the site's version; refused while navigating by `PgwBridgeWorker`).
+ * **Force re-download low bridges** (whatever the site's version; refused while navigating by `PgwPoiWorker`).
  */
 @Composable
 private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    var hasLogin by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { hasLogin = deps.settings.pgwCredentials() != null }
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
     val current = s.vehicleHeightCm.takeIf { it > 0 }
     // The unit the height is typed in, which may not be the one it is shown in (DESIGN.md §6.5a).
     val shown = s.heightIn
@@ -534,7 +630,7 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
         valueRange = BridgeHeight.MARGIN_RANGE_CM.first.toFloat()..BridgeHeight.MARGIN_RANGE_CM.last.toFloat(),
     )
     Help("Low bridges alert when they are no higher than your vehicle plus this. 0 to 1 m.")
-    OutlinedButton(enabled = hasLogin, onClick = { deps.scheduler.bridgesNow(force = true) }) { Text("Force re-download low bridges") }
+    OutlinedButton(enabled = hasLogin, onClick = { deps.scheduler.poisNow(PgwPois.LOW_BRIDGES, force = true) }) { Text("Force re-download low bridges") }
     Help("Downloads the low bridges again whatever the version. Not while navigating.")
 }
 
@@ -625,6 +721,8 @@ private fun ImportDialog(deps: PhoneDeps, uri: Uri, onClose: (String?) -> Unit, 
     LaunchedEffect(uri) { zipFiles = deps.pois.zipPoiFileNames(uri) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    // No POIs change during a route (owner, 2026-12-31; DESIGN.md §6.2).
+    val guiding by deps.guidance.guiding.collectAsState()
     val isCsv = fileName.endsWith(".csv", true)
     // The first 4 rows of a CSV, for the wizard's preview and to detect the delimiter and header row.
     val preview = remember {
@@ -654,10 +752,11 @@ private fun ImportDialog(deps: PhoneDeps, uri: Uri, onClose: (String?) -> Unit, 
                     }
                 }
                 result?.let { Ok(it) }
+                if (guiding && !busy && result == null) Err("Not while navigating. Import once the route has ended.")
             }
         },
         confirmButton = {
-            Button(enabled = !busy && result == null, onClick = {
+            Button(enabled = !busy && result == null && !guiding, onClick = {
                 busy = true
                 scope.launch {
                     // Delimiter and header are detected from the preview; a blank column box means "no such column" (docs/SETTINGS.md §3.2).
@@ -825,9 +924,8 @@ private fun TemplateField(
 // --- Camera database (PGW) ---------------------------------------------------------------------
 
 /**
- * The Cameras tab (DESIGN.md §13 item 8, §6; docs/SETTINGS.md §4): the PocketGPSWorld login (the
- * user's own; the download stays on this phone, AGENTS.md §3.1 rule 6), the download format
- * the database state with Sync now / Force re-download / auto-update / Wi-Fi only,
+ * The Cameras tab (DESIGN.md §13 item 8, §6; docs/SETTINGS.md §4): the PocketGPSWorld camera
+ * database (with the login from the Settings tab; the download stays on this phone, AGENTS.md §3.1 rule 6): its state with Sync now / Force re-download / auto-update / Wi-Fi only,
  * the camera sets grouped by type ([CameraSets]), and the manual download page. Tapping a set
  * swaps the tab for [SetEditor].
  */
@@ -837,13 +935,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
     val scope = rememberCoroutineScope()
     val state by deps.settings.pgwState.collectAsState(initial = PgwState())
     val settings by deps.settings.settings.collectAsState(initial = AppSettings())
-    var user by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var hasLogin by remember { mutableStateOf(false) }
-    // What the last login press did, and whether it worked: a refused login is an error, never a "✓" line.
-    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var refresh by remember { mutableStateOf(0) }
-    LaunchedEffect(refresh) { hasLogin = deps.settings.pgwCredentials() != null }
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
     var cameraImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -851,38 +943,8 @@ fun CameraDbScreen(deps: PhoneDeps) {
 
     SetListHost(deps) { list ->
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("PocketGPSWorld", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
-            Section("Your subscription") {
-                Help("Uses your own PocketGPSWorld login. The camera data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
-                if (hasLogin) Text("Login saved.") else {
-                    OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!hasLogin) Btn("Save and test", scope, enabled = user.isNotBlank() && pass.isNotBlank()) {
-                        deps.settings.setPgwCredentials(user.trim(), pass)
-                        // A new login must not reuse the old session cookies (DESIGN.md §6.1).
-                        deps.pgw.forgetSession()
-                        status = runCatching { deps.pgw.ensureLoggedIn() }.fold({
-                            // An old "Login problem" on the Database card no longer holds.
-                            deps.settings.updatePgw { p -> if (p.lastResult?.startsWith("Login problem") == true) p.copy(lastResult = null) else p }
-                            "Logged in." to true
-                        }, {
-                            // Refused by the site: not kept, so the page never says "Login saved" for one that doesn't work.
-                            if (it is io.autonav.alerts.pgw.PgwAuthException) {
-                                deps.settings.setPgwCredentials(null, null)
-                                (it.message ?: "Login failed") to false
-                            } else "Login saved, but it couldn't be tested: ${it.message}" to false
-                        })
-                        pass = ""; refresh++
-                        deps.scheduler.schedule()
-                    } else Btn("Forget login", scope, outlined = true) {
-                        deps.settings.setPgwCredentials(null, null); deps.pgw.forgetSession(); deps.scheduler.schedule(); status = null; refresh++
-                    }
-                }
-                status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
-            }
+            Text("Cameras", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+            if (!hasLogin) LoginNeeded()
             Section("Database") {
                 Help("Sync now downloads only a newer release. Cameras never change while you are navigating.")
                 Text("Installed: ${state.installedVersion ?: "none"}")
@@ -1130,7 +1192,7 @@ private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.CAMERA to "from camera data", 
  * The Settings tab (DESIGN.md §13 item 9; docs/SETTINGS.md §1): one scrolling column of cards in
  * this order: the setup sections (folded into one row once complete), Car screen, Alerts, Speed
  * and location source, Routing, Bench testing (debug builds only),
- * Backup, Diagnostics (folded behind Show), About. Each control
+ * Backup, Diagnostics and Third-party software and data (folded behind Show), About. Each control
  * carries at most one short line of help; the full explanation is docs/SETTINGS.md. Every change
  * is written to [SettingsStore] at once; the car screen and the alert engine observe the same
  * flow, so there is no Save button.
@@ -1144,6 +1206,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
         SpeechSection(deps)
         SetupSections(activity, deps)
+        PgwLoginSection(deps)
         // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9).
         Section("Car screen") {
             Text("Units", style = MaterialTheme.typography.titleSmall)
@@ -1178,6 +1241,13 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
         Section("Low bridges") { VehicleSection(deps, s) { b -> set(b) } }
+        // DESIGN.md §6.6; docs/SETTINGS.md §1.2a.
+        Section("Charging zones") {
+            val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
+            OutlinedButton(enabled = hasLogin, onClick = { deps.scheduler.poisNow(PgwPois.CHARGING_ZONES, force = true) }) { Text("Force re-download charging zones") }
+            Help("Downloads the zones again whatever the version. Not while navigating. Each zone's switch is on the Zones tab.")
+            Help(NO_ULEZ)
+        }
         // docs/SETTINGS.md §1.3; DESIGN.md §10.6, §10.7.
         Section("Speed and location source") {
             ChoiceChips(listOf(SpeedSource.CAR_WHEN_AVAILABLE to "Car when available", SpeedSource.PHONE_GPS to "Phone only"), s.speedSource) { v ->
@@ -1245,6 +1315,8 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         Fold("Diagnostics", if (s.diagnosticsOn) "On · drive recording ${if (s.driveRecordingOn) "on" else "off"}" else "Off") {
             DiagnosticsSection(activity, deps, s) { b -> set(b) }
         }
+        // docs/SETTINGS.md §1.8a; DESIGN.md §13 item 13.
+        SbomSection(activity, deps)
         // docs/SETTINGS.md §1.9: the build stamp (DESIGN.md §1.3) and the licence; no icon credit (§5.2a); nothing to set.
         Section("About") {
             Text("AutoNavAlerts ${io.autonav.alerts.BuildConfig.VERSION_NAME} by Damien Dye")

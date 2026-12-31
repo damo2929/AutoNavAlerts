@@ -8,7 +8,7 @@
 
 - **`main` is the Mapbox version.** The owner merged pull request #6 from `mapbox-navigation` on 2026-12-30 (`16a2937`). The Google version it replaced is at `a844f27`; the branch `Old_Googlemaps_SDK_version_runs` (`a844f27`) keeps it.
 - **After that merge**, on `mapbox-navigation`: the logo fix, the map coming back in the live or last direction instead of turning from north (traced, fixed and filmed on `eos-a16`), all the md files brought in line with this version (§3), the md check for the git hooks (AGENTS §3.4), the UK as the map's opening view, bridge heights spoken in words, and `docs/MANUAL.md` with its pictures. It goes to `main` by a new pull request, which is the owner's to merge.
-- **Tests:** 458 in `:core` (4 skipped, they need real files) and 583 in `:app`, all passing.
+- **Tests:** 462 in `:core` (4 skipped, they need real files) and 646 in `:app`, all passing.
 - **Released:** 0.2.0-2026-12-31, versionCode 9, on GitHub Releases; the owner uploads its Play bundle by hand. The release APK is 49.96 MB, right at the 50 MB rule. CHANGELOG has what is new: the car screen laid out again, the final alert's lead time, limits said in good time, no Google left, no location all the time.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
 - **Google Play, in hand:** the internal testing release takes the versionCode 9 bundle. The saved form for location all the time is no longer true: the app stopped asking for it, so never send that form; it should go once versionCode 9 replaces the older bundles. DESIGN §13.3 has what a public test still needs.
@@ -20,8 +20,9 @@
 1. **The owner's test drive with 0.2**, Diagnostics left on; then its two logs.
 2. **Not run on 0.2, the owner stopped the testing to get the builds (2026-12-31):** the release build itself; `two-cameras` with the final alert at 20 s; `parked-then-go`; `handover`; the 30-to-60 junction where a limit was said twice (fixed, unit-tested only); saved zoom on two head units; the no-shake burst; the last fixes to the car screen (the alert's picture by night, no road name in the narrowest view, bigger buttons on a big screen). Seen before that at 800×480, the MG's size and 1080p: the new layout, day and night, with and without the music card.
 3. **The manual's pictures** of the car's map, the More menu, route options and the Alerts settings show the screens before 0.2: take them again.
-4. **More unit tests**: the phone screens, `NavSession`, `GuidanceController` and `RoadAheadFeed` have few or none.
+4. **More unit tests**: `GuidanceController`, `RoadAheadFeed`, `MapboxLocationFeed` and `MainActivity` have few or none. The phone screens and `NavSession` have theirs since 2026-12-31.
 5. **Carry on testing on /e/OS 16** (§4).
+6. **Built after 0.2, not released** (2026-12-31): charging zones with their own tab, the PocketGPSWorld login on Settings, and the POI downloads taken from the form's reply (DESIGN §6.5 step 3, §6.6). Downloads proved on the real site from `eos-a16`; a zone has not been driven past yet (ISSUES V15). The manual's phone pictures show five tabs: take them again with item 3.
 
 ## 3. The documents: what is true and what isn't
 
@@ -65,7 +66,7 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 - **Update DESIGN.md first** for design changes. The full design comes before any code.
 - **Apache 2.0**, with an SPDX header in every source file. README says the code is AI-assisted.
 - **Licensing:**
-  - **Only PGW's speed-camera data is licensed** (owner, 2026-10-25); their free tram/metro/clean-air-zone POI files are public domain. Tests still use made-up OV2 samples (`Ov2Samples`, owner's choice), the real zip only through `OV2_POI_ZIP` locally (DESIGN §6.4).
+  - **PGW's speed cameras, low bridges and charging zones are licensed, Premium data** (owner, 2026-10-25, corrected 2026-12-30); their free tram and metro POI files are public domain. Tests still use made-up OV2 samples (`Ov2Samples`, owner's choice), the real zip only through `OV2_POI_ZIP` locally (DESIGN §6.4).
   - PGW data is never put in the repo or the app. Each user signs in with their **own** subscription, and the data stays in private storage that is excluded from backup.
   - **No icon credit or licence in the app** (owner, 2026-10-25): our own camera icons are the default and a download's bitmaps are the user's own copy (DESIGN §5.2a). Their artwork still never enters the repo (hard rule 6).
 - **PGW:**

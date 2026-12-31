@@ -64,6 +64,7 @@ import java.util.Random
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez engine true  # the alert engine's snapshot to alert-debug and logcat
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es import f.gpx  # import files/bench/f.gpx as a set (see the import branch)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --es bridges b.zip --ei vehicle 320  # made-up low bridges from files/bench/b.zip, vehicle 3.2 m
+ *   adb shell am broadcast -a io.autonav.alerts.BENCH --es zones z.zip  # made-up charging zones from files/bench/z.zip
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ez follow false  # stop the map following (true: like recenter)
  *   adb shell am broadcast -a io.autonav.alerts.BENCH --ef zoomcap 21     # lift the zoom cap for a look above 17.5 (17.5 restores it)
  *   (add -p uk.damiendye.autonav, the application ID: Android only delivers explicit broadcasts to manifest receivers)
@@ -112,9 +113,17 @@ class BenchReceiver : BroadcastReceiver() {
                 val cm = intent.getIntExtra("vehicle", 0)
                 App.appScope.launch {
                     if (cm > 0) deps.settings().update { io.autonav.alerts.settings.Vehicles.withHeight(it, cm) }
-                    val out = deps.pois().importBridgeZip(zip, "Demo bridges")
+                    val out = deps.pois().importPoiZip(io.autonav.alerts.core.pgw.PgwPois.LOW_BRIDGES, zip, "Demo bridges")
                     Log.i(TAG, "Bridges ${zip.name}: ${out.message}")
                     deps.eventLog().record(EventLog.Channel.NAV, "Bench", "Bridges ${zip.name}: ${out.message}")
+                }
+            }
+            // Made-up charging zones the same way (one OV2 per zone, §6.6).
+            intent.hasExtra("zones") -> {
+                val zip = File(context.filesDir, "bench/${intent.getStringExtra("zones")}")
+                App.appScope.launch {
+                    val out = deps.pois().importPoiZip(io.autonav.alerts.core.pgw.PgwPois.CHARGING_ZONES, zip, "Demo zones")
+                    deps.eventLog().record(EventLog.Channel.NAV, "Bench", "Zones ${zip.name}: ${out.message}")
                 }
             }
             intent.getBooleanExtra("route", false) -> {

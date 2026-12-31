@@ -31,7 +31,7 @@ PocketGPSWorld is the UK speed camera database you subscribe to yourself.
 
 10. [POIs](#10-pois)
 11. [Cameras](#11-cameras)
-12. [Bridges](#12-bridges)
+12. [Bridges](#12-bridges), and 12a. [Zones](#12a-zones)
 13. [Reports](#13-reports)
 14. [Settings](#14-settings)
 
@@ -164,7 +164,7 @@ It sends the place and what you picked. It never sends a camera.
 
 ## On the phone
 
-The phone app has five tabs along the bottom: **POIs**, **Cameras**, **Bridges**, **Reports** and **Settings**.
+The phone app has six tabs along the bottom: **POIs**, **Cameras**, **Bridges**, **Zones**, **Reports** and **Settings**.
 
 ### 10. POIs
 
@@ -182,8 +182,8 @@ These are files you have added yourself. Tap **Import file** to add one: KML, GP
 
 This tab is for your PocketGPSWorld subscription. It has no picture here, because it shows PocketGPSWorld's own text.
 
-1. Type your PocketGPSWorld login and press **Save and test**.
-2. Press **Sync now** to download the cameras.
+1. On the **Settings** tab, type your PocketGPSWorld login and press **Save and test**.
+2. Here, press **Sync now** to download the cameras.
 
 After that the app looks for a new release once a day. It never changes the cameras while you are navigating.
 
@@ -194,6 +194,15 @@ Press **Download low bridges** to get them with the same PocketGPSWorld login. T
 <img src="images/manual/phone-04-bridges.jpg" alt="The Bridges tab with two made-up bridge heights, each with a switch" width="320">
 
 The top of this tab says how many of the heights are too low for your vehicle. The rest show on the map only.
+
+### 12a. Zones
+
+Press **Download charging zones** to get the clean air zones, the low emission zones and the London Congestion Charge, with the same login.
+
+- Each zone has a switch. London's starts off.
+- You are warned once as you come up to a zone, such as "Bath Clean Air Zone ahead".
+- The app can't tell whether your car has to pay.
+- **There is no warning for London's ULEZ.** PocketGPSWorld has no file for it.
 
 ### 13. Reports
 

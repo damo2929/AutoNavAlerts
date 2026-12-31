@@ -108,6 +108,64 @@ kotlin {
     }
 }
 
+/**
+ * The list of every third-party library in the app, with its version and licence (DESIGN.md §13 item 13), as
+ * `assets/sbom.json` in CycloneDX form. Made from what Gradle put in this very build, so it can't fall behind; a library
+ * whose own record names no licence fails the build until it is settled.
+ */
+abstract class SbomTask : DefaultTask() {
+    /** One library a line: group, name, version, licence and its address, tab-separated. */
+    @get:Input abstract val libraries: ListProperty<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun write() {
+        val rows = libraries.get().map { it.split('\t') }
+        val unknown = rows.filter { it[3].isBlank() }
+        check(unknown.isEmpty()) { "No licence known for: " + unknown.joinToString { it.take(3).joinToString(":") } }
+        val components = rows.map { (group, name, version, licence, url) ->
+            mapOf(
+                "type" to "library", "group" to group, "name" to name, "version" to version, "purl" to "pkg:maven/$group/$name@$version",
+                "licenses" to listOf(mapOf("license" to mapOf("name" to licence, "url" to url).filterValues { it.isNotBlank() })),
+            )
+        }
+        val bom = mapOf("bomFormat" to "CycloneDX", "specVersion" to "1.6", "version" to 1, "components" to components)
+        outputDir.file("sbom.json").get().asFile.writeText(groovy.json.JsonOutput.toJson(bom))
+    }
+}
+
+/** The licence a library's Maven record gives, or its parent's; several are joined. Name and address. */
+fun licenceOf(group: String, name: String, version: String): Pair<String, String> {
+    val pom = dependencies.createArtifactResolutionQuery().forModule(group, name, version)
+        .withArtifacts(org.gradle.maven.MavenModule::class, org.gradle.maven.MavenPomArtifact::class).execute()
+        .resolvedComponents.flatMap { it.getArtifacts(org.gradle.maven.MavenPomArtifact::class) }
+        .filterIsInstance<org.gradle.api.artifacts.result.ResolvedArtifactResult>().firstOrNull()?.file ?: return "" to ""
+    val project = groovy.xml.XmlParser(false, false).parse(pom)
+    fun groovy.util.Node.child(n: String) = children().filterIsInstance<groovy.util.Node>().firstOrNull { it.name() == n }
+    val licences = project.child("licenses")?.children().orEmpty().filterIsInstance<groovy.util.Node>()
+        .map { (it.child("name")?.text()?.trim().orEmpty()) to (it.child("url")?.text()?.trim().orEmpty()) }.filter { it.first.isNotEmpty() }
+        // One licence under half a dozen spellings.
+        .map { (n, u) -> if ("Apache" in n) "Apache License 2.0" to "https://www.apache.org/licenses/LICENSE-2.0" else n to u }
+    if (licences.isNotEmpty()) return licences.joinToString(" / ") { it.first } to licences.first().second
+    val parent = project.child("parent") ?: return "" to ""
+    fun of(n: String) = parent.child(n)?.text()?.trim().orEmpty()
+    return licenceOf(of("groupId"), of("artifactId"), of("version"))
+}
+
+/** The libraries of [configuration] that put a file in the app: not our own `:core`, nor records with no code (version lists, empty shells). */
+fun librariesIn(configuration: Configuration) = configuration.incoming
+    .artifactView { lenient(true); componentFilter { it is ModuleComponentIdentifier } }.artifacts.artifacts
+    .mapNotNull { it.id.componentIdentifier as? ModuleComponentIdentifier }
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<SbomTask>("sbom${variant.name.replaceFirstChar(Char::uppercase)}") {
+        libraries.set(provider {
+            (librariesIn(variant.runtimeConfiguration) + librariesIn(configurations["coreLibraryDesugaring"])).distinct()
+                .map { id -> licenceOf(id.group, id.module, id.version).let { (l, u) -> listOf(id.group, id.module, id.version, l, u).joinToString("\t") } }.sorted()
+        })
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, SbomTask::outputDir)
+}
+
 // Robolectric (SDK 36 on JDK 21) reaches into java.base internals for shared memory and file descriptors.
 tasks.withType<Test>().configureEach {
     jvmArgs(

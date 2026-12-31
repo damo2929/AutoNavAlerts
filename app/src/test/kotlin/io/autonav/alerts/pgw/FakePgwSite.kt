@@ -22,7 +22,7 @@ class FakePgwSite {
     val requests: MutableList<Recorded> = Collections.synchronizedList(ArrayList())
 
     /** One request as the site saw it: method, path, headers that matter, and the body as text. */
-    data class Recorded(val method: String, val path: String, val cookie: String?, val userAgent: String?, val ifNoneMatch: String?, val ifModifiedSince: String?, val body: String)
+    data class Recorded(val method: String, val path: String, val cookie: String?, val userAgent: String?, val ifNoneMatch: String?, val ifModifiedSince: String?, val body: String, val cacheControl: String? = null)
 
     var user = "driver"
     var password = "secret"
@@ -31,11 +31,17 @@ class FakePgwSite {
     /** A captcha on the login reply, as §6.3 fears the site might add. */
     var captcha = false
     var zip: ByteArray = ByteArray(0)
+    /** Called as the site hands over a zip, for what happens during a download. */
+    var onZip: () -> Unit = {}
     var zipType = "application/zip"
     var zipCode = 200
     var feed: MockResponse = MockResponse().setResponseCode(304)
     /** The Send Entry form (§8.5); null makes it a page without the form. */
     var submitForm: String? = """<form method="post"><input type="hidden" name="POISubmitted" value="1"><input type="hidden" name="userid" value="u-42"><input name="idCam"></form>"""
+
+    /** The POI page logged in (§6.5, §6.6), and the page its download form answers with in place of [zip]; null for the zip. */
+    var poiPage: String = "<p>Logout</p>"
+    var poiReply: String? = null
 
     enum class DownloadPage { LINK, NO_LINK, LOGGED_OUT }
 
@@ -45,13 +51,15 @@ class FakePgwSite {
                 val body = request.body.readUtf8()
                 val path = request.path ?: ""
                 requests += Recorded(request.method ?: "", path, request.getHeader("Cookie"), request.getHeader("User-Agent"),
-                    request.getHeader("If-None-Match"), request.getHeader("If-Modified-Since"), body)
+                    request.getHeader("If-None-Match"), request.getHeader("If-Modified-Since"), body, request.getHeader("Cache-Control"))
                 val inSession = request.getHeader("Cookie")?.contains("PHPSESSID=good") == true
                 return when {
                     path == "/speed-camera-rss.php" -> feed
-                    path.startsWith("/temp/users/") -> MockResponse().setResponseCode(zipCode).setHeader("Content-Type", zipType).setBody(Buffer().write(zip))
+                    path.startsWith("/temp/users/") -> MockResponse().also { onZip() }.setResponseCode(zipCode).setHeader("Content-Type", zipType).setBody(Buffer().write(zip))
                     path == "/modules.php?name=Your_Account" && request.method == "POST" -> login(body)
                     path == "/modules.php?name=Cameras&op=SubmitCamera" -> page(if (inSession) submitForm ?: "<p>Logout</p>" else LOGIN_FORM)
+                    path == "/modules.php?name=POIs" -> page(if (inSession) poiPage else LOGIN_FORM)
+                    path == "/modules.php?name=POIs&Download" -> if (!inSession) page(LOGIN_FORM) else poiReply?.let(::page) ?: MockResponse().also { onZip() }.setHeader("Content-Type", "application/zip").setBody(Buffer().write(zip))
                     path == "/modules.php?name=Cameras" && request.method == "GET" -> page(if (inSession) CAMERAS else LOGIN_FORM)
                     path == "/modules.php?name=Cameras" && request.method == "POST" -> when {
                         !inSession -> page(LOGIN_FORM)

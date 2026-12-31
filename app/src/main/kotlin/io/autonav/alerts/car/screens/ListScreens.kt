@@ -307,7 +307,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     private companion object {
         const val ICON_DP = 48
-        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_BRIDGE)
+        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_ZONE, PoiSourceType.PGW_BRIDGE)
     }
 }
 

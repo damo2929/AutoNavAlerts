@@ -21,7 +21,7 @@ Last changed: 30th December 2026.
 | **Your contacts' names and postal addresses**, only if you allow it | To drive to a contact | Read on your phone. Only the address you pick is sent to Mapbox, to find it on the map. Names and other contacts are never sent |
 | **Your vehicle's height**, if you set it | To warn about low bridges and avoid them | Your phone, and Mapbox with a route request |
 | **Your Mapbox token** | To use Mapbox on your account | Encrypted on your phone. Sent to Mapbox only |
-| **Your PocketGPSWorld login**, if you use it | To download the cameras and bridges you subscribe to | Encrypted on your phone. Sent to PocketGPSWorld only |
+| **Your PocketGPSWorld login**, if you use it | To download the cameras, bridges and charging zones you subscribe to | Encrypted on your phone. Sent to PocketGPSWorld only |
 | **Camera reports you save** | So you can report a camera you have seen | Your phone. Sent to PocketGPSWorld only when you press **Send** |
 | **Traffic reports you make** | To tell Mapbox about a jam or a closed road | Mapbox, with the place, when you pick one. Only offered if you share usage statistics with it |
 
@@ -37,7 +37,7 @@ It does not ask for location "all the time".
 ## Other companies
 
 - **Mapbox** supplies maps, search, routes and traffic. Its SDK can also send usage statistics, which can include positions, crash and fault reports, and an ID made for your installation. The app has these **turned off** unless you turn them on in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
-- **PocketGPSWorld** supplies cameras and bridges, if you subscribe. See its own site, [pocketgpsworld.com](https://www.pocketgpsworld.com/).
+- **PocketGPSWorld** supplies cameras, bridges and charging zones, if you subscribe. See its own site, [pocketgpsworld.com](https://www.pocketgpsworld.com/).
 - **Android Auto**, made by Google, shows the app in your car. See [Google's privacy policy](https://policies.google.com/privacy).
 
 Each of these also sees your internet address, as any site you connect to does.

@@ -11,6 +11,7 @@ import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.core.alerts.AlertStage
 import io.autonav.alerts.core.alerts.AlertTemplateRenderer
+import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.poi.Grid
 import io.autonav.alerts.core.poi.ImportResult
 import io.autonav.alerts.core.poi.ImportRow
@@ -339,25 +340,29 @@ class PoiRepository @Inject constructor(
         }
     }
 
-    // --- Low bridges -----------------------------------------------------------------------------
+    // --- Low bridges and charging zones ----------------------------------------------------------
 
     /**
-     * Imports PocketGPSWorld's low bridges (DESIGN.md §6.5; called by `PgwBridgeWorker` on Dispatchers.IO): the
-     * zip holds one OV2 per signed height ("Bridge - 13ft 6in.ov2") and its icon. Every file becomes its own
-     * PGW_BRIDGE set, never merged (hard rule 9), named from the file (the height is read from that name when the
-     * set is resolved, `BridgeHeight`), matched to its set by file name across downloads so the user's switches are
-     * kept; bridge sets no longer in the download are removed. Camera sets are never touched. [version] is the
-     * site's "Low Bridges {date : count}" label, stored on each set. The zip is read entry by entry (§5.2).
+     * Imports PocketGPSWorld's low bridges or charging zones (DESIGN.md §6.5, §6.6; called by `PgwPoiWorker` on
+     * Dispatchers.IO): the zip holds one OV2 per signed height ("Bridge - 13ft 6in.ov2") or per zone and its icon. Every
+     * file becomes its own PGW_BRIDGE or PGW_ZONE set, never merged (hard rule 9), named from the file (a height is read
+     * from that name when the set is resolved, `BridgeHeight`), matched to its set by file name across downloads so the
+     * user's switches are kept; sets of [pois] no longer in the download are removed, once something came in. No other
+     * set is touched. [version] is the site's label, stored on each set. The zip is read entry by entry (§5.2).
      */
-    suspend fun importBridgeZip(zip: File, version: String): ImportOutcome = withContext(Dispatchers.IO) {
+    suspend fun importPoiZip(pois: PgwPois, zip: File, version: String): ImportOutcome = withContext(Dispatchers.IO) {
+        val zones = pois == PgwPois.CHARGING_ZONES
+        val source = if (zones) PoiSourceType.PGW_ZONE else PoiSourceType.PGW_BRIDGE
         ZipEntries.read(zip).use { entries ->
             // Entry names only: no PGW data is logged (§6.4).
-            Log.i("PgwImport", "Bridge zip ${zip.length()} bytes, entries: ${entries.keys}")
+            Log.i("PgwImport", "Zip of ${pois.noun}, ${zip.length()} bytes, entries: ${entries.keys}")
             val files = poiFilesIn(entries).filterKeys { it.endsWith(".ov2", true) }
-            if (files.isEmpty()) return@withContext fail("No low-bridge files in the download. The zip contained: " + entries.keys.joinToString().ifEmpty { "nothing readable" })
+            if (files.isEmpty()) return@withContext fail("No ${pois.noun} in the download. The zip contained: " + entries.keys.joinToString().ifEmpty { "nothing readable" })
+            // The wrong zip is refused whole: the site once sent the bridges for the zones (2026-12-31, §6.6).
+            if (files.keys.any { !pois.isOne(setNameFor(it)) }) return@withContext fail("The site sent something other than the ${pois.noun}. Nothing was changed; try again.")
             val kept = HashSet<String>()
             val outs = files.map { (fileName, data) ->
-                val key = "${PoiFormat.OV2.name}:bridge:$fileName"
+                val key = "${PoiFormat.OV2.name}:${if (zones) "zone" else "bridge"}:$fileName"
                 kept += key
                 val stem = fileName.substringBeforeLast('.')
                 val iconBytes = entries.entries.firstOrNull { (n, _) ->
@@ -365,16 +370,21 @@ class PoiRepository @Inject constructor(
                 }?.value
                 val icon = iconBytes?.let { icons.saveImportedIcon(stem, it) }
                 val existing = db.poiSets().byFormat(key)
+                val name = setNameFor(fileName)
+                // A number in a zone point's street name is not a speed limit.
+                val parsed = Ov2Importer().parse(data.inputStream()).let { r -> if (zones) r.copy(rows = r.rows.map { it.copy(speed = null, speedUnit = null) }) else r }
                 fileName to storeImport(
-                    Ov2Importer().parse(data.inputStream()), setNameFor(fileName), PoiSourceType.PGW_BRIDGE, key, existing?.id,
-                    categoryNamer = { setNameFor(fileName) }, version = version, defaultIcon = icon, fileIcon = icon != null,
+                    parsed, name, source, key, existing?.id,
+                    categoryNamer = { name }, version = version, defaultIcon = icon, fileIcon = icon != null,
+                    enabledDefault = !(zones && PgwPois.startsOff(name)),
                 )
             }
-            db.poiSets().allBySource(PoiSourceType.PGW_BRIDGE).filter { it.format !in kept }.forEach { db.poiSets().delete(it.id) }
+            if (outs.any { (_, out) -> !out.failed }) db.poiSets().allBySource(source).filter { it.format !in kept }.forEach { db.poiSets().delete(it.id) }
             notifyChanged()
             combine(outs) { imported, sets, _, problems ->
                 if (sets == 0) problems.joinToString("; ")
-                else "Imported $imported low bridges in $sets sets" + if (problems.isNotEmpty()) " (${problems.size} failed)" else ""
+                else (if (zones) "Imported $sets charging zones, $imported points" else "Imported $imported low bridges in $sets sets") +
+                    if (problems.isNotEmpty()) " (${problems.size} failed)" else ""
             }
         }
     }
@@ -401,6 +411,8 @@ class PoiRepository @Inject constructor(
         defaultIcon: String? = null,
         /** True when [defaultIcon] came from the download: categories then use the set's icon. */
         fileIcon: Boolean = false,
+        /** Whether a new set starts switched on; an existing one keeps its switch. */
+        enabledDefault: Boolean = true,
     ): ImportOutcome {
         val samples = result.errors.take(20).map { "Line ${it.lineNumber}: ${it.reason}" }
         // The importer has already applied the 20% / no-good-rows rule (§5.1); nothing is stored for a failed file.
@@ -414,7 +426,7 @@ class PoiRepository @Inject constructor(
         // PGW-supplied icons are replaced; anything else is kept).
         val keepUserIcon = old != null && !(old.defaultIconId in IconRepository.BUILTIN || IconRepository.isSuppliedIcon(old.defaultIconId))
         val base = old?.let { o -> if (defaultIcon != null && !keepUserIcon) o.copy(defaultIconId = defaultIcon) else o }
-            ?: defaultSet(setName, source, format, alertsDefault, now).let { d -> defaultIcon?.let { d.copy(defaultIconId = it) } ?: d }
+            ?: defaultSet(setName, source, format, alertsDefault, now).copy(enabled = enabledDefault).let { d -> defaultIcon?.let { d.copy(defaultIconId = it) } ?: d }
         // The old set's name is kept: the user may have renamed it (§5 "Sets can be renamed").
         val staging = base.copy(
             id = 0, name = old?.name ?: setName, format = format, state = SetState.STAGING, replacesSetId = old?.id,
@@ -536,7 +548,7 @@ class PoiRepository @Inject constructor(
         fun defaultSet(name: String, source: PoiSourceType, format: String, alerts: Boolean, now: Long) = PoiSetEntity(
             name = name, source = source, format = format,
             alertsEnabled = alerts,
-            defaultIconId = if (source == PoiSourceType.FILE) IconRepository.PIN else IconRepository.CAMERA_FIXED,
+            defaultIconId = if (source == PoiSourceType.FILE || source == PoiSourceType.PGW_ZONE) IconRepository.PIN else IconRepository.CAMERA_FIXED,
             firstTemplate = AlertTemplateRenderer.DEFAULT_FIRST,
             secondTemplate = AlertTemplateRenderer.DEFAULT_SECOND,
             passingTemplate = AlertTemplateRenderer.DEFAULT_PASSING,

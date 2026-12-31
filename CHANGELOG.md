@@ -2,6 +2,16 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## Not released yet
+
+- **Charging zones**: a new **Zones** tab downloads PocketGPSWorld's clean air zones, low emission zones and London Congestion Charge with your login. You are warned once as you come up to a zone. Each has a switch, and London's starts off. There is no file for London's ULEZ, so no warning for it (DESIGN §6.6).
+- **The PocketGPSWorld login is on the Settings tab**, since the cameras, the bridges and the zones all use it (DESIGN §13 item 8).
+- **Third-party software and data**: Settings lists every library in the app, and the PocketGPSWorld data on your phone, with versions and licences (DESIGN §13 item 13).
+- **"Navigate to" links from other apps now work in the car.** A `google.navigation:` link did nothing, and a `geo:0,0?q=` link lost its position (DESIGN §9.1).
+- **Downloading the low bridges twice within 4 hours could give you the old ones** under the new date. The app now always gets the file made for it, and refuses one that isn't what it asked for (DESIGN §6.5).
+- **PocketGPSWorld's copyright mark is no longer a low bridge**: each height had one extra, far from any bridge. Press **Force re-download low bridges** once to be rid of them (DESIGN §6.6).
+- **No POIs change while you are navigating**, even if the route starts during a download. Importing a file by hand waits too (DESIGN §6.2).
+
 ## 0.2.0-2026-12-31 (versionCode 9)
 
 - **Settings no longer has "Connecting to a car"**, nor the developer-mode steps. They are in [docs/INSTALLATION.md](docs/INSTALLATION.md) (DESIGN §13 item 12).

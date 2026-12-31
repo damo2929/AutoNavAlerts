@@ -42,7 +42,7 @@ import javax.inject.Inject
 
 /**
  * The phone app's one Activity (DESIGN.md §13; every setting in docs/SETTINGS.md): a Material 3
- * `Scaffold` with four bottom tabs, POIs · Cameras · Reports · Settings, each a composable in
+ * `Scaffold` with six bottom tabs, POIs · Cameras · Bridges · Zones · Reports · Settings, each a composable in
  * PhoneScreens.kt. There is no Setup tab: the setup steps are the first sections of Settings.
  *
  * Started by the launcher, and by the "N camera reports to check" notification with [EXTRA_TAB]
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Scaffold(
                     bottomBar = {
-                        // The five tabs in DESIGN.md §13's order; the index is the TAB_* constant.
+                        // The six tabs in DESIGN.md §13's order; the index is the TAB_* constant.
                         NavigationBar {
                             TABS.forEachIndexed { i, t ->
                                 NavigationBarItem(
@@ -115,10 +115,12 @@ class MainActivity : ComponentActivity() {
         const val TAB_CAMERAS = 1
         /** The Bridges tab: PocketGPSWorld's low bridges (DESIGN.md §6.5). */
         const val TAB_BRIDGES = 2
+        /** The Zones tab: its charging zones (DESIGN.md §6.6). */
+        const val TAB_ZONES = 3
         /** The Reports tab; the "N camera reports to check" notification opens this one (DESIGN.md §8.5). */
-        const val TAB_REPORTS = 3
+        const val TAB_REPORTS = 4
         /** The Settings tab, where setup lives too. */
-        const val TAB_SETTINGS = 4
+        const val TAB_SETTINGS = 5
         /** One bottom-bar tab: its label, icon and screen. */
         private class Tab(val label: String, val icon: Int, val screen: @Composable (MainActivity) -> Unit)
 
@@ -127,6 +129,7 @@ class MainActivity : ComponentActivity() {
             Tab("POIs", R.drawable.ic_action_layers) { PoiSetsScreen(it.deps) },
             Tab("Cameras", R.drawable.ic_action_report) { CameraDbScreen(it.deps) },
             Tab("Bridges", R.drawable.ic_action_layers) { BridgesScreen(it.deps) },
+            Tab("Zones", R.drawable.ic_action_zone) { ZonesScreen(it.deps) },
             Tab("Reports", R.drawable.ic_action_place) { ReportsScreen(it, it.deps) },
             Tab("Settings", R.drawable.ic_action_more) { SettingsScreen(it, it.deps) },
         )
@@ -145,9 +148,11 @@ class PhoneDeps @Inject constructor(
     val mapboxNav: MapboxNav,
     /** POI sets and import (POIs and Cameras tabs; DESIGN.md §4, §5). */
     val pois: PoiRepository,
+    /** Whether a route is being driven: no POIs are imported meanwhile (DESIGN.md §6.2). */
+    val guidance: io.autonav.alerts.nav.GuidanceController,
     /** Built-in and user icons, as bitmaps for the set cards and the picker (DESIGN.md §7.1). */
     val icons: IconRepository,
-    /** PocketGPSWorld login and download (Cameras tab; DESIGN.md §6). */
+    /** PocketGPSWorld login (Settings tab) and download (Cameras tab; DESIGN.md §6). */
     val pgw: PgwClient,
     /** Sync now / Force re-download and the automatic update schedule (DESIGN.md §6.2). */
     val scheduler: PgwScheduler,

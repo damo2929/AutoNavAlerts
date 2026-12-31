@@ -20,9 +20,10 @@ import io.autonav.alerts.core.poi.ZoneRole
  * FILE is a POI file the user picked by hand (§5); REPORT is the local "My reports" set (§8.5); CAMERA_FILE
  * is a camera file picked by hand on the Cameras tab, through the same import as FILE (§13 item 8).
  * The phone's Cameras tab lists PGW, PGW_PENDING, CAMERA_FILE and REPORT sets; its POIs tab lists FILE sets only;
- * its Bridges tab lists PGW_BRIDGE sets, the low bridges from PocketGPSWorld's POI database (§6.5). Stored as text.
+ * its Bridges tab lists PGW_BRIDGE sets, the low bridges from PocketGPSWorld's POI database (§6.5),
+ * and its Zones tab PGW_ZONE sets, the charging zones (§6.6). Stored as text.
  */
-enum class PoiSourceType { PGW, PGW_PENDING, FILE, REPORT, CAMERA_FILE, PGW_BRIDGE }
+enum class PoiSourceType { PGW, PGW_PENDING, FILE, REPORT, CAMERA_FILE, PGW_BRIDGE, PGW_ZONE }
 /** A set's place in the staging swap (DESIGN.md §4.4): STAGING while an import fills it, ACTIVE once swapped in. */
 enum class SetState { ACTIVE, STAGING }
 

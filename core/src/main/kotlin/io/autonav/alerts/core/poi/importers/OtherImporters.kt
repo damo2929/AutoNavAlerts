@@ -216,6 +216,8 @@ class Ov2Importer(private val defaultUnit: SpeedUnit = SpeedUnit.MPH) {
                     }
                     // Type 3 is "name\0id\0extra\0": the name is the first field.
                     val name = String(nameBytes, Charsets.ISO_8859_1).substringBefore('\u0000').trim()
+                    // PocketGPSWorld's mark in its files, far from what the file is about: never a place (§6.6).
+                    if (name.startsWith(PGW_MARK, ignoreCase = true)) { silentlySkipped++; continue }
                     errors.checkCoordinate(lat, lon, record, name) ?: continue
                     rows += importRow(lat, lon, name, null, speedFromText(name), defaultUnit, DirectionType.ANY, null)
                 }
@@ -226,7 +228,7 @@ class Ov2Importer(private val defaultUnit: SpeedUnit = SpeedUnit.MPH) {
 
     /** 1 MiB: far above any real record, a guard against reading a bad length as a size. */
     /** [SKIPPER_BOX]: a skipper's bounding box, the 16 bytes after its 5-byte header (§5.6). */
-    private companion object { const val MAX_RECORD = 1 shl 20; const val SKIPPER_BOX = 16 }
+    private companion object { const val MAX_RECORD = 1 shl 20; const val SKIPPER_BOX = 16; const val PGW_MARK = "Copyright PocketGPSWorld" }
 }
 
 /**

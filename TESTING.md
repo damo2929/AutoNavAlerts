@@ -71,7 +71,7 @@ Open **AutoNavAlerts** on the phone. It opens on **Settings** until setup is don
 2. **Permissions → Allow**. For location, "While using the app".
 
 Optional, for camera tests (see §4):
-3. **Cameras** tab: enter your PocketGPSWorld login → **Save and test** → **Sync now**.
+3. **Settings** tab: enter your PocketGPSWorld login → **Save and test**. **Cameras** tab → **Sync now**.
 
 ### 2.4 Start the DHU
 ```bash
@@ -180,7 +180,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
    - `… --ez go true`: presses **Go** on the route preview that's showing (so a script can start guidance), only once its route is there, as the screen does; while it's loading logcat says `Go not pressed: the route … is still loading` and nothing happens (2026-11-01: a Go 0.2 s after the destination started guidance with no route, so no turn card and the car mid-screen). Wait for `Guidance routeStatus=OK` first
    - `… --ez route true`: writes the app's current route to the app's `files/bench/route.csv` (`lat,lon` per point; logcat `Bench: Route: 1912 points to …`), for `tools/drive.py --route app` (step 5)
    - `… --es tap 40,200`: a tap on the map at that surface pixel, as the host delivers it (the DHU has no tap command); `debug-nav` `Map tap … hit=` says what it hit
-   - `… --es import "'Demo fixed cameras.csv'"` and `--es bridges demo_bridges.zip --ei vehicle 310` (files put in `files/bench/`): made-up cameras and low bridges, with the vehicle height in cm. Screenshots for the public use these, never PocketGPSWorld's data (hard rule 6)
+   - `… --es import "'Demo fixed cameras.csv'"` `--es zones demo_zones.zip` and `--es bridges demo_bridges.zip --ei vehicle 310` (files put in `files/bench/`): made-up cameras and low bridges, with the vehicle height in cm. Screenshots for the public use these, never PocketGPSWorld's data (hard rule 6)
    - `… --ez more true` / `--ez records true` / `--ez recents true` / `--ez layers true` / `--ez search true`: opens More / More → Alerts / Recents / More → POI layers (each set with its map icon) / the empty Search screen, for screenshots
    - `… --ez engine true`: writes the alert engine's snapshot to `alert-debug` and logcat (the same as Settings → Diagnostics → Engine now: last fix, stats, cache, route state, mutes, the 5 nearest POIs with their verdicts, the speech queue)
    - `… --ez diag true`: prints the last 100 lines of each debug log to logcat
@@ -503,7 +503,7 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 ### 6.8 PocketGPSWorld sync (phone)
 | # | Steps | Expected |
 |---|---|---|
-| P1 | Cameras: login → **Save and test** | "Logged in." A wrong password gives "Login failed…" |
+| P1 | Settings: PocketGPSWorld login → **Save and test** | "Logged in." A wrong password gives "Login failed…" |
 | P2 | **Sync now** | "Installed" shows the version (e.g. 24.101); two sets appear (cameras + pending mobile sites, both with alerts on). You get a notification with the release summary. |
 | P3 | **Sync now** again | "Already up to date" |
 | P4 | **Force re-download** | Downloads again; your icon and text choices on the sets are kept |
@@ -522,6 +522,20 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | LB6 | Vehicle height above a bridge on a route (e.g. 4.2 m), route preview through it | The route row's second line: "Low bridge 13ft 6in in 3.2 mi" (or "N low bridges, first in …, lowest …"), the distance along the route to the first; none with no vehicle height |
 | LB7 | Guide on that route, drive off it so it reroutes through another alerting bridge | Toast "Rerouted. Low bridge … in …" and one spoken line in words ("Rerouted. Low bridge, 13 foot 6 inches, in 2 miles"); `debug-nav` `Guidance bridges on the new route: …`; a reroute with the same bridges says nothing
 | LB8 | Preview a route past a known low bridge with the vehicle height below it, then above it | Above: another road is chosen if Mapbox knows the bridge; if no road is high enough, "No route found that avoids low bridges" and the warnings as usual (DESIGN.md §19.6). Note which: Mapbox gives no UK figure |
+
+### 6.8b Charging zones (phone, then the car)
+| # | Do | Expect |
+|---|---|---|
+| CZ1 | Zones tab → **Download charging zones** | "Updated to Charging zones {…}: Imported 12 charging zones, 587 points": the points are the site's own count, with no copyright rows. The London Congestion Charge is off, the rest on. Passed on `eos-a16`, 2026-12-31 |
+| CZ2 | Straight after it, Settings → **Force re-download low bridges**, then **Force re-download charging zones** | Each tab still has its own sets. `logcat -s PgwClient`: `cache=DYNAMIC`, never `HIT` (DESIGN.md §6.5 step 3). Passed 2026-12-31 |
+| CZ3 | Import made-up zones (`--es zones`, §3 step 5a) and drive into one past several of its points | Three alerts for the first point and none for the others; a camera among them alerts as ever. Unit-tested only (`aChargingZoneIsToldOnceForAllItsStreets`) |
+| CZ4 | Settings → **Forget login** | The Cameras, Bridges and Zones buttons are disabled at once, and each tab says where to log in |
+| CZ5 | During a route: **Download charging zones**, **Download low bridges**, **Sync now**, and **Import file** | Nothing changes. The first three say they wait for the route to end; Import is disabled and says why (DESIGN.md §6.2). The downloads are unit-tested, a route begun half-way included; Import not tried |
+
+### 6.8c Third-party software and data (phone)
+| # | Do | Expect |
+|---|---|---|
+| SB1 | Settings → Third-party software and data (SBOM) → **Show** | The PocketGPSWorld versions and licence, then every library with its version, under its licence; a licence opens in the browser. Look at it in a release build too |
 
 ### 6.9 Navigation from other apps
 | # | Steps | Expected |

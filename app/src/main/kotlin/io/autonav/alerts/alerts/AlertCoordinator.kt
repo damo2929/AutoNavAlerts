@@ -20,6 +20,7 @@ import io.autonav.alerts.core.alerts.TemplateValues
 import io.autonav.alerts.core.alerts.TraceInfo
 import io.autonav.alerts.core.alerts.Units
 import io.autonav.alerts.core.alerts.Verdict
+import io.autonav.alerts.core.alerts.ZoneWarnings
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.poi.Grid
 import io.autonav.alerts.core.poi.SpeedUnit
@@ -27,6 +28,7 @@ import io.autonav.alerts.data.PoiCategoryEntity
 import io.autonav.alerts.data.PoiEntity
 import io.autonav.alerts.data.PoiRepository
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.toStage
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.AdaptiveLocationSource
@@ -179,6 +181,8 @@ class AlertCoordinator @Inject constructor(
     @Volatile private var cacheCentre: Long = Long.MIN_VALUE
     /** POIs reported here moments ago (§8.5): kept out of the candidates until the car is [QUIET_UNTIL_M] away. */
     private val quiet: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** The charging zones already warned of (§6.6); collector only, and kept over a stop so parking in one stays quiet. */
+    private val zoneWarnings = ZoneWarnings()
     @Volatile private var cache: List<ResolvedPoi> = emptyList()
     /** The cache's alerting POIs as the engine takes them, built once per reload, not per fix. */
     @Volatile private var alertable: List<AlertPoi> = emptyList()
@@ -314,6 +318,9 @@ class AlertCoordinator @Inject constructor(
         for ((id, v) in verdicts) if (v == Verdict.AHEAD_OK) byId[id]?.let { r ->
             tts.onDistance(id, Geo.distanceM(fix.lat, fix.lon, r.poi.lat, r.poi.lon))
         }
+        zoneWarnings.warned.takeIf { it.isNotEmpty() }?.let { warned ->
+            zoneWarnings.onFix(fix.timeMs, cache.filter { it.set.id in warned && Geo.distanceM(fix.lat, fix.lon, it.poi.lat, it.poi.lon) <= ZoneWarnings.NEAR_M }.mapTo(HashSet()) { it.set.id })
+        }
         if (events.isEmpty()) {
             _markers.value.active?.let { a -> if (now - a.timeMs > 12_000) _markers.update { it.copy(active = null) } }
             return
@@ -321,8 +328,10 @@ class AlertCoordinator @Inject constructor(
         val renderer = AlertTemplateRenderer(s.units)
         // Several events in one fix (a 1st and 2nd crossed together, a zone event with a stage): all are
         // dispatched, PASSING first by priority; nothing is dropped here (§11 step 7).
-        for (e in events.sortedByDescending { it.priority }) {
+        // Nearest first within one priority, so a charging zone is told by its nearest point.
+        for (e in events.sortedWith(compareByDescending<AlertEvent> { it.priority }.thenBy { it.distanceM })) {
             val r = byId[e.poiId]
+            if (r?.set?.source == PoiSourceType.PGW_ZONE && !zoneWarnings.tells(r.set.id, e.poiId, e.kind, fix.timeMs)) continue
             val alert = render(renderer, e, r, fix) ?: continue
             _markers.update { it.copy(active = nextActive(it.active, alert)) }
             Log.i(TAG, "${e.kind} poi=${e.poiId} at ${e.distanceM.toInt()} m, ${(fix.speedMps / Geo.MPS_PER_MPH).toInt()} mph: ${alert.display}")

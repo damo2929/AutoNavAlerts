@@ -106,19 +106,21 @@ class SettingsBackupJsonTest {
         val full = PgwState(
             installedVersion = "24.101", installedLayout = 3, latestVersion = "24.102", latestSummary = "New mobiles",
             pendingVersion = "24.102", lastFeedCheckMs = 1_000L, lastSyncMs = 2_000L, lastResult = "Updated", feedEtag = "W/\"x\"", feedLastModified = "Mon",
-            bridgeInstalled = "Low Bridges {2026-11-01 : 30}", bridgeSite = "Low Bridges {2026-11-01 : 30}", bridgeLastMs = 3_000L, bridgeResult = "Updated",
+            bridges = PoiDownloadState("Low Bridges {2026-11-01 : 30}", "Low Bridges {2026-11-01 : 30}", 3_000L, "Updated"),
+            zones = PoiDownloadState("Charging zones {2026-10-08 : 9}", "Charging zones {2026-10-08 : 9}", 4_000L, "Updated zones"),
         )
         val p = mutablePreferencesOf()
         SettingsCodec.writePgw(p, full)
         assertEquals(
             setOf("pgw_installed", "pgw_installed_layout", "pgw_latest", "pgw_latest_summary", "pgw_pending",
                 "pgw_feed_check", "pgw_last_sync", "pgw_result", "pgw_etag", "pgw_last_modified",
-                "bridge_installed", "bridge_site", "bridge_last", "bridge_result"),
+                "bridge_installed", "bridge_site", "bridge_last", "bridge_result",
+                "zone_installed", "zone_site", "zone_last", "zone_result"),
             p.asMap().keys.map { it.name }.toSet(),
         )
         assertEquals(full, SettingsCodec.readPgw(p))
         SettingsCodec.writePgw(p, PgwState())
-        assertEquals(setOf("pgw_feed_check", "pgw_last_sync", "bridge_last"), p.asMap().keys.map { it.name }.toSet())
+        assertEquals(setOf("pgw_feed_check", "pgw_last_sync", "bridge_last", "zone_last"), p.asMap().keys.map { it.name }.toSet())
         assertEquals(PgwState(), SettingsCodec.readPgw(p))
         assertEquals(PgwState(), SettingsCodec.readPgw(mutablePreferencesOf()))
     }

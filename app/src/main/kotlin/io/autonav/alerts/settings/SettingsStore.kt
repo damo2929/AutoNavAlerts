@@ -15,9 +15,11 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.alerts.Units
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import javax.inject.Inject
@@ -173,12 +175,26 @@ data class PgwState(
     /** The feed's validators for the next conditional GET (§6.2). */
     val feedEtag: String? = null,
     val feedLastModified: String? = null,
-    /** Low bridges (§6.5): the installed version (the site's "Low Bridges {date : count}" label) and the site's when last read. */
-    val bridgeInstalled: String? = null,
-    val bridgeSite: String? = null,
-    /** Epoch millis of the last bridge download that finished, and its one line for the Bridges tab. */
-    val bridgeLastMs: Long = 0,
-    val bridgeResult: String? = null,
+    /** The two downloads from PocketGPSWorld's POI database: the low bridges (§6.5) and the charging zones (§6.6). */
+    val bridges: PoiDownloadState = PoiDownloadState(),
+    val zones: PoiDownloadState = PoiDownloadState(),
+) {
+    fun of(pois: PgwPois) = when (pois) { PgwPois.LOW_BRIDGES -> bridges; PgwPois.CHARGING_ZONES -> zones }
+    /** This with [pois]' state changed by [change]. */
+    fun with(pois: PgwPois, change: PoiDownloadState.() -> PoiDownloadState) = when (pois) {
+        PgwPois.LOW_BRIDGES -> copy(bridges = bridges.change())
+        PgwPois.CHARGING_ZONES -> copy(zones = zones.change())
+    }
+}
+
+/** One POI-database download as the Bridges or Zones tab shows it (§6.5, §6.6): versions are the site's "Low Bridges {date : count}". */
+data class PoiDownloadState(
+    /** On this phone, and on the site when last read. */
+    val installed: String? = null,
+    val site: String? = null,
+    /** Epoch millis of the last download that finished, and the last one's result in a line. */
+    val lastMs: Long = 0,
+    val result: String? = null,
 )
 
 /**
@@ -250,6 +266,9 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
 
     /** The user's own PGW username and password (§6.1 step 1), or null when either is missing. There is no built-in or default account (§6.4). */
     suspend fun pgwCredentials(): Pair<String, String>? = getSecret(K.pgwUser)?.let { u -> getSecret(K.pgwPass)?.let { p -> u to p } }
+
+    /** Whether there is a login, live: every page with a download button follows it (§13 item 8). */
+    val hasPgwLogin: Flow<Boolean> = ds.data.map { p -> K.pgwUser in p && K.pgwPass in p }.distinctUntilChanged()
 
     /** Saves or clears the login. The session cookies are dropped with it, so the next sync logs in afresh (§13.4 "PGW login"). */
     suspend fun setPgwCredentials(user: String?, password: String?) =
@@ -381,10 +400,14 @@ private val PGW_FIELDS = listOf(
     PgwField(stringPreferencesKey("pgw_result"), { it.lastResult }, { copy(lastResult = it) }),
     PgwField(stringPreferencesKey("pgw_etag"), { it.feedEtag }, { copy(feedEtag = it) }),
     PgwField(stringPreferencesKey("pgw_last_modified"), { it.feedLastModified }, { copy(feedLastModified = it) }),
-    PgwField(stringPreferencesKey("bridge_installed"), { it.bridgeInstalled }, { copy(bridgeInstalled = it) }),
-    PgwField(stringPreferencesKey("bridge_site"), { it.bridgeSite }, { copy(bridgeSite = it) }),
-    PgwField(longPreferencesKey("bridge_last"), { it.bridgeLastMs }, { copy(bridgeLastMs = it ?: 0) }),
-    PgwField(stringPreferencesKey("bridge_result"), { it.bridgeResult }, { copy(bridgeResult = it) }),
+) + poiFields("bridge", PgwPois.LOW_BRIDGES) + poiFields("zone", PgwPois.CHARGING_ZONES)
+
+/** One POI-database download's keys, all starting [prefix] ("bridge_installed", as since 2026-11-01). */
+private fun poiFields(prefix: String, pois: PgwPois) = listOf(
+    PgwField(stringPreferencesKey("${prefix}_installed"), { it.of(pois).installed }, { v -> with(pois) { copy(installed = v) } }),
+    PgwField(stringPreferencesKey("${prefix}_site"), { it.of(pois).site }, { v -> with(pois) { copy(site = v) } }),
+    PgwField(longPreferencesKey("${prefix}_last"), { it.of(pois).lastMs }, { v -> with(pois) { copy(lastMs = v ?: 0) } }),
+    PgwField(stringPreferencesKey("${prefix}_result"), { it.of(pois).result }, { v -> with(pois) { copy(result = v) } }),
 )
 
 /**

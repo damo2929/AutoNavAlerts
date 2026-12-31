@@ -133,4 +133,12 @@ class Ov2ImporterTest {
         val bytes = other(1, 16) + poi(-150_000, 5_380_000, "One", type = 3) + poi(-160_000, 5_390_000, "Two")
         assertEquals(Ov2Importer().parse(bytes), Ov2Importer().parse(bytes.inputStream()))
     }
+
+    /** §6.6: PocketGPSWorld's mark is in most of its files, far from the place the file is about. */
+    @Test fun theirCopyrightRowIsNeverAPlace() {
+        fun rec(name: String) = Ov2Samples.record(Ov2Samples.Poi(52.0, -1.5, name))
+        val r = Ov2Importer().parse(rec("High Street") + rec("Copyright PocketGPSWorld.com") + rec("Copyright House"))
+        assertEquals(listOf("High Street", "Copyright House"), r.rows.map { it.name })
+        assertEquals(1, r.silentlySkipped)
+    }
 }

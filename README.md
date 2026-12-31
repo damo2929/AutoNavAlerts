@@ -43,6 +43,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 - Map, traffic, search, routes, guidance and spoken directions, all from Mapbox.
 - PocketGPSWorld cameras and low bridges, downloaded and alerting.
+- PocketGPSWorld charging zones, downloaded: clean air zones, low emission zones and the London Congestion Charge. Not yet driven past.
 - Alerts only for cameras on the road you are on.
 
 **Not done yet**
@@ -169,7 +170,6 @@ Mapbox has no spending limit you can set, so please check your use on its site.
 
 - Mapbox's own speed cameras alongside PocketGPSWorld's.
 - Electric car charging and routing, once Mapbox offers them on its free tier.
-- Warnings for charging zones, such as clean air zones and the London Congestion Charge.
 - A Home Assistant people finder: navigate to a family member's live location.
 
 The full list is in [ISSUES.md](ISSUES.md).
@@ -228,6 +228,7 @@ Android: minSdk 26, targetSdk 36, compileSdk 37.
 ## 10. Data and licensing
 
 - The code is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- **The libraries in the app, with their versions and licences,** are listed in it: Settings → Third-party software and data. The build makes the list (`assets/sbom.json`, CycloneDX).
 - **PocketGPSWorld data is never included in this repository or in the app.**
   - Each user signs in with their own subscription and gets their own watermarked copy, under PocketGPSWorld's licence.
   - That copy stays in private app storage and is excluded from backups. No camera position is sent to Mapbox.

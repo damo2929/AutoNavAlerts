@@ -579,13 +579,13 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
          */
         fun parseNavUri(uri: Uri): Pair<Pair<Double, Double>?, String?> {
             val s = uri.toString()
-            val q = Regex("""[?&]q=([^&]+)""").find(s)?.groupValues?.get(1)?.let { Uri.decode(it).replace('+', ' ') }
+            val q = Regex("""[?&:]q=([^&]+)""").find(s)?.groupValues?.get(1)?.let { Uri.decode(it).replace('+', ' ') }
             val coord = Regex("""(-?\d+\.?\d*),\s*(-?\d+\.?\d*)""")
             val fromPath = if (s.startsWith("geo:")) coord.find(s.removePrefix("geo:").substringBefore('?')) else null
             val fromQuery = q?.let { coord.matchEntire(it.substringBefore('(').trim()) }
-            // 0,0 is the convention for "no position, use the query", never a destination.
-            val m = (fromPath ?: fromQuery)?.let { it.groupValues[1].toDouble() to it.groupValues[2].toDouble() }
-                ?.takeIf { !(it.first == 0.0 && it.second == 0.0) }
+            // 0,0 is the convention for "no position, use the query", never a destination; the query may be the position.
+            val m = listOfNotNull(fromPath, fromQuery).map { it.groupValues[1].toDouble() to it.groupValues[2].toDouble() }
+                .firstOrNull { !(it.first == 0.0 && it.second == 0.0) }
             val label = q?.let { Regex("""\((.+)\)""").find(it)?.groupValues?.get(1) ?: if (fromQuery != null) null else it }
             return m to label
         }

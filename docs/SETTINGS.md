@@ -7,7 +7,7 @@ They are not backed up to the cloud.
 After a reinstall, the app starts from the defaults.
 You can keep a settings backup file yourself (section 1.7).
 
-The phone app has five tabs along the bottom: **POIs · Cameras · Bridges · Reports · Settings**.
+The phone app has six tabs along the bottom: **POIs · Cameras · Bridges · Zones · Reports · Settings**.
 The setup steps (Mapbox account, permissions, Android Auto) are the first sections of **Settings**.
 The app opens on Settings until you have logged in to Mapbox.
 A few settings are also on the car screen, under **More**.
@@ -20,10 +20,10 @@ Technical readers: each section names the DESIGN.md section that specifies it.
 ## What is in this document
 
 1. [Settings tab](#1-settings-tab)
-   - 1.1 Units · 1.2 Alerts · 1.2a Vehicle, and Low bridges · 1.3 Speed and location source · 1.4 Speed panel · 1.4b Routing · 1.5 GPS rate · 1.6 Bench testing · 1.7 Backup · 1.8 Diagnostics · 1.9 About
+   - 1.1 Units · 1.2 Alerts · 1.2a Vehicle, Low bridges and Charging zones · 1.3 Speed and location source · 1.4 Speed panel · 1.4b Routing · 1.5 GPS rate · 1.6 Bench testing · 1.7 Backup · 1.8 Diagnostics · 1.8a Third-party software and data · 1.9 About
 2. [Setup](#2-setup)
 3. [POIs tab](#3-pois-tab)
-4. [Cameras tab](#4-cameras-tab), and 4a. [Bridges tab](#4a-bridges-tab)
+4. [Cameras tab](#4-cameras-tab), 4a. [Bridges tab](#4a-bridges-tab), and 4b. [Zones tab](#4b-zones-tab)
 5. [Reports tab](#5-reports-tab)
 6. [Car screen settings](#6-car-screen-settings)
 7. [Storage and privacy](#7-storage-and-privacy)
@@ -72,7 +72,7 @@ The over-limit setting applies to camera and POI limits, from your imported data
 The lead-time slider changes **when** alerts fire, not **whether** they fire.
 A camera facing the other way still never alerts (section 3.3).
 
-### 1.2a Vehicle, and Low bridges (two cards)
+### 1.2a Vehicle, Low bridges and Charging zones (three cards)
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -81,6 +81,7 @@ A camera facing the other way still never alerts (section 3.3).
 | **Show heights in** | As the app | The unit heights are shown and spoken in: the app's own units, feet and inches, or metres. You can type a height in either and it is converted, so a car manual that only gives metres is fine. A bridge's name stays in feet and inches, as PocketGPSWorld gives it. |
 | **Safety height** | 8 cm (3 in) | A slider from 0 to 1 m. Low bridges alert when they are no higher than your vehicle plus this. |
 | **Force re-download low bridges** | — | Downloads the low bridges again whatever the version. Not while navigating. |
+| **Force re-download charging zones** | — | Downloads the charging zones again whatever the version. Not while navigating. |
 
 Both heights go in the settings backup. Technical detail: DESIGN.md §6.5.
 
@@ -203,6 +204,12 @@ They contain where you drove and which cameras you passed.
 Nothing is sent anywhere unless you press **Save** or **Share**. What you then do with the file is up to you.
 Uninstalling the app deletes them.
 
+### 1.8a Third-party software and data (SBOM)
+
+Tap **Show** to open it.
+First the PocketGPSWorld data on your phone, with its versions and what its licence allows. Then every library in the app with its version, under its licence: tap a licence to read it.
+The list is made when the app is built, so it always matches the version you have.
+
 ### 1.9 About
 
 The app name and version, by Damien Dye.
@@ -238,6 +245,8 @@ A token is a code that lets the app use Mapbox on that account.
 | **Clear contact locations** | Forgets where contacts' addresses were found | Shown once contacts are allowed. Each address is looked up again the next time you pick it. Locations are kept for 90 days anyway |
 | Permission lines (✓ / ✗) | Each permission's current state, refreshed whenever you return to the app | **Allow** only appears if something is missing. If Android stops showing the prompt, **Open app settings** appears instead. When everything is granted: "✓ All permissions allowed." |
 | **Android Auto → Open Android Auto settings** | Opens Android Auto's settings | Used to choose this app as your navigation app. For a build installed with a cable, see [INSTALLATION.md](INSTALLATION.md) section 4 |
+| **PocketGPSWorld login: Username / Password → Save and test** | Saves your own PocketGPSWorld login (encrypted) and tests it straight away. A login PocketGPSWorld refuses is not kept, and the reason is shown. You need an active subscription. Only `www.pocketgpsworld.com` is ever contacted | Serves the cameras, the low bridges and the charging zones. It has its own card, under Setup |
+| **Forget login** | Deletes the saved login and session, and stops automatic updates | Automatic updates stop until you log in again |
 
 If something here is not done, the car screen says so: log in to Mapbox, or allow location access.
 
@@ -316,11 +325,10 @@ Your icon, text and switch choices are kept across updates.
 ## 4. Cameras tab
 
 Technical detail: DESIGN.md §5.2, §5.2a, §6.
+The PocketGPSWorld login it uses is on the Settings tab ([section 2](#2-setup)).
 
 | Control | Default | What it does |
 |---|---|---|
-| **Username / Password → Save and test** | | Saves your own PocketGPSWorld login (encrypted) and tests it straight away. A login PocketGPSWorld refuses is not kept, and the reason is shown. You need an active subscription. Only `www.pocketgpsworld.com` is ever contacted |
-| **Forget login** | | Deletes the saved login and session, and stops automatic updates |
 | Installed / Latest in feed / summary | | The camera database version on the phone, the newest version announced on PocketGPSWorld's update feed with its release notes, when the feed was last checked, and when the last sync ran with its result |
 | **Sync now** | | Checks the feed, then downloads and imports only if there is a newer version than the one installed |
 | **Force re-download** | | Downloads and imports the current database whatever the version |
@@ -328,6 +336,8 @@ Technical detail: DESIGN.md §5.2, §5.2a, §6.
 | **Automatic updates on Wi-Fi only** | Off | Holds automatic downloads until you are on Wi-Fi. The daily feed check, a tiny request, still runs on mobile data |
 | **Import file** (Manual import) | | Imports camera files you have from anywhere, not only PocketGPSWorld: OV2, KML, GPX, CSV, or a zip of them. It works exactly like **Import file** on the POIs tab (the same preview, the same CSV column boxes, one set per file named after it, with its icon if the zip has one), but the sets are camera sets: they are listed here, alert like cameras, and each camera type gets its camera icon |
 | **Open download page** | | Opens PocketGPSWorld's download page in the browser, if you would rather download a file yourself and import it with **Import file** |
+
+**Nothing is updated while you are navigating**: not the cameras, bridges or zones, nor a file you import by hand.
 
 You get a notification when the database updates, when your login fails, or when your subscription has lapsed.
 The camera data you download stays in private app storage, is not backed up, and is never shared. Your login is included in the settings backup file when you save one (section 1.7).
@@ -348,7 +358,7 @@ All camera sets are listed here rather than on the POIs tab, grouped by camera t
 
 ## 4a. Bridges tab
 
-PocketGPSWorld's low bridges (subscriber data), downloaded with the same login as the cameras. Technical detail: DESIGN.md §6.5.
+PocketGPSWorld's low bridges (subscriber data), downloaded with your PocketGPSWorld login (Settings, section 2). Technical detail: DESIGN.md §6.5.
 
 | Item | What it shows or does |
 |---|---|
@@ -360,6 +370,21 @@ PocketGPSWorld's low bridges (subscriber data), downloaded with the same login a
 A bridge alerts, with the same three stages as a camera, only when it is no higher than your vehicle plus the safety height. The others show on the car map without speaking. A bridge with an unknown height alerts whenever a vehicle height is set.
 
 Your height plus the safety height goes with each route request, so Mapbox can avoid roads it knows are too low. If it finds no such route, it is asked again without the height, and the preview says "No route found that avoids low bridges". Mapbox doesn't know every bridge, so please keep watching the signs. The car warns you as well. On the **route preview**, a route that passes one of your alerting bridges says so under the route, with how many there are, how far along the route the first one is, and the lowest: "Low bridge 6ft 3in in 3.2 mi", or "3 low bridges, first in 3.2 mi, lowest 6ft 3in". After a **reroute** while you drive, a new low bridge on the new route is shown and said once: "Rerouted. Low bridge 6ft 3in in 3.2 mi".
+
+## 4b. Zones tab
+
+PocketGPSWorld's charging zones: clean air zones, low emission zones and the London Congestion Charge. They are downloaded with your PocketGPSWorld login (Settings, section 2). Technical detail: DESIGN.md §6.6.
+
+| Item | What it shows or does |
+|---|---|
+| **Installed** | The version on the phone, as "Charging zones {newest date : points}". Below it, the site's version when last checked, the last download and its result. |
+| **Download charging zones** | Downloads the zones if the site has a newer version. Not while navigating. **Force re-download charging zones** is in Settings. |
+| **Zones** | One card each, with a switch. All start on, except the London Congestion Charge: PocketGPSWorld's file still has streets that left that zone in 2011. |
+
+- **One warning for each zone**, with the usual three alerts, as you come up to it ("Bath Clean Air Zone ahead"). Its other streets then stay quiet until you have been away from the zone for 10 minutes.
+- **It can also come on the way out.** The app can't tell whether you are inside, or whether your car has to pay.
+- **There is no warning for London's ULEZ or its Low Emission Zone.** PocketGPSWorld has no file for them.
+- The map marks roads into a zone. It doesn't shade the area.
 
 ## 5. Reports tab
 

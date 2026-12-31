@@ -37,7 +37,7 @@ object PgwConfig {
         "getPmob" to if (pendingMobiles) "yes" else "no", "getFrance" to "no", "getSwiss" to "no",
     )
 
-    /** The generated zip's temp URL in the download page; the bracketed part is the version (§6.1 step 2.3). */
+    /** The generated zip's temp URL in the download page; the bracketed part is the version, the part before it random and new every time (§6.1 step 2.3). */
     val ZIP_LINK = Regex("""(?:https?://www\.pocketgpsworld\.com)?/?temp/users/pgpsw-speed-cams-[A-Za-z0-9]+-\(\d+-\d+\)\.zip""")
 
     /** The file in each download that states the version, the installed-version source of truth (§5.2). */
@@ -47,26 +47,67 @@ object PgwConfig {
     const val POIS_PATH = "modules.php?name=POIs"
     const val POIS_DOWNLOAD_PATH = "modules.php?name=POIs&Download"
 
-    /** The POI download's temp file: per member, no version in the name (§6.5 step 3). */
-    val POI_ZIP_LINK = Regex("""(?:https?://www\.pocketgpsworld\.com)?/?temp/users/\d+_POIs\.zip""")
-
     /**
-     * The POI form for the low bridges (§6.5 step 2): TomTom OV2, one file per subcategory, the link page instead of
-     * the file, the member's [BridgeSelection.uid] and ticked countries, and the category and every subcategory in
-     * its branch ticked (`2` in the site's tree checkbox), all as read from the page.
+     * The POI form for [sel] (§6.5 step 2, §6.6): TomTom OV2, one file per subcategory, the member's [PoiSelection.uid] and ticked countries, the category's box as the page's tree would send
+     * it ([PgwPois.categoryTick]) and `2`, ticked, for each chosen subcategory, all as read from the page.
+     * Never `Link`: with it the zip comes from an address that is the same every time, and the site's cache answers
+     * with an older one (§6.5 step 3).
      */
-    fun bridgeDownloadForm(sel: BridgeSelection): List<Pair<String, String>> =
+    fun poiDownloadForm(sel: PoiSelection): List<Pair<String, String>> =
         listOf("uid" to sel.uid) + sel.countries +
-            listOf("System" to "TomTom (OV2)", "FileType" to "Separate", "Link" to "Link", sel.version to "2") +
+            listOf("System" to "TomTom (OV2)", "FileType" to "Separate", sel.category to sel.pois.categoryTick) +
             sel.labels.map { it to "2" }
 }
 
 /**
- * What the POI page offers for the low bridges (DESIGN.md §6.5 step 1): the member's [uid] (sent back, never logged
- * or stored), the ticked country boxes, the category's label [version] ("Low Bridges {2026-11-01 : 3927}", which is
- * also how the app tells whether there is anything new) and the [labels] of its subcategories, one per height.
+ * What the app downloads from the POI database, only ever with a button: the low bridges (DESIGN.md §6.5) and the
+ * charging zones (§6.6). [category] is the start of the site's category label, [noun] what the messages call them,
+ * and [categoryTick] what the page's tree checkbox sends for the category: `2` when its whole branch is ticked, `1`
+ * when only some of it is.
  */
-data class BridgeSelection(val uid: String, val countries: List<Pair<String, String>>, val version: String, val labels: List<String>)
+enum class PgwPois(internal val category: String, val noun: String, internal val categoryTick: String) {
+    /** The whole Low Bridges branch, one subcategory per signed height. */
+    LOW_BRIDGES("Low Bridges {", "low bridges", "2"),
+    /** The charging zones among everything else in Transport. */
+    CHARGING_ZONES("Transport {", "charging zones", "1");
+
+    /** Whether the subcategory [label] is one of these: every one of the bridges' branch, a zone by its name in Transport. */
+    internal fun wants(label: String): Boolean = this == LOW_BRIDGES || ZONE_NAMES.any { label.contains(it, ignoreCase = true) }
+
+    /** Whether [setName], a file of a download, is one of these: a zip with anything else in it is not what was asked for. */
+    fun isOne(setName: String): Boolean = when (this) {
+        LOW_BRIDGES -> setName.contains("Bridge", ignoreCase = true) || setName.contains("Height", ignoreCase = true)
+        CHARGING_ZONES -> wants(setName)
+    }
+
+    /**
+     * What tells a new release from the installed one: the bridges' own category label; for the zones one made from
+     * their [labels], newest date and total count, since Transport's changes with every car park.
+     */
+    internal fun version(categoryLabel: String, labels: List<String>): String {
+        if (this == LOW_BRIDGES) return categoryLabel
+        val stamps = labels.mapNotNull { STAMP.find(it) }
+        return "Charging zones {${stamps.maxOfOrNull { it.groupValues[1] } ?: "?"} : ${stamps.sumOf { it.groupValues[2].toInt() }}}"
+    }
+
+    companion object {
+        /** "Emission Zone" covers low, ultra low and zero, so a new one comes by itself (§6.6). */
+        private val ZONE_NAMES = listOf("Clean Air Zone", "Emission Zone", "Congestion Charge")
+        /** A subcategory label's "(date : count)". */
+        private val STAMP = Regex("""\((\d{4}-\d{2}-\d{2}) : (\d+)\)""")
+        /** The one zone that starts switched off: its file still has streets that left the zone in 2011 (§6.6). */
+        fun startsOff(setName: String): Boolean = setName.contains("Congestion Charge", ignoreCase = true)
+    }
+}
+
+/**
+ * What the POI page offers for [pois] (DESIGN.md §6.5 step 1): the member's [uid] (sent back, never logged
+ * or stored), the ticked country boxes, the category's label [category], the [version] by which the app tells whether
+ * there is anything new ("Low Bridges {2026-11-01 : 3927}") and the [labels] of the subcategories to download.
+ */
+data class PoiSelection(
+    val pois: PgwPois, val uid: String, val countries: List<Pair<String, String>>, val category: String, val version: String, val labels: List<String>,
+)
 
 /**
  * Reads PocketGPSWorld's HTML pages (DESIGN.md §6.1 "Login", §8.5 "PgwReportSubmitter"). Pure
@@ -88,33 +129,29 @@ object PgwPages {
     fun findZipLink(html: String): String? =
         PgwConfig.ZIP_LINK.find(html)?.let { PgwConfig.BASE + it.value.substringAfter("pocketgpsworld.com").trimStart('/') }
 
-    /** Absolute URL of the POI download's temp zip on its link page (§6.5 step 3), or null when there is none. */
-    fun findPoiZipLink(html: String): String? =
-        PgwConfig.POI_ZIP_LINK.find(html)?.let { PgwConfig.BASE + it.value.substringAfter("pocketgpsworld.com").trimStart('/') }
-
     /**
-     * The low bridges on the POI page (DESIGN.md §6.5 step 1), or null when the page has no download form or no Low
-     * Bridges category (logged out, or the site changed). The member's `uid` and the ticked country boxes are plain
+     * The low bridges or the charging zones on the POI page (DESIGN.md §6.5 step 1, §6.6), or null when the page has no
+     * download form or none of them (logged out, or the site changed). The member's `uid` and the ticked country boxes are plain
      * inputs of the form `fDownload1`; the category tree is **built by script** (the page's BlueShoes `Bs_Tree`,
      * `myTree.initByArray(a)`): `a[n]['caption'] = "Low Bridges {date : count}";` and each height
      * `a[n]['children'][k]['caption'] = "Bridge - 13ft 6in (date : count)  <font …>Premium</font>";`. The widget names
      * each checkbox after its caption, so those captions are the field names sent back (checked on the live page,
      * 2026-11-01: the raw HTML has no `<input>` for them, which the first parser expected).
      */
-    fun lowBridges(html: String): BridgeSelection? {
+    fun pois(html: String, pois: PgwPois): PoiSelection? {
         val form = Jsoup.parse(html).select("form").firstOrNull { it.attr("name") == "fDownload1" } ?: return null
         val uid = form.select("input[name=uid]").firstOrNull()?.attr("value")?.takeIf { it.isNotBlank() } ?: return null
         val countries = form.select("input[type=checkbox]")
             .filter { it.attr("name").startsWith("C_") && it.hasAttr("checked") }
             .map { it.attr("name") to it.attr("value") }
-        val category = TREE_CATEGORY.findAll(html).firstOrNull { it.groupValues[2].startsWith(LOW_BRIDGES) } ?: return null
+        val category = TREE_CATEGORY.findAll(html).firstOrNull { it.groupValues[2].startsWith(pois.category) } ?: return null
         val index = category.groupValues[1]
         val labels = TREE_CHILD.findAll(html).filter { it.groupValues[1] == index }
-            .sortedBy { it.groupValues[2].toInt() }.map { unescapeJs(it.groupValues[3]) }.toList()
-        return BridgeSelection(uid, countries, unescapeJs(category.groupValues[2]), labels).takeIf { labels.isNotEmpty() }
+            .sortedBy { it.groupValues[2].toInt() }.map { unescapeJs(it.groupValues[3]) }.filter(pois::wants).toList()
+        val label = unescapeJs(category.groupValues[2])
+        return PoiSelection(pois, uid, countries, label, pois.version(label, labels), labels).takeIf { labels.isNotEmpty() }
     }
 
-    private const val LOW_BRIDGES = "Low Bridges {"
     /** `a[24]['caption'] = "…";` in the page's tree script: the category index and its caption. */
     private val TREE_CATEGORY = Regex("""\ba\[(\d+)\]\['caption'\]\s*=\s*"((?:[^"\\]|\\.)*)"""")
     /** `a[24]['children'][3]['caption'] = "…";`: the category index, the child's position and its caption. */

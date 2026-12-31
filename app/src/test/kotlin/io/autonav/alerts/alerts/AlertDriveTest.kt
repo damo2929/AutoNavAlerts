@@ -234,6 +234,20 @@ class AlertDriveTest {
         assertEquals(3, shown().size)
     }
 
+    /** §6.6: a zone's streets are many and its warning is one; a camera among them alerts as ever. */
+    @Test fun aChargingZoneIsToldOnceForAllItsStreets() {
+        val zone = runBlocking { rig.db.poiSets().insert(PoiRepository.defaultSet("Ashbridge Clean Air Zone", PoiSourceType.PGW_ZONE, "OV2:zone", true, 0L)) }
+        val streets = listOf(600.0, 620.0, 900.0, 1_300.0).map { camera(zone, it, bearing = null, type = DirectionType.ANY) }
+        val cam = camera(set(), 1_200.0)
+        start()
+        drive(0.0, 1_400.0)
+        assertEquals("$said", listOf("FIRST", "SECOND", "PASSING"), shown().filter { it.second in streets }.map { it.first })
+        assertEquals(setOf(streets[0]), shown().map { it.second }.toSet() - cam)
+        assertEquals(3, shown().count { it.second == cam })
+        drive(-700.0, 1_400.0)
+        assertEquals("round again: the camera only", 3 to 6, shown().count { it.second in streets } to shown().count { it.second == cam })
+    }
+
     @Test fun theCardGoesAfterTheAlertAndStopForgetsTheApproach() {
         val cam = camera(set(), 600.0)
         start()

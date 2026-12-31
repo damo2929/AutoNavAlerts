@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The PocketGPSWorld login in the settings backup (DESIGN.md §13.4 "PGW login"; the Cameras tab says it is
+ * The PocketGPSWorld login in the settings backup (DESIGN.md §13.4 "PGW login"; the Settings tab says it is
  * included): written in plain text when saved, left out when not, and put back by a restore. The login is
  * invented (hard rule 6), stored through the real `SettingsStore` with a software Keystore. Test thread.
  */

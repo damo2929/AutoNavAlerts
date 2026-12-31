@@ -24,8 +24,9 @@ The Google version's own list is at [commit a844f27](https://github.com/damo2929
 
 | # | What | Where it stands | Detail |
 |---|---|---|---|
+| B37 | **A camera download can say "Subscription required" when the subscription is fine.** Once in about 12 requests on 2026-12-31 the app found no link on a page of the usual length | Not traced. Likely the random part of the zip's name then has a character `PgwConfig.ZIP_LINK` doesn't allow; the name wasn't seen. Pressing the button again works | DESIGN §6.1 |
 | B28 | **Forget login sits where Save and test was**, with no question first, so a second tap loses the PocketGPSWorld login | Seen 2026-12-30; ask first? | DESIGN §13 |
-| B6 | Restoring a settings backup saves a new PGW login but doesn't call `PgwClient.forgetSession()`, so in a running process the old login's in-memory session cookies survive until restart (the Cameras tab's own Save does call it) | Found by the comment pass, 2026-10-24; `SettingsBackup.restore` | DESIGN §13.4, §6.1 |
+| B6 | Restoring a settings backup saves a new PGW login but doesn't call `PgwClient.forgetSession()`, so in a running process the old login's in-memory session cookies survive until restart (the Settings tab's own Save does call it) | Found by the comment pass, 2026-10-24; `SettingsBackup.restore` | DESIGN §13.4, §6.1 |
 | B7 | `SettingsStore.updatePgw` reads then writes instead of one DataStore transaction, so two concurrent writers could lose a change; harmless today (unique work) | Found by the comment pass, 2026-10-24 | DESIGN §6.2 |
 | B10 | `KmlImporter` takes a folder's name from anywhere inside the folder, so a `<Folder>` without its own `<name>` (or with it after its placemarks) gets the first placemark's name as the category | Found by `KmlGpxImporterTest`, 2026-10-25; not pinned | DESIGN §5.4 |
 | B11 | `PgwOv2.categoryName("tpMOBILE")` (a temporary pending mobile name such as `N-tpMOBILE:1`) gives "Tpmobile" instead of "Temporary Pending mobile site (roadworks)"; PGW probably never sends it | Found by `PgwOv2MoreTest`, 2026-10-25; not pinned | DESIGN §5.2a |
@@ -63,6 +64,8 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | V12 | Whether a traffic report can be sent at all: only from a real drive, never a pretend one | DESIGN §19.5b |
 | V13 | **The release build**: 49.96 MB on 2026-12-31 (versionCode 9, not started on anything before its release), just under the 50 MB rule; to be measured again before a release, and never run on a phone | DESIGN §14 |
 | V14 | AARE, the replacement for Google's Android Auto app. A release build refuses it until its certificate is added to `NavCarAppService` | DESIGN §19.8 |
+| V15 | **A charging zone on a drive**: one warning for the zone, its marker and its icon on the car map. Only unit-tested; the download is proved on the real site | DESIGN §6.6; TESTING CZ3 |
+| V16 | **The London Congestion Charge file against today's zone**: it had streets of the western extension (gone since 2011) on 2026-12-27, so it starts off | DESIGN §6.6 |
 
 ### In the car or on a real phone
 
@@ -95,7 +98,6 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 |---|---|---|
 | N10 | **Mapbox EV charge finder and EV routing**: add as soon as they are usable on the free tier (owner, 2026-12-30). Private preview for now; check at each Mapbox SDK update | DESIGN §19.6b |
 | N12 | **Mapbox's own speed cameras**, merged with PocketGPSWorld's (owner, 2026-12-30). Waiting on Mapbox: how to get the road camera modules, free tier, UK coverage, camera direction | DESIGN §19.6d |
-| N11 | **Charging zones** from PocketGPSWorld (clean air, low emission, London Congestion Charge): download, copyright row skipped, one warning per zone. The logged-in page's category names still to be read | DESIGN §6.6 |
 | N1 | Home Assistant people finder (consent, freshness, HA reachability from the car) | DESIGN §17 |
 | N2 | EV chargers (Electroverse has no public API; a charger data provider that needs no Google is still to be chosen) | DESIGN §18 |
 | N3 | PGW automation hardening: terms, site changes, captcha (`PgwConfig`, manual import fallback) | DESIGN §6.4 |
