@@ -52,6 +52,25 @@ class AlertEngineStagesTest {
         assertEquals(AlertStage(true, DistanceMode.TIME, 242, 15.0), AlertStage(true, DistanceMode.TIME, 242, 15))
     }
 
+    /** Alert lead time (§11.1; owner, 2026-12-30) is the final alert's own; the others keep their time before it. */
+    @Test
+    fun theLeadTimeMovesTheFinalAlertAndTheOthersWithIt() {
+        fun at(leadS: Double): List<AlertEvent> {
+            val engine = AlertEngine().apply { passingLeadS = leadS }
+            val cam = camera(northM = 2_000.0, first = AlertStage.DEFAULT_FIRST, second = AlertStage.DEFAULT_SECOND)
+            return (0..150).flatMap { s -> engine.onFix(fix(s * MPS_30, MPS_30, t = s * 1_000L), listOf(cam)) }
+        }
+        for (lead in listOf(5.0, 12.0, 30.0)) {
+            val e = at(lead)
+            assertEquals(listOf(AlertKind.FIRST, AlertKind.SECOND, AlertKind.PASSING), e.map { it.kind })
+            assertEquals("final, $lead s", lead * MPS_30, e[2].distanceM, MPS_30 + 0.5)
+            assertTrue("never late", e[2].distanceM >= lead * MPS_30 - 0.5)
+            assertEquals("2nd", (lead + 7.5) * MPS_30, e[1].distanceM, MPS_30 + 0.5)
+            assertEquals("1st", (lead + 15) * MPS_30, e[0].distanceM, MPS_30 + 0.5)
+        }
+        assertEquals("the 50 yd floor", AlertEngine.PASSING_METRES, AlertEngine.passingTriggerM(1.0, 30.0), 0.0)
+    }
+
     @Test
     fun ratchetRisesWithSpeedAndNeverFalls() {
         val engine = AlertEngine()

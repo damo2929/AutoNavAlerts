@@ -1,0 +1,132 @@
+# Low bridges, from Department for Infrastructure, Northern Ireland. Made by tools/bridge-heights.py (DESIGN.md §6.5b, §6.7).
+# From: https://www.nidirect.gov.uk/publications/location-low-bridges-northern-ireland
+# Licence: Open Government Licence, https://www.nidirect.gov.uk/articles/crown-copyright
+# No PocketGPSWorld data was used to build this file.
+# Positions, heights and names are as published. No OpenStreetMap data.
+# Left out for having no signed height or no position in the UK: 0.
+# credit: what, who, licence, its address, where from, copyright. date: the list's own, when it was fetched, and a mark that changes with it. set: key, name, icon. at: latitude, longitude, name.
+credit	Low bridges	Department for Infrastructure, Northern Ireland	Open Government Licence	https://www.nidirect.gov.uk/articles/crown-copyright	https://www.nidirect.gov.uk/publications/location-low-bridges-northern-ireland	Crown copyright, nidirect
+date	2021-03, fetched 2026-12-31 · 26f239e4
+set	5ft 9in	NI Bridge - 5ft 9in	bridge
+at	54.50697	-6.09395	U0067, 2.277 Hulls Lane (private road), Lisburn
+set	7ft 9in	NI Bridge - 7ft 9in	bridge
+at	54.7162	-6.21845	U/C, 10007 Central Car Park, Castle Way, Antrim
+set	8ft	NI Bridge - 8ft	bridge
+at	54.55262	-6.00383	C3, 2.296 Upper Dunmurry Lane, Dunmurry
+at	54.42394	-6.44716	U1356, 1.239 Woodhouse Street, Portadown
+at	54.42382	-6.44677	U1356, 40017 Woodhouse Street, Portadown
+set	8ft 3in	NI Bridge - 8ft 3in	bridge
+at	54.48515	-6.29729	U1113, 2.262 Tullydagan Road, Lurgan
+set	8ft 6in	NI Bridge - 8ft 6in	bridge
+at	54.65667	-5.909	U453, 5.008 Whitehouse Park, Newtownabbey
+set	8ft 9in	NI Bridge - 8ft 9in	bridge
+at	54.50328	-6.11773	U0071, 2.275 Dagger Road, Lisburn
+set	8ft 10in	NI Bridge - 8ft 10in	bridge
+at	54.4285	-6.43893	U/C, 40902 Watson Street, Portadown
+at	54.42859	-6.43911	U/C, 60B, Watson Street
+set	9ft	NI Bridge - 9ft	bridge
+at	54.69705	-6.14249	C28, 5.064 Dunadry Road, Dunadry
+set	9ft 6in	NI Bridge - 9ft 6in	bridge
+at	54.99295	-5.99038	U4120, none, High Street
+at	55.11973	-6.63274	U314, 8.18, Hall Road
+at	54.87671	-6.32328	U27, 08.122A Sand Road, Galgorm
+at	54.07804	-6.38824	U5442, 1.164 Grants Road, Jonesborough
+set	10ft 3in	NI Bridge - 10ft 3in	bridge
+at	54.41645	-6.44424	B78, 1.236 Tandragee Road, Portadown
+at	54.44844	-6.39155	U/C, 40960 Central Way shopping carpark, Portadown
+set	10ft 6in	NI Bridge - 10ft 6in	bridge
+at	54.53955	-6.18943	U46, 11.014 Temple Road, Ballinderry
+at	54.99393	-7.32154	U1556, none, New Gate, Hawkin Street
+at	54.20752	-6.36837	C216, 1.197 Goragh Road, Mullaghglass
+set	10ft 9in	NI Bridge - 10ft 9in	bridge
+at	54.66588	-5.70428	U8014, 4.37, Station Road
+set	11ft	NI Bridge - 11ft	bridge
+at	54.71769	-5.80738	C75, 6.424 North Road, Carrickfergus
+at	54.65546	-5.79249	U1133, 4.346 Station Road, Craigavad
+at	54.93092	-6.35748	C57, 8.129 Ballywatermoy Road, Glarryford
+at	54.51349	-6.04938	A30, 2.282 Antrim Street, Lisburn
+at	54.99753	-7.32065	U1507, none, Magazine Gate, Magazine Street
+at	54.99622	-7.32333	C578, none, Butcher Gate, Butcher Street
+at	54.16754	-6.35955	C218, 1.188 Dorans Hill Road, Newry
+at	54.1227	-6.37439	U5345, 1.174 Kinneys Mill Road (Low Road), Newry
+set	11ft 3in	NI Bridge - 11ft 3in	bridge
+at	54.64107	-5.72358	B170, none, Ballysallagh Road
+at	54.58923	-6.21544	B12, 11.022 Glen Road, Glenavy
+at	54.51759	-6.11899	C7, 11.005 Cross Lane, Lisburn
+set	11ft 6in	NI Bridge - 11ft 6in	bridge
+at	54.34878	-6.27009	A26, 40009 The Cut, Banbridge
+at	54.6789	-5.9028	U12, 06.016 A + Glenville Road, Newtownabbey
+set	11ft 8in	NI Bridge - 11ft 8in	bridge
+at	54.14888	-6.3436	U5324, 1.18, Brogies Rd
+set	11ft 9in	NI Bridge - 11ft 9in	bridge
+at	54.70297	-6.22052	U115, 11.039 Kirby’s Lane, Antrim
+at	55.00069	-6.37668	U153, 8.141 Boyds Road, Dunloy
+set	12ft	NI Bridge - 12ft	bridge
+at	54.66338	-5.72289	Private, 4.37, Old Windmill Rd
+set	12ft 3in	NI Bridge - 12ft 3in	bridge
+at	54.34665	-6.3696	C172, 1.225 Terryhoogan Road, Scarva
+at	54.70155	-6.09278	B95, 5.059 The Village, Templepatrick, Templepatrick
+at	54.70632	-6.07326	U98, 5.053 Bridge End Road, Templepatrick
+set	12ft 6in	NI Bridge - 12ft 6in	bridge
+at	55.16125	-6.37663	B67, 30642 Moyarget Road, Ballycastle
+at	54.52148	-6.02938	U0211, 2.286 Grand Street, Hilden
+at	54.71817	-6.02388	U30, 5.047 Ballypalady Road, Newtownabbey
+set	12ft 9in	NI Bridge - 12ft 9in	bridge
+at	54.61667	-5.86637	A2, 20180 George Best Airport underpass, Belfast
+at	54.51276	-6.1065	C6, 11.003 Lissue Road, Lisburn
+at	54.4684	-6.65585	C181, 61844 Derrygally Road, Moy
+set	13ft	NI Bridge - 13ft	bridge
+at	54.99282	-5.9898	A2, none, Harbour Road
+at	54.87512	-5.82176	A2, 10507 Coast Road, Black Arch, Drains Bay
+at	54.66462	-5.73646	C262, 4.36, Bridge Road South
+at	54.52775	-6.03024	B103, 2.288 Lambeg Road, Lambeg
+set	13ft 3in	NI Bridge - 13ft 3in	bridge
+at	54.57055	-5.96427	U844, 2.301 Lislea Drive, Belfast
+at	54.59295	-6.2205	U1139, 11.024 Pidgeonstown Rd, Glenavy
+at	54.76211	-6.57203	U5132, 71692 Killyneese Road, Magherafelt
+at	54.41533	-6.44278	U1358, 1.234 Annagh Hill, Portadown
+set	13ft 6in	NI Bridge - 13ft 6in	bridge
+at	54.23105	-6.36801	U5016, 1.203 Kilmonaghan Rd Road (Maggies LanJerrettspass, rail
+at	54.9937	-7.32475	C578, none, Bishop’s Gate, Bishop Street
+set	13ft 9in	NI Bridge - 13ft 9in	bridge
+at	54.85008	-6.28686	B18, 7.112 Toome Road, Ballymena
+at	54.66828	-5.75216	C262, 4.356 Craigdarragh Road, Helen’s Bay
+set	14ft	NI Bridge - 14ft	bridge
+at	54.2651	-6.3634	C228, 209, Drumantine Road
+set	14ft 1in	NI Bridge - 14ft 1in	bridge
+at	54.44844	-6.39155	U/C, 40960 Central Way office carpark, Portadown
+set	14ft 3in	NI Bridge - 14ft 3in	bridge
+at	54.58428	-5.95219	U804, 20250 Donegal Avenue, Belfast
+at	54.07301	-6.3831	U5444, 1.162 Kilnasaggart Road, Jonesborough
+at	54.99052	-7.31796	A40, 30007 Foyle Road, Londonderry
+at	54.99052	-7.31796	A2, 30007 Lower Deck, Craigavon Bridge, Londonderry
+at	54.98981	-7.31577	A2, 30008 Victoria Slip Road, Londonderry
+at	54.98981	-7.31577	A2, 30008 Victoria Underpass, Londonderry
+at	54.70479	-6.18997	A26, 5.073 Oldstone Road, Muckamore
+set	14ft 6in	NI Bridge - 14ft 6in	bridge
+at	55.13774	-6.66712	A2, 10.189A Millburn Road, Coleraine
+at	54.64287	-5.83668	U8109, 4.332 The Esplanade, Holywood
+at	54.64669	-5.81843	U8100, 4.336 Seapark Road, Holywood
+at	54.52013	-6.12565	U2054, 11.007 Brookmount Road, Lisburn
+at	54.99703	-7.31988	C578, none, Shipquay Gate, Shipquay Street
+at	55.19688	-6.65945	A2, 9.262 Dhu Varren, Portrush
+set	14ft 9in	NI Bridge - 14ft 9in	bridge
+at	54.70099	-5.87105	B90, 6.416 Station Road, Greenisland
+set	15ft	NI Bridge - 15ft	bridge
+at	54.5971	-5.91756	U643, 3.315 Laganbank Road, Belfast
+at	54.58428	-5.95219	U804, 20250 Fane Street, Belfast
+set	15ft 3in	NI Bridge - 15ft 3in	bridge
+at	54.59566	-5.91702	U643, 20124 May's Meadows, Belfast
+at	54.99464	-7.32014	C578, none, Ferryquay Gate, Ferryquay Street Londonderry
+set	15ft 6in	NI Bridge - 15ft 6in	bridge
+at	54.41457	-6.16036	A1, 41336 Belfast Road (A1/B2 offslip), Dromore
+at	54.1819	-6.36131	U5221, 1.191 Carnagat Road, Newry
+set	15ft 9in	NI Bridge - 15ft 9in	bridge
+at	54.6006	-5.91822	U824, 20174 Station Street, Belfast
+at	54.24293	-6.37302	A27, 1.2, Tandragee Rd
+at	54.49372	-6.64764	U1020, 40297 Annaghbeg Road, Tamnamore
+set	16ft	NI Bridge - 16ft	bridge
+at	54.74986	-5.98926	B95, 20038 Green Road, Ballyclare
+at	54.86359	-6.28367	A42, 7.119 Galgorm Road, Ballymena
+at	54.8611	-6.27938	U2214, 7.115 Railway Street, Ballymena
+at	54.15198	-6.34607	A1, 1.184 Dublin Road, Newry

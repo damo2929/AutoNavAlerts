@@ -10,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * DESIGN.md §8.4a "Limit changes ahead" edges beyond `LimitAnnouncerTest`: the lead boundary (distance ≤
- * max(300 m, speed × 12 s)), what counts as the same change (same limit within 200 m), [LimitAnnouncer.reset],
+ * DESIGN.md §8.4a "Limit changes ahead" edges beyond `LimitAnnouncerTest`: the lead boundary (a camera's
+ * 1st alert distance, never under 300 m), what counts as the same change (same limit within 200 m), [LimitAnnouncer.reset],
  * the projection and the spoken words for every usual UK limit.
  */
 class LimitAnnouncerEdgeTest {
@@ -19,12 +19,12 @@ class LimitAnnouncerEdgeTest {
     private val lon = -1.47
 
     @Test fun theLeadIsInclusive() {
-        assertTrue(LimitAnnouncer().shouldAnnounce(30, 300.0, lat, lon, 10.0, 0.0))
-        assertFalse(LimitAnnouncer().shouldAnnounce(30, 300.5, lat, lon, 10.0, 0.0))
-        // 30 m/s × 12 s = 360 m.
-        assertTrue(LimitAnnouncer().shouldAnnounce(70, 360.0, lat, lon, 30.0, 0.0))
-        assertFalse(LimitAnnouncer().shouldAnnounce(70, 361.0, lat, lon, 30.0, 0.0))
-        // Standing still: the 300 m floor (but B16 blocks announcements while parked).
+        assertTrue(LimitAnnouncer().shouldAnnounce(30, 200.0, lat, lon, 10.0, 0.0))
+        assertFalse(LimitAnnouncer().shouldAnnounce(30, 200.5, lat, lon, 10.0, 0.0))
+        // 30 m/s × 20 s = 600 m.
+        assertTrue(LimitAnnouncer().shouldAnnounce(70, 600.0, lat, lon, 30.0, 0.0))
+        assertFalse(LimitAnnouncer().shouldAnnounce(70, 601.0, lat, lon, 30.0, 0.0))
+        // Standing still: never (B16).
         assertFalse(LimitAnnouncer().shouldAnnounce(20, 250.0, lat, lon, 0.0, 0.0))
     }
 
@@ -32,7 +32,7 @@ class LimitAnnouncerEdgeTest {
         val a = LimitAnnouncer()
         assertFalse(a.shouldAnnounce(30, 500.0, lat, lon, 10.0, 0.0))
         // Closer now: still the first time it's said.
-        assertTrue(a.shouldAnnounce(30, 290.0, lat, lon, 10.0, 0.0))
+        assertTrue(a.shouldAnnounce(30, 190.0, lat, lon, 10.0, 0.0))
     }
 
     @Test fun aDifferentLimitAtTheSamePlaceIsAnnounced() {
@@ -47,11 +47,11 @@ class LimitAnnouncerEdgeTest {
     @Test fun sameLimitIsTheSameChangeUnder200mApart() {
         val a = LimitAnnouncer()
         val first = LimitAnnouncer.project(lat, lon, 0.0, 250.0)
-        assertTrue(a.shouldAnnounce(50, 250.0, lat, lon, 10.0, 0.0, first.first, first.second))
+        assertTrue(a.shouldAnnounce(50, 250.0, lat, lon, 13.0, 0.0, first.first, first.second))
         val near = LimitAnnouncer.project(first.first, first.second, 90.0, 190.0)
-        assertFalse(a.shouldAnnounce(50, 250.0, lat, lon, 10.0, 0.0, near.first, near.second))
+        assertFalse(a.shouldAnnounce(50, 250.0, lat, lon, 13.0, 0.0, near.first, near.second))
         val far = LimitAnnouncer.project(first.first, first.second, 90.0, 210.0)
-        assertTrue(a.shouldAnnounce(50, 250.0, lat, lon, 10.0, 0.0, far.first, far.second))
+        assertTrue(a.shouldAnnounce(50, 250.0, lat, lon, 13.0, 0.0, far.first, far.second))
     }
 
     @Test fun resetForgetsTheLastAnnouncement() {
@@ -69,8 +69,8 @@ class LimitAnnouncerEdgeTest {
         assertFalse(a.shouldAnnounce(60, 200.0, lat, lon, 10.0, 0.0))
     }
 
-    @Test fun theThresholdsAreConstructorParameters() {
-        val a = LimitAnnouncer(minM = 100.0, leadS = 5.0, sameChangeM = 50.0)
+    @Test fun theThresholdsCanBeSet() {
+        val a = LimitAnnouncer(sameChangeM = 50.0).apply { leadS = 10.0 }
         assertFalse(a.shouldAnnounce(30, 150.0, lat, lon, 10.0, 0.0))
         assertTrue(a.shouldAnnounce(30, 100.0, lat, lon, 10.0, 0.0))
         // 60 m further on is a new change with a 50 m window.

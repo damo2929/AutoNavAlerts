@@ -19,7 +19,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Speaks the turn-by-turn directions through [NavTts] while the Navigation SDK's own voice is off,
+ * Speaks the turn-by-turn directions through [NavTts],
  * so the directions and the alerts are one voice, the phone's default (DESIGN.md §12.3, owner
  * 2026-10-23). [GuidancePrompter] (in `:core`, pure and tested) decides when and what: the
  * prepare prompt at clamp(speed × 30 s, 150 m, 2 km), the now prompt at clamp(speed × 5 s, 40 m,
@@ -85,7 +85,7 @@ class DirectionsSpeaker @Inject constructor(
                 log("say kind=${p.kind.name.lowercase()} step=${p.step} d=${d.toInt()} text=\"${p.text}\"")
                 // GUIDANCE kind at priority 80: above a camera's 1st and 2nd, below its PASSING; a newer direction
                 // replaces one still waiting under the same queue id (§12.3).
-                tts.speak(p.text, PRIORITY, DIRECTIONS_POI, chime = false, kind = AlertKind.GUIDANCE, distanceM = d, staleBelowM = p.staleBelowM)
+                tts.speak(p.text, PRIORITY, DIRECTIONS_POI, kind = AlertKind.GUIDANCE, distanceM = d, staleBelowM = p.staleBelowM)
             }
         }
     }
@@ -102,7 +102,7 @@ class DirectionsSpeaker @Inject constructor(
     fun arrived() {
         if (!running) return
         log("say kind=arrived text=\"You have arrived\"")
-        tts.speak("You have arrived", PRIORITY, DIRECTIONS_POI, chime = false, kind = AlertKind.GUIDANCE)
+        tts.speak("You have arrived", PRIORITY, DIRECTIONS_POI, kind = AlertKind.GUIDANCE)
     }
 
     /** A `Directions …` line in debug-nav (§12.3, §15.5). */

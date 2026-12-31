@@ -70,8 +70,8 @@ class NavTts @Inject constructor(
 ) {
     private val _healthy = MutableStateFlow(true)
     /**
-     * False once the engine failed to start or speech fell back to the chime: the directions then go
-     * back to the Navigation SDK's own voice for the rest of the route (DESIGN.md §12.3); true when ready.
+     * False once the engine failed to start or speech fell back to the chime: the turn card
+     * still shows the directions (DESIGN.md §12.3); true when ready.
      */
     val healthy: StateFlow<Boolean> = _healthy
 
@@ -113,7 +113,7 @@ class NavTts @Inject constructor(
     private var initAttempts = 0
     /** Consecutive engine errors; two in a row restart the engine (a dead TTS service). */
     private var engineErrors = 0
-    /** One tone generator for the chime and the fallback beep, made on first use. */
+    /** One tone generator for the fallback beep, made on first use. */
     private var tone: ToneGenerator? = null
 
     private val _records = MutableStateFlow<List<Record>>(emptyList())
@@ -253,26 +253,25 @@ class NavTts @Inject constructor(
      * Queue speech. [kind], [distanceM] and [staleBelowM] drive the policy: a later stage for the
      * same POI replaces a waiting one; a waiting FIRST/SECOND isn't spoken once the car is closer
      * than [staleBelowM]; PASSING is never dropped, and it stops anything less that is being said and
-     * is spoken at once (owner, 2026-12-24; [SpeechScheduler.cutIn]). The 4-argument form (a limit announcement, the
+     * is spoken at once (owner, 2026-12-24; [SpeechScheduler.cutIn]). The short form (a limit announcement, the
      * phone's test button) is a FIRST with no staleness.
      *
-     * Parameters: [priority] is the queue order (PASSING ≥ 100 also gets the chime when it's on, §12.3;
+     * Parameters: [priority] is the queue order (PASSING 100, §12.3;
      * GUIDANCE 80; a limit change and FIRST/SECOND lower); [poiId] groups stages of one camera (directions
      * are -2, limit changes -1); [distanceM] and [staleBelowM] in metres; [cardId] the alert's card, if it
      * has one, for [cardListener]. Any thread.
      */
     fun speak(
-        text: String, priority: Int, poiId: Long, chime: Boolean,
+        text: String, priority: Int, poiId: Long,
         kind: AlertKind = AlertKind.FIRST, distanceM: Double = 0.0, staleBelowM: Double? = null,
         cardId: Long? = null,
     ) {
         main.post {
             warmUp()
             val now = now()
-            val u = Utterance(nextId++, poiId, kind, text, priority, distanceM, staleBelowM, chime, now, cardId)
+            val u = Utterance(nextId++, poiId, kind, text, priority, distanceM, staleBelowM, now, cardId)
             scheduler.offer(u, now, muted = false).filterIsInstance<Decision.Queued>().forEach { log("queued $kind poi=$poiId pri=$priority d=${distanceM.toInt()} queue=${scheduler.waiting.size}") }
-            // The audio focus is kept: the PASSING is spoken straight away. A chime still pending for what
-            // was cut off finds another utterance current and says nothing.
+            // The audio focus is kept: the PASSING is spoken straight away.
             if (scheduler.cutIn(u, now, requeueId = nextId) != null) {
                 nextId++
                 runCatching { tts?.stop() }
@@ -301,7 +300,7 @@ class NavTts @Inject constructor(
     fun recordMuted(poiId: Long, kind: AlertKind, text: String = "", distanceM: Double = 0.0) {
         main.post {
             val now = now()
-            scheduler.offer(Utterance(nextId++, poiId, kind, text, 0, distanceM, null, false, now), now, muted = true)
+            scheduler.offer(Utterance(nextId++, poiId, kind, text, 0, distanceM, null, now), now, muted = true)
             syncRecords()
         }
     }
@@ -399,8 +398,7 @@ class NavTts @Inject constructor(
     }
 
     /**
-     * Hands [u] to the engine: focus first (recorded either way), the chime when asked (180 ms, with
-     * 250 ms before the words so they don't overlap it), then `speak()` with QUEUE_FLUSH, since the
+     * Hands [u] to the engine: focus first (recorded either way), then `speak()` with QUEUE_FLUSH, since the
      * scheduler is the only queue. [waitedMs] is how long it waited, for the log and the STAGE line.
      */
     private fun start(u: Utterance, waitedMs: Long) {
@@ -409,19 +407,18 @@ class NavTts @Inject constructor(
         val granted = requestFocus()
         scheduler.onFocus(u, granted, now())
         if (!granted) log("focus=denied ${u.kind} poi=${u.poiId}")
-        if (u.chime) beep(180)
-        main.postDelayed({
-            if (current?.id != u.id) return@postDelayed
+        main.post {
+            if (current?.id != u.id) return@post
             val r = runCatching { engine.speak(u.text, TextToSpeech.QUEUE_FLUSH, null, engineId(u)) }.getOrDefault(TextToSpeech.ERROR)
             if (r != TextToSpeech.SUCCESS) engineError(u, r) else { engineErrors = 0; scheduleWatchdog() }
-        }, if (u.chime) 250L else 0L)
+        }
         scheduleWatchdog()
     }
 
     /**
      * A failed `speak()` or an `onError` for [u] (§12.3 Errors): the scheduler says retry once, then
-     * fall back to the chime; [healthy] goes false on the fallback, which hands the directions back
-     * to the SDK's voice (`GuidanceController`).
+     * fall back to the chime; [healthy] goes false on the fallback, and the directions
+     * are then only on the turn card (`GuidanceController`).
      */
     private fun engineError(u: Utterance, code: Int) {
         stopWatchdog()

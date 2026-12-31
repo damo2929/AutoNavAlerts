@@ -32,3 +32,9 @@ tasks.test {
     environment("OV2_POI_ZIP", System.getenv("OV2_POI_ZIP") ?: "")
     testLogging { showStandardStreams = true }
 }
+
+// tools/osm-cameras.py runs this: the app's own reading of OpenStreetMap's cameras (DESIGN.md §6.8), for the list that comes with it.
+tasks.register<JavaExec>("osmCameras") {
+    classpath = sourceSets["testFixtures"].runtimeClasspath
+    mainClass = "io.autonav.alerts.core.poi.importers.OsmCamerasTool"
+}

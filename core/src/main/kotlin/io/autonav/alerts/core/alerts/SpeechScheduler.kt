@@ -17,7 +17,7 @@ import kotlin.math.min
  * [onWatchdog] (see [Config.watchdogBaseMs]), though one the engine still calls speaking is given
  * longer by [extendWhileSpeaking], up to [Config.watchdogCapMs]; an engine error is retried once,
  * then the caller falls back to the chime and banner. Ours is the only voice on the guidance
- * channel (the Navigation SDK's is off while we speak the directions, DESIGN.md §12.3), so nothing
+ * channel (DESIGN.md §12.3), so nothing
  * waits behind another speaker. Every decision goes into a 50-entry [records] ring. Directions
  * (GUIDANCE, §12.3): a newer one replaces one waiting, they go stale by distance like a stage, and
  * mute never touches them (it is the alerts' control).
@@ -49,7 +49,7 @@ class SpeechScheduler(val config: Config = Config()) {
     /**
      * One thing to say. [id] is unique per utterance (the TTS utterance id); [poiId] groups the stages
      * of one camera (directions are −2, limit changes −1, as `NavTts` sets them); [priority] is the engine's (§12.3);
-     * [distanceM] the distance when queued; [chime] whether the earcon plays first; [queuedMs] when it
+     * [distanceM] the distance when queued; [queuedMs] when it
      * was offered, for the waited time written back onto the STAGE line.
      */
     data class Utterance(
@@ -61,7 +61,6 @@ class SpeechScheduler(val config: Config = Config()) {
         val distanceM: Double,
         /** FIRST/SECOND only: not worth saying once the car is closer than this. */
         val staleBelowM: Double?,
-        val chime: Boolean,
         val queuedMs: Long,
         /** The alert card these words belong to (§12.1: the cards follow the voice), or null for speech with no card. */
         val cardId: Long? = null,

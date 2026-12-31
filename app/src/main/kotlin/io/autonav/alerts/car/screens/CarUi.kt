@@ -99,8 +99,8 @@ object CarUi {
     fun PlaceEntity.toDestination(): Destination = Destination(name, lat, lon, placeId)
 
     /**
-     * A tapped contact address (§8.3): located now (the 90-day cache, else one Places Text Search billed to the
-     * user's own key; never the whole address book), then the route preview; several matches go to [onChoose];
+     * A tapped contact address (§8.3): located now (the 90-day cache, else one Mapbox search on the
+     * user's own account; never the whole address book), then the route preview; several matches go to [onChoose];
      * none gives a toast. Shared by `SearchScreen` and `ContactsScreen`, which differ only in [onChoose].
      */
     fun pickContact(screen: Screen, session: CarScreenHost, c: ContactAddress, onChoose: (List<SearchHit>) -> Unit) {

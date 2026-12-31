@@ -4,7 +4,6 @@
 package io.autonav.alerts.core.geo
 
 import io.autonav.alerts.core.alerts.Units
-import io.autonav.alerts.core.osm.NorthernIreland
 
 /**
  * The units of the country the car is in (DESIGN.md §13.5, owner 2026-12-30: "speed units should be worked out from the

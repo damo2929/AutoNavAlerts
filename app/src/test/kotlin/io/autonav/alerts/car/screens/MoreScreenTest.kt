@@ -28,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import io.autonav.alerts.testing.setPrivate
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
  * The More screen as the host receives it (DESIGN.md §8 screen table and "Hard rule: no shake", §12.1, §12.3):
  * its five rows, mute only where the map has no button for it, the live Alerts
  * and GPS lines, and above all the ticker that re-sends the template only when a live line changed and only while
- * the screen is showing (hard rule 3), and the settings collector that re-sends only for mute or satellite.
+ * the screen is showing (hard rule 3), and the settings collector that re-sends only for mute.
  * Robolectric main looper; the ticker's `delay` runs on the looper's clock.
  */
 @RunWith(AndroidJUnit4::class)
@@ -67,15 +68,15 @@ class MoreScreenTest {
     }
 
     /** Five, and never six: from six the host slides the whole list on every live change (hard rule 3, DESIGN.md §8). */
-    @Test fun fiveRowsWithTheViewFirst() {
+    @Test fun fiveRowsAndNoSatellite() {
         val (s, _) = open()
-        assertEquals(listOf("Change to satellite view", "POI layers", "Route options", "Alerts", "GPS"), s.rows().map { it.titleText })
+        assertEquals(listOf("POI layers", "Route options", "Save current zoom as default", "Alerts", "GPS"), s.rows().map { it.titleText })
     }
 
     @Test fun eachRowHasItsIconAndOnlyGpsIsTextOnly() {
         val (s, _) = open()
         assertEquals(
-            listOf(R.drawable.ic_action_satellite, R.drawable.ic_action_layers, R.drawable.ic_action_navigate, R.drawable.ic_action_volume_on, 0),
+            listOf(R.drawable.ic_action_layers, R.drawable.ic_action_navigate, R.drawable.ic_action_zoom_in, R.drawable.ic_action_volume_on, 0),
             s.rows().map { it.iconRes },
         )
         assertNull(s.rows().last().image)
@@ -83,7 +84,7 @@ class MoreScreenTest {
 
     @Test fun routeOptionsRowSaysWhatIsInside() {
         val (s, _) = open()
-        assertEquals(listOf("What to avoid"), s.rows()[2].lines)
+        assertEquals(listOf("What to avoid"), s.rows()[1].lines)
     }
 
     @Test fun gpsRowOnlyShowsData() {
@@ -92,12 +93,51 @@ class MoreScreenTest {
         s.rows().forEach { assertNull("${it.titleText} has no toggle", it.toggle) }
     }
 
+    /** This rig's head unit: a surface of [w] by [h], as the host offers it. */
+    private fun screen(w: Int, h: Int, dpi: Int = 160) = rig.host.surface.setPrivate("offered", androidx.car.app.SurfaceContainer(null, w, h, dpi))
+
+    /** Owner, 2026-12-31: "want it to save current zoom as default", "per car head unit" (§19.5a). */
+    @Test fun saveZoomKeepsWhatIsOnTheMapForThisCarAndGoesBackToIt() {
+        rig.root()
+        screen(800, 400)
+        rig.host.surface.setPrivate("followZoom", 15f)
+        val (s, _) = open()
+        assertEquals(listOf("Now 15 · default 17"), s.rows()[2].lines)
+        s.rows()[2].tap()
+        rig.awaitUntil { runBlocking { rig.deps.store.current() }.vehicles.zoom("800x400@160") == 15.0 }
+        rig.awaitUntil { rig.screens.screensRemoved.contains(s) }
+        val (again, _) = open()
+        rig.awaitUntil { again.rows()[2].lines == listOf("Now 15 · default 15") }
+        screen(1785, 690, 240)
+        assertEquals("another head unit", listOf("Now 15 · default 17"), again.rows()[2].lines)
+    }
+
+    /** Another car's zoom moves the map; the same one again leaves the driver's own + and − alone. */
+    @Test fun theMapStartsAtTheCarsOwnZoom() {
+        val map = rig.host.surface
+        val saved = io.autonav.alerts.settings.Vehicles("Car").withZoom("800x400@160", 14.5)
+        map.vehicles = saved
+        assertEquals("no screen yet", 17.0, map.shownZoom, 0.0)
+        map.onSurfaceAvailable(androidx.car.app.SurfaceContainer(null, 800, 400, 160))
+        assertEquals(14.5, map.shownZoom, 0.0)
+        map.setPrivate("followZoom", 16f)
+        map.vehicles = saved.copy(heights = mapOf("Car" to 160))
+        assertEquals("something else changed", 16.0, map.shownZoom, 0.0)
+        map.vehicles = saved.copy(current = "Van")
+        assertEquals("another car", 17.0, map.shownZoom, 0.0)
+    }
+
+    @Test fun aCarWithTheMuteRowHasNoZoomRowSoItNeverHasSix() {
+        oldCar()
+        assertEquals(listOf("POI layers", "Mute alerts for 30 min", "Route options", "Alerts", "GPS"), open().first.rows().map { it.titleText })
+    }
+
     @Test fun mutedShowsUnmuteWithTheSoundOnIcon() {
         oldCar()
         rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() + 600_000) }
         val (s, _) = open()
-        rig.awaitUntil { s.rows()[2].titleText == "Unmute alerts" }
-        val mute = s.rows()[2]
+        rig.awaitUntil { s.rows()[1].titleText == "Unmute alerts" }
+        val mute = s.rows()[1]
         assertEquals("Unmute alerts", mute.titleText)
         assertEquals(R.drawable.ic_action_volume_on, mute.iconRes)
     }
@@ -106,7 +146,7 @@ class MoreScreenTest {
         oldCar()
         rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() - 1_000) }
         val (s, _) = open()
-        assertEquals("Mute alerts for 30 min", s.rows()[2].titleText)
+        assertEquals("Mute alerts for 30 min", s.rows()[1].titleText)
     }
 
     @Test fun tappingMuteSilencesSpeechForThirtyMinutesAndResendsOnce() {
@@ -114,11 +154,11 @@ class MoreScreenTest {
         val (s, _) = open()
         val before = rig.invalidations(s)
         val t0 = System.currentTimeMillis()
-        s.rows()[2].tap()
+        s.rows()[1].tap()
         rig.awaitUntil { runBlocking { rig.deps.store.current() }.mutedUntilMs > 0 && rig.invalidations(s) > before }
         val until = runBlocking { rig.deps.store.current() }.mutedUntilMs
         assertTrue("about 30 min from the tap", until - t0 in 30 * 60_000L..30 * 60_000L + 5_000)
-        assertEquals("Unmute alerts", s.rows()[2].titleText)
+        assertEquals("Unmute alerts", s.rows()[1].titleText)
         rig.idle()
         // Found here: the settings collector sees the new mute before the tap's own coroutine does, so both
         // re-send, and the second template is identical to the first (a redundant re-send against hard rule 3).
@@ -132,24 +172,12 @@ class MoreScreenTest {
         oldCar()
         rig.settings { it.copy(mutedUntilMs = System.currentTimeMillis() + 600_000) }
         val (s, _) = open()
-        rig.awaitUntil { s.rows()[2].titleText == "Unmute alerts" }
-        s.rows()[2].tap()
+        rig.awaitUntil { s.rows()[1].titleText == "Unmute alerts" }
+        s.rows()[1].tap()
         rig.awaitUntil { runBlocking { rig.deps.store.current() }.mutedUntilMs == 0L }
-        rig.awaitUntil { s.rows()[2].titleText == "Mute alerts for 30 min" }
+        rig.awaitUntil { s.rows()[1].titleText == "Mute alerts for 30 min" }
         rig.idle()
-        assertEquals("Mute alerts for 30 min", s.rows()[2].titleText)
-    }
-
-    /** The first row names the view we are not on, switches to it and goes back to the map (owner, 2026-12-30). */
-    @Test fun theFirstRowSwitchesTheViewAndGoesBack() {
-        rig.settings { it.copy(satelliteMap = true) }
-        val (s, _) = open()
-        rig.awaitUntil { s.rows().first().titleText == "Change to map view" }
-        s.rows().first().tap()
-        rig.awaitUntil { !runBlocking { rig.deps.store.current() }.satelliteMap }
-        rig.awaitUntil { s.rows().first().titleText == "Change to satellite view" }
-        rig.idle()
-        assertEquals("Change to satellite view", s.rows().first().titleText)
+        assertEquals("Mute alerts for 30 min", s.rows()[1].titleText)
     }
 
     @Test fun aMuteResendsNothingWhereItIsNotShown() {

@@ -23,7 +23,7 @@ class MapboxRoutesTest {
         val o = options()
         assertEquals("driving-traffic", o.profile())
         assertEquals(listOf(-1.5 to 52.5, -1.4 to 52.6), o.coordinatesList().map { it.longitude() to it.latitude() })
-        assertEquals("toll", o.exclude())
+        assertEquals("toll,unpaved", o.exclude())
         assertEquals("metres, the safety height already in it", 1.71, o.maxHeight()!!, 1e-9)
         assertEquals(true, o.alternatives())
         assertEquals("one instruction a roundabout", false, o.roundaboutExits())
@@ -31,21 +31,21 @@ class MapboxRoutesTest {
         assertTrue("for the row's delay and queue", o.annotationsList()!!.containsAll(listOf("freeflow_speed", "congestion_numeric")))
     }
 
-    @Test fun whatIsNotSetIsNotSent() {
+    @Test fun whatIsNotSetIsNotSentButUnpavedRoadsAreAlwaysAvoided() {
         val o = options(heading = null, choices = emptySet(), height = null)
-        assertNull(o.exclude()); assertNull(o.include()); assertNull(o.maxHeight()); assertNull(o.bearings())
+        assertEquals("unpaved", o.exclude()); assertNull(o.include()); assertNull(o.maxHeight()); assertNull(o.bearings())
     }
 
     /** Every one Mapbox lists for live traffic, by its own name (DESIGN.md §19.6). */
     @Test fun everyRouteOptionIsSent() {
         val o = options(choices = RouteOption.entries.toSet())
-        assertEquals("toll,motorway,ferry,tunnel,unpaved,cash_only_tolls,country_border,state_border", o.exclude())
+        assertEquals("toll,motorway,ferry,tunnel,cash_only_tolls,country_border,state_border,unpaved", o.exclude())
         assertEquals("hov2,hov3,hot", o.include())
     }
 
     @Test fun eachPageFitsTheCarsSixRows() {
         assertEquals(6, RouteOption.FIRST_PAGE.size + 1)
-        assertEquals(6, RouteOption.SECOND_PAGE.size)
+        assertEquals(5, RouteOption.SECOND_PAGE.size)
         assertEquals(RouteOption.entries, RouteOption.FIRST_PAGE + RouteOption.SECOND_PAGE)
     }
 
@@ -54,7 +54,7 @@ class MapboxRoutesTest {
     /** The reroute, and the second try when no road is high enough. */
     @Test fun aRerouteTakesTheChoicesAsTheyAreNow() {
         val again = options().driver(choices = emptySet(), heightCm = null)
-        assertNull(again.maxHeight()); assertNull(again.exclude())
+        assertNull(again.maxHeight()); assertEquals("unpaved", again.exclude())
         assertEquals("the rest stays", options().annotations(), again.annotations())
     }
 
@@ -83,6 +83,9 @@ class MapboxRoutesTest {
         assertEquals(RouteInfo(500, 2_000, freeFlowSeconds = 200, firstJamMeters = 1_000, description = "A999, B999"), i)
         assertEquals(Traffic.HEAVY, i.traffic)
         assertEquals(5, i.delayMinutes)
+        val offline = RouteInfo.of(r, live = false)
+        assertEquals("worked out without signal: no word about traffic", RouteInfo(500, 2_000, description = "A999, B999"), offline)
+        assertEquals(Traffic.UNKNOWN, offline.traffic)
     }
 
     @Test fun aRouteWithNoSuchDataSaysSo() {

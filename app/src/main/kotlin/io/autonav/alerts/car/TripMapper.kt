@@ -21,7 +21,7 @@ import io.autonav.alerts.nav.LaneInfo
 import io.autonav.alerts.nav.NavInfo
 import io.autonav.alerts.nav.StepInfo
 import java.util.TimeZone
-import io.autonav.alerts.nav.TurnType as Sdk
+import io.autonav.alerts.nav.TurnType
 
 /**
  * Our turn-by-turn model ([NavInfo], §19.6) → Car App Library `Trip` for the instrument cluster and the rail (DESIGN.md
@@ -153,58 +153,58 @@ class TripMapper(private val carContext: CarContext, private val imperial: Boole
         private val ROUNDABOUT_WITH_EXIT = setOf(Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW, Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW)
 
         /**
-         * The Car App Library manoeuvre type for a Navigation SDK manoeuvre code [m]. The host's set
-         * is smaller than the SDK's, so the sharp and U-turn off-ramps fold into the plain off-ramp
+         * The Car App Library manoeuvre type for one of our [TurnType] codes [m] (§19.6). The host's set
+         * is smaller than ours, so the sharp and U-turn off-ramps fold into the plain off-ramp
          * of their side, and every roundabout entry folds into enter-and-exit for its direction (the
          * exit number carries the detail). Anything unmapped is `TYPE_UNKNOWN`, which the host
-         * still draws with the SDK's bitmap.
+         * still draws with our picture.
          */
         fun maneuverType(m: Int): Int = when (m) {
-            Sdk.DEPART -> Maneuver.TYPE_DEPART
-            Sdk.DESTINATION -> Maneuver.TYPE_DESTINATION
-            Sdk.DESTINATION_LEFT -> Maneuver.TYPE_DESTINATION_LEFT
-            Sdk.DESTINATION_RIGHT -> Maneuver.TYPE_DESTINATION_RIGHT
-            Sdk.STRAIGHT -> Maneuver.TYPE_STRAIGHT
-            Sdk.TURN_LEFT -> Maneuver.TYPE_TURN_NORMAL_LEFT
-            Sdk.TURN_RIGHT -> Maneuver.TYPE_TURN_NORMAL_RIGHT
-            Sdk.TURN_KEEP_LEFT -> Maneuver.TYPE_KEEP_LEFT
-            Sdk.TURN_KEEP_RIGHT -> Maneuver.TYPE_KEEP_RIGHT
-            Sdk.TURN_SLIGHT_LEFT -> Maneuver.TYPE_TURN_SLIGHT_LEFT
-            Sdk.TURN_SLIGHT_RIGHT -> Maneuver.TYPE_TURN_SLIGHT_RIGHT
-            Sdk.TURN_SHARP_LEFT -> Maneuver.TYPE_TURN_SHARP_LEFT
-            Sdk.TURN_SHARP_RIGHT -> Maneuver.TYPE_TURN_SHARP_RIGHT
-            Sdk.TURN_U_TURN_CLOCKWISE -> Maneuver.TYPE_U_TURN_RIGHT
-            Sdk.TURN_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_U_TURN_LEFT
-            Sdk.MERGE_LEFT -> Maneuver.TYPE_MERGE_LEFT
-            Sdk.MERGE_RIGHT -> Maneuver.TYPE_MERGE_RIGHT
-            Sdk.MERGE_UNSPECIFIED -> Maneuver.TYPE_MERGE_SIDE_UNSPECIFIED
-            Sdk.FORK_LEFT -> Maneuver.TYPE_FORK_LEFT
-            Sdk.FORK_RIGHT -> Maneuver.TYPE_FORK_RIGHT
-            Sdk.ON_RAMP_LEFT, Sdk.ON_RAMP_KEEP_LEFT -> Maneuver.TYPE_ON_RAMP_NORMAL_LEFT
-            Sdk.ON_RAMP_RIGHT, Sdk.ON_RAMP_KEEP_RIGHT, Sdk.ON_RAMP_UNSPECIFIED -> Maneuver.TYPE_ON_RAMP_NORMAL_RIGHT
-            Sdk.ON_RAMP_SLIGHT_LEFT -> Maneuver.TYPE_ON_RAMP_SLIGHT_LEFT
-            Sdk.ON_RAMP_SLIGHT_RIGHT -> Maneuver.TYPE_ON_RAMP_SLIGHT_RIGHT
-            Sdk.ON_RAMP_SHARP_LEFT -> Maneuver.TYPE_ON_RAMP_SHARP_LEFT
-            Sdk.ON_RAMP_SHARP_RIGHT -> Maneuver.TYPE_ON_RAMP_SHARP_RIGHT
-            Sdk.ON_RAMP_U_TURN_CLOCKWISE -> Maneuver.TYPE_ON_RAMP_U_TURN_RIGHT
-            Sdk.ON_RAMP_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_ON_RAMP_U_TURN_LEFT
-            Sdk.OFF_RAMP_LEFT, Sdk.OFF_RAMP_KEEP_LEFT -> Maneuver.TYPE_OFF_RAMP_NORMAL_LEFT
-            Sdk.OFF_RAMP_RIGHT, Sdk.OFF_RAMP_KEEP_RIGHT, Sdk.OFF_RAMP_UNSPECIFIED -> Maneuver.TYPE_OFF_RAMP_NORMAL_RIGHT
-            Sdk.OFF_RAMP_SLIGHT_LEFT -> Maneuver.TYPE_OFF_RAMP_SLIGHT_LEFT
-            Sdk.OFF_RAMP_SLIGHT_RIGHT -> Maneuver.TYPE_OFF_RAMP_SLIGHT_RIGHT
-            Sdk.OFF_RAMP_SHARP_LEFT, Sdk.OFF_RAMP_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_OFF_RAMP_NORMAL_LEFT
-            Sdk.OFF_RAMP_SHARP_RIGHT, Sdk.OFF_RAMP_U_TURN_CLOCKWISE -> Maneuver.TYPE_OFF_RAMP_NORMAL_RIGHT
-            Sdk.ROUNDABOUT_CLOCKWISE, Sdk.ROUNDABOUT_STRAIGHT_CLOCKWISE, Sdk.ROUNDABOUT_LEFT_CLOCKWISE, Sdk.ROUNDABOUT_RIGHT_CLOCKWISE,
-            Sdk.ROUNDABOUT_SLIGHT_LEFT_CLOCKWISE, Sdk.ROUNDABOUT_SLIGHT_RIGHT_CLOCKWISE, Sdk.ROUNDABOUT_SHARP_LEFT_CLOCKWISE,
-            Sdk.ROUNDABOUT_SHARP_RIGHT_CLOCKWISE, Sdk.ROUNDABOUT_U_TURN_CLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW
-            Sdk.ROUNDABOUT_COUNTERCLOCKWISE, Sdk.ROUNDABOUT_STRAIGHT_COUNTERCLOCKWISE, Sdk.ROUNDABOUT_LEFT_COUNTERCLOCKWISE, Sdk.ROUNDABOUT_RIGHT_COUNTERCLOCKWISE,
-            Sdk.ROUNDABOUT_SLIGHT_LEFT_COUNTERCLOCKWISE, Sdk.ROUNDABOUT_SLIGHT_RIGHT_COUNTERCLOCKWISE, Sdk.ROUNDABOUT_SHARP_LEFT_COUNTERCLOCKWISE,
-            Sdk.ROUNDABOUT_SHARP_RIGHT_COUNTERCLOCKWISE, Sdk.ROUNDABOUT_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW
-            Sdk.ROUNDABOUT_EXIT_CLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_EXIT_CW
-            Sdk.ROUNDABOUT_EXIT_COUNTERCLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_EXIT_CCW
-            Sdk.FERRY_BOAT -> Maneuver.TYPE_FERRY_BOAT
-            Sdk.FERRY_TRAIN -> Maneuver.TYPE_FERRY_TRAIN
-            Sdk.NAME_CHANGE -> Maneuver.TYPE_NAME_CHANGE
+            TurnType.DEPART -> Maneuver.TYPE_DEPART
+            TurnType.DESTINATION -> Maneuver.TYPE_DESTINATION
+            TurnType.DESTINATION_LEFT -> Maneuver.TYPE_DESTINATION_LEFT
+            TurnType.DESTINATION_RIGHT -> Maneuver.TYPE_DESTINATION_RIGHT
+            TurnType.STRAIGHT -> Maneuver.TYPE_STRAIGHT
+            TurnType.TURN_LEFT -> Maneuver.TYPE_TURN_NORMAL_LEFT
+            TurnType.TURN_RIGHT -> Maneuver.TYPE_TURN_NORMAL_RIGHT
+            TurnType.TURN_KEEP_LEFT -> Maneuver.TYPE_KEEP_LEFT
+            TurnType.TURN_KEEP_RIGHT -> Maneuver.TYPE_KEEP_RIGHT
+            TurnType.TURN_SLIGHT_LEFT -> Maneuver.TYPE_TURN_SLIGHT_LEFT
+            TurnType.TURN_SLIGHT_RIGHT -> Maneuver.TYPE_TURN_SLIGHT_RIGHT
+            TurnType.TURN_SHARP_LEFT -> Maneuver.TYPE_TURN_SHARP_LEFT
+            TurnType.TURN_SHARP_RIGHT -> Maneuver.TYPE_TURN_SHARP_RIGHT
+            TurnType.TURN_U_TURN_CLOCKWISE -> Maneuver.TYPE_U_TURN_RIGHT
+            TurnType.TURN_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_U_TURN_LEFT
+            TurnType.MERGE_LEFT -> Maneuver.TYPE_MERGE_LEFT
+            TurnType.MERGE_RIGHT -> Maneuver.TYPE_MERGE_RIGHT
+            TurnType.MERGE_UNSPECIFIED -> Maneuver.TYPE_MERGE_SIDE_UNSPECIFIED
+            TurnType.FORK_LEFT -> Maneuver.TYPE_FORK_LEFT
+            TurnType.FORK_RIGHT -> Maneuver.TYPE_FORK_RIGHT
+            TurnType.ON_RAMP_LEFT, TurnType.ON_RAMP_KEEP_LEFT -> Maneuver.TYPE_ON_RAMP_NORMAL_LEFT
+            TurnType.ON_RAMP_RIGHT, TurnType.ON_RAMP_KEEP_RIGHT, TurnType.ON_RAMP_UNSPECIFIED -> Maneuver.TYPE_ON_RAMP_NORMAL_RIGHT
+            TurnType.ON_RAMP_SLIGHT_LEFT -> Maneuver.TYPE_ON_RAMP_SLIGHT_LEFT
+            TurnType.ON_RAMP_SLIGHT_RIGHT -> Maneuver.TYPE_ON_RAMP_SLIGHT_RIGHT
+            TurnType.ON_RAMP_SHARP_LEFT -> Maneuver.TYPE_ON_RAMP_SHARP_LEFT
+            TurnType.ON_RAMP_SHARP_RIGHT -> Maneuver.TYPE_ON_RAMP_SHARP_RIGHT
+            TurnType.ON_RAMP_U_TURN_CLOCKWISE -> Maneuver.TYPE_ON_RAMP_U_TURN_RIGHT
+            TurnType.ON_RAMP_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_ON_RAMP_U_TURN_LEFT
+            TurnType.OFF_RAMP_LEFT, TurnType.OFF_RAMP_KEEP_LEFT -> Maneuver.TYPE_OFF_RAMP_NORMAL_LEFT
+            TurnType.OFF_RAMP_RIGHT, TurnType.OFF_RAMP_KEEP_RIGHT, TurnType.OFF_RAMP_UNSPECIFIED -> Maneuver.TYPE_OFF_RAMP_NORMAL_RIGHT
+            TurnType.OFF_RAMP_SLIGHT_LEFT -> Maneuver.TYPE_OFF_RAMP_SLIGHT_LEFT
+            TurnType.OFF_RAMP_SLIGHT_RIGHT -> Maneuver.TYPE_OFF_RAMP_SLIGHT_RIGHT
+            TurnType.OFF_RAMP_SHARP_LEFT, TurnType.OFF_RAMP_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_OFF_RAMP_NORMAL_LEFT
+            TurnType.OFF_RAMP_SHARP_RIGHT, TurnType.OFF_RAMP_U_TURN_CLOCKWISE -> Maneuver.TYPE_OFF_RAMP_NORMAL_RIGHT
+            TurnType.ROUNDABOUT_CLOCKWISE, TurnType.ROUNDABOUT_STRAIGHT_CLOCKWISE, TurnType.ROUNDABOUT_LEFT_CLOCKWISE, TurnType.ROUNDABOUT_RIGHT_CLOCKWISE,
+            TurnType.ROUNDABOUT_SLIGHT_LEFT_CLOCKWISE, TurnType.ROUNDABOUT_SLIGHT_RIGHT_CLOCKWISE, TurnType.ROUNDABOUT_SHARP_LEFT_CLOCKWISE,
+            TurnType.ROUNDABOUT_SHARP_RIGHT_CLOCKWISE, TurnType.ROUNDABOUT_U_TURN_CLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW
+            TurnType.ROUNDABOUT_COUNTERCLOCKWISE, TurnType.ROUNDABOUT_STRAIGHT_COUNTERCLOCKWISE, TurnType.ROUNDABOUT_LEFT_COUNTERCLOCKWISE, TurnType.ROUNDABOUT_RIGHT_COUNTERCLOCKWISE,
+            TurnType.ROUNDABOUT_SLIGHT_LEFT_COUNTERCLOCKWISE, TurnType.ROUNDABOUT_SLIGHT_RIGHT_COUNTERCLOCKWISE, TurnType.ROUNDABOUT_SHARP_LEFT_COUNTERCLOCKWISE,
+            TurnType.ROUNDABOUT_SHARP_RIGHT_COUNTERCLOCKWISE, TurnType.ROUNDABOUT_U_TURN_COUNTERCLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW
+            TurnType.ROUNDABOUT_EXIT_CLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_EXIT_CW
+            TurnType.ROUNDABOUT_EXIT_COUNTERCLOCKWISE -> Maneuver.TYPE_ROUNDABOUT_EXIT_CCW
+            TurnType.FERRY_BOAT -> Maneuver.TYPE_FERRY_BOAT
+            TurnType.FERRY_TRAIN -> Maneuver.TYPE_FERRY_TRAIN
+            TurnType.NAME_CHANGE -> Maneuver.TYPE_NAME_CHANGE
             else -> Maneuver.TYPE_UNKNOWN
         }
     }

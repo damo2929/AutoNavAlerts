@@ -6,9 +6,10 @@
 # realism options, drives the car screen through the debug BenchReceiver where the scenario needs it,
 # and prints the TESTING.md rows and the debug-nav / alert-debug lines to look for (§7). The test
 # cameras are invented, on real roads near the A61 bench route (Clay Cross – Stretton – Higham) so
-# the OSM limits still apply: tools/scenarios/<name>.gpx, plus wrong-way.csv for the both-ways camera.
+# there are real limits to show: tools/scenarios/<name>.gpx, plus wrong-way.csv for the both-ways camera.
 # Import them on the phone's POIs tab first (the script pushes them to the emulator's Download folder).
 #
+#   tools/scenario.sh one-drive        # A16–A19, A22 in one drive of about 4 minutes, and says PASS or FAIL for each itself
 #   tools/scenario.sh parked-then-go   # A16, M20: park 60 s with noise, preview, Go, drive 4.9 km
 #   tools/scenario.sh bend-camera      # A17: a 90° bend with a camera 80 m past the apex, 30 then 50 mph, --noise 5
 #   tools/scenario.sh turn-in          # A17a: a camera down a side road: silent going past, three alerts once turned in
@@ -59,7 +60,8 @@ wait_drive() {
   while kill -0 "$pid" 2>/dev/null; do wait "$pid" 2>/dev/null || true; done
   rm -f "$LOGDIR/drive.pid"
 }
-stop_drive() { if [ -f "$LOGDIR/drive.pid" ]; then kill "$(cat "$LOGDIR/drive.pid")" 2>/dev/null || true; rm -f "$LOGDIR/drive.pid"; fi; }
+# Not after a dry run: it stopped the real drive that was going on beside it (2026-12-31).
+stop_drive() { [ -z "$DRY" ] || return 0; if [ -f "$LOGDIR/drive.pid" ]; then kill "$(cat "$LOGDIR/drive.pid")" 2>/dev/null || true; rm -f "$LOGDIR/drive.pid"; fi; }
 trap stop_drive EXIT
 trap 'stop_drive; exit 130' INT TERM   # Ctrl+C or kill stops drive.py too
 
@@ -277,7 +279,57 @@ EOF
   how_to_read
 }
 
+# Several scenarios' cameras on one drive (owner, 2026-12-31: "make multiple test use a single drive"). Marks each itself.
+one_drive() {
+  cat <<EOF
+== one-drive (TESTING.md A16-A19, A22, A27): parked 10 s, then the A61 southbound at 30 mph past the wrong-way, both-ways
+   and two-cameras cameras, down to 3 mph before the third of those, then left onto the B6014 past the bend-camera and turn-in ones.
+   No longer than the tests need: it starts 250 m before the first camera and ends 140 m after the last (an approach
+   is closed 100 m past). The head unit goes to night on the way; look at the pictures in $LOGDIR/one-drive/.
+   Not in it: straight on past the junction (turn-in), the way back north (wrong-way), the bend at 50 mph. ScenarioDrivesTest has them.
+EOF
+  local set; for set in wrong-way two-cameras bend-camera turn-in; do cameras "$set"; done
+  log_mark
+  # Slowing from 30 mph takes 60 m, so the crawl starts 125 m before the camera: at 3 mph the final alert is 46 m before it.
+  drive --via "-1.41522,53.16253;-1.40708,53.14233" --mph 30 --hold 10 --crawl-mph 3 --from "-1.41343,53.15380" --to "-1.41327,53.15303" --once
+  echo "… driving (about 4 minutes)"
+  if [ -z "$DRY" ] && [ -f "$LOGDIR/dhu.in" ]; then
+    mkdir -p "$LOGDIR/one-drive"
+    local n; tools/bench.sh dhu day
+    for n in $(seq -w 1 60); do
+      kill -0 "$(cat "$LOGDIR/drive.pid")" 2>/dev/null || break
+      [ "$n" != 22 ] || tools/bench.sh dhu night
+      tools/bench.sh dhu screenshot "$LOGDIR/one-drive/$n.png" >/dev/null; sleep 4
+    done
+    tools/bench.sh dhu day
+  fi
+  wait_drive
+  pause 20 "letting the log block flush for"
+  [ -n "$DRY" ] && return
+  local log bad=0; log=$(log_show alert-debug.log "${ALERT0:-0}" 'enter|stage [A-Z]+|suppressed|PASSED' | grep ' poi=' || true)
+  of() { grep -F "set=\"$1\"" <<<"$log" || true; }
+  # $1 = the test, $2 = what was found, $3 = what it should be
+  mark() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2, not $3"; bad=1; fi; }
+  all_three() { of "$1" | grep -cE 'PASSED .*FIRST d=.*SECOND d=.*PASSING d=[0-9]+ spoken' || true; }
+  first_seen() { of "$1" | grep -m1 ' enter ' | grep -oE ' d=[0-9]+' | tr -dc 0-9 || true; }
+  within() { local d; d=$(first_seen "$1"); [ -n "$d" ] && [ "$d" -le "$2" ] && echo yes || echo "first in scope at ${d:-no} m"; }
+  mark "parked: no alert standing still" "$(grep -cE 'stage [A-Z]+ .* spd=0\.' <<<"$log" || true)" 0
+  mark "wrong way: the camera facing the other way is silent" "$(of wrong-way | grep -cE 'stage [A-Z]+' || true)" 0
+  mark "wrong way: and its direction is the reason" "$(of wrong-way | grep -q 'suppressed reason=direction' && echo yes || echo no)" yes
+  mark "both ways: all three alerts" "$(all_three wrong-way-both)" 1
+  mark "two cameras, twice: all three alerts at each of the four" "$(all_three two-cameras)" 4
+  mark "crawl: a final alert at 3 mph" "$(of two-cameras | grep -cE 'stage PASSING .* spd=1\.' || true)" 1
+  mark "bend: silent until the turn" "$(within bend-camera 85)" yes
+  mark "bend: the final alert spoken" "$(of bend-camera | grep -cE 'PASSED .*PASSING d=[0-9]+ spoken' || true)" 1
+  mark "side road: silent until the turn" "$(within turn-in 460)" yes
+  mark "side road: all three alerts" "$(all_three turn-in)" 1
+  grep -E 'stage [A-Z]+|PASSED' <<<"$log" | cut -c1-260
+  [ $bad = 0 ] && echo "PASS one-drive" || echo "FAIL one-drive"
+  return $bad
+}
+
 case "${1:-}" in
+  one-drive) one_drive ;;
   parked-then-go) parked_then_go ;;
   bend-camera) bend_camera ;;
   turn-in) turn_in ;;
@@ -285,5 +337,5 @@ case "${1:-}" in
   crawl) crawl ;;
   two-cameras) two_cameras ;;
   handover) handover ;;
-  *) sed -n '12,18p' "$0"; exit 1 ;;
+  *) sed -n '12,19p' "$0"; exit 1 ;;
 esac

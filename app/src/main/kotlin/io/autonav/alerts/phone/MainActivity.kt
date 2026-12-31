@@ -42,7 +42,7 @@ import javax.inject.Inject
 
 /**
  * The phone app's one Activity (DESIGN.md §13; every setting in docs/SETTINGS.md): a Material 3
- * `Scaffold` with four bottom tabs, POIs · Cameras · Reports · Settings, each a composable in
+ * `Scaffold` with six bottom tabs, POIs · Cameras · Bridges · Zones · Reports · Settings, each a composable in
  * PhoneScreens.kt. There is no Setup tab: the setup steps are the first sections of Settings.
  *
  * Started by the launcher, and by the "N camera reports to check" notification with [EXTRA_TAB]
@@ -54,7 +54,7 @@ import javax.inject.Inject
  * composables stay plain functions.
  *
  * Camera reports are reviewed and sent from here, on the phone, and nowhere else (AGENTS.md §3.1
- * rule 8). No Maps or Navigation SDK call is made before a key is saved (rule 5): the Settings
+ * rule 8). No Mapbox call is made before a token is saved (rule 5): the Settings
  * tab's guards and `MapboxNav` see to that (DESIGN.md §19.7a).
  */
 @AndroidEntryPoint
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Scaffold(
                     bottomBar = {
-                        // The five tabs in DESIGN.md §13's order; the index is the TAB_* constant.
+                        // The six tabs in DESIGN.md §13's order; the index is the TAB_* constant.
                         NavigationBar {
                             TABS.forEachIndexed { i, t ->
                                 NavigationBarItem(
@@ -113,12 +113,14 @@ class MainActivity : ComponentActivity() {
         const val TAB_POIS = 0
         /** The Cameras tab (PocketGPSWorld and the camera sets). */
         const val TAB_CAMERAS = 1
-        /** The Bridges tab: PocketGPSWorld's low bridges (DESIGN.md §6.5). */
-        const val TAB_BRIDGES = 2
+        /** The Safety tab: the low bridges (DESIGN.md §6.5). */
+        const val TAB_SAFETY = 2
+        /** The Zones tab: its charging zones (DESIGN.md §6.6). */
+        const val TAB_ZONES = 3
         /** The Reports tab; the "N camera reports to check" notification opens this one (DESIGN.md §8.5). */
-        const val TAB_REPORTS = 3
+        const val TAB_REPORTS = 4
         /** The Settings tab, where setup lives too. */
-        const val TAB_SETTINGS = 4
+        const val TAB_SETTINGS = 5
         /** One bottom-bar tab: its label, icon and screen. */
         private class Tab(val label: String, val icon: Int, val screen: @Composable (MainActivity) -> Unit)
 
@@ -126,7 +128,8 @@ class MainActivity : ComponentActivity() {
         private val TABS = listOf(
             Tab("POIs", R.drawable.ic_action_layers) { PoiSetsScreen(it.deps) },
             Tab("Cameras", R.drawable.ic_action_report) { CameraDbScreen(it.deps) },
-            Tab("Bridges", R.drawable.ic_action_layers) { BridgesScreen(it.deps) },
+            Tab("Safety", R.drawable.ic_action_layers) { SafetyScreen(it.deps) },
+            Tab("Zones", R.drawable.ic_action_zone) { ZonesScreen(it.deps) },
             Tab("Reports", R.drawable.ic_action_place) { ReportsScreen(it, it.deps) },
             Tab("Settings", R.drawable.ic_action_more) { SettingsScreen(it, it.deps) },
         )
@@ -145,9 +148,11 @@ class PhoneDeps @Inject constructor(
     val mapboxNav: MapboxNav,
     /** POI sets and import (POIs and Cameras tabs; DESIGN.md §4, §5). */
     val pois: PoiRepository,
+    /** Whether a route is being driven: no POIs are imported meanwhile (DESIGN.md §6.2). */
+    val guidance: io.autonav.alerts.nav.GuidanceController,
     /** Built-in and user icons, as bitmaps for the set cards and the picker (DESIGN.md §7.1). */
     val icons: IconRepository,
-    /** PocketGPSWorld login and download (Cameras tab; DESIGN.md §6). */
+    /** PocketGPSWorld login (Settings tab) and download (Cameras tab; DESIGN.md §6). */
     val pgw: PgwClient,
     /** Sync now / Force re-download and the automatic update schedule (DESIGN.md §6.2). */
     val scheduler: PgwScheduler,
@@ -165,8 +170,6 @@ class PhoneDeps @Inject constructor(
     val contacts: io.autonav.alerts.contacts.ContactsSource,
     /** The connected car's own fuel type, shown beside the setting it overrides (DESIGN.md §10.6b). */
     val carData: io.autonav.alerts.nav.CarDataSource,
-    /** The OpenStreetMap limits download and its state (DESIGN.md §8.4a). */
-    val speedLimits: io.autonav.alerts.osm.SpeedLimitRepository,
     /** The two debug logs shown, saved and shared under Diagnostics (DESIGN.md §15.5). */
     val eventLog: io.autonav.alerts.diag.EventLog,
     /** The opt-in drive recorder: its latest CSV and recording state (DESIGN.md §15.5). */

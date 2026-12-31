@@ -24,7 +24,7 @@ class CameraReportSubmissionTest {
         CameraReportEntity(
             kind = kind, lat = lat, lon = lon, heading = heading, speedMps = 13f, accuracyM = null, road = null, speedLimit = 30,
             directionType = DirectionType.ONE_WAY, relatedPoiId = relatedPoiId, comment = comment, createdAt = 0L,
-            status = ReportStatus.QUEUED, limitSource = LimitSource.GOOGLE,
+            status = ReportStatus.QUEUED, limitSource = LimitSource.CAMERA,
         )
 
     @Test fun actionAndTypePerKind() {
@@ -55,9 +55,9 @@ class CameraReportSubmissionTest {
 
     @Test fun commentCarriesTheTranscriptAndTheTrailer() {
         val s = CameraReportRepository.toSubmission(report(ReportKind.WRONG_LIMIT, comment = " van on the bridge. "), "7")
-        assertEquals("van on the bridge. wrong limit. Reported via AutoNavAlerts; heading 274°; limit from Google", s.comments)
+        assertEquals("van on the bridge. wrong limit. Reported via AutoNavAlerts; heading 274°", s.comments)
         val mobile = CameraReportRepository.toSubmission(report(ReportKind.MOBILE_SEEN, relatedPoiId = 5L, heading = null))
-        assertEquals("Mobile seen again at a known site. Reported via AutoNavAlerts; limit from Google", mobile.comments)
+        assertEquals("Mobile seen again at a known site. Reported via AutoNavAlerts", mobile.comments)
         assertEquals(274, s.heading)
         assertNull(mobile.heading)
         assertEquals(30, s.speed)

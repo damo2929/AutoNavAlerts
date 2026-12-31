@@ -23,15 +23,14 @@ import kotlinx.coroutines.launch
  * spinner, not a stale turn), and `navigationEnded()` when guidance stops. The current and next
  * step go in the trip ([TripMapper.trip]); each update is sampled into `debug-nav` every 5 s.
  *
- * What the host does with the trip (§9.3, §12.4): the travel-estimate card at the bottom left of
- * our map, with Google's X on it (the one stop on the car screen, hard rule 2); the rail and
+ * What the host does with the trip (§9.3, §12.4): the rail and
  * widget while another app is full screen; and the turn card on the instrument cluster of cars
  * that support it.
  *
  * Lifecycle: created by `NavSession.onCreateScreen`, started on the session's `lifecycleScope`
  * and stopped from the session's `onDestroy`. Everything runs on the main thread (the scope is
  * the session's; `NavigationManager` calls must be on it). The host's trip ends with the session;
- * guidance itself carries on in the foreground service (§9.3).
+ * guidance itself carries on while the host keeps us bound (§9.3).
  *
  * @param imperial read on every update, so a units change on the phone shows on the next one.
  */
@@ -47,7 +46,7 @@ class TripPublisher(
     private val manager: NavigationManager get() = carContext.getCarService(NavigationManager::class.java)
 
     /**
-     * Starts collecting the SDK's turn-by-turn feed together with the guiding flag on [scope].
+     * Starts collecting our turn-by-turn feed together with the guiding flag on [scope].
      * Calling it again replaces the earlier collection. Each pair goes to [publish].
      */
     fun start(scope: CoroutineScope) {
@@ -65,7 +64,7 @@ class TripPublisher(
     }
 
     // The host must hear navigationStarted() before any trip and navigationEnded() once after it, so
-    // the edges are tracked here with `active`, not taken from the SDK's state (which has none for ended).
+    // the edges are tracked here with `active`, not taken from its state (which has none for ended).
     private fun publish(info: NavInfo?, guiding: Boolean) {
         if (guiding != active) {
             val edge = if (guiding) "navigationStarted" else "navigationEnded"

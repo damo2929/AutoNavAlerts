@@ -23,6 +23,7 @@ import androidx.work.workDataOf
 import io.autonav.alerts.data.AppDatabase
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.PoiRepository
+import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.settings.AppSettings
 import io.autonav.alerts.settings.PgwState
 import io.autonav.alerts.settings.SettingsStore
@@ -88,6 +89,7 @@ class PgwWorkersTest {
         override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker? = when (workerClassName) {
             PgwFeedCheckWorker::class.java.name -> PgwFeedCheckWorker(appContext, workerParameters, client, settings, scheduler)
             PgwSyncWorker::class.java.name -> PgwSyncWorker(appContext, workerParameters, client, settings, repo) { guiding }
+            PgwBridgeWorker::class.java.name -> PgwBridgeWorker(appContext, workerParameters, client, settings, repo) { guiding }
             else -> null
         }
     }
@@ -113,6 +115,81 @@ class PgwWorkersTest {
             release?.let { "Release.txt" to it.toByteArray() },
         ), stored = setOf("_Need_Help.htm"))
         f.readBytes()
+    }
+
+    // --- Low bridges (§6.5) ----------------------------------------------------------------
+
+    private fun bridges(force: Boolean = false) = runBlocking {
+        TestListenableWorkerBuilder<PgwBridgeWorker>(context).setWorkerFactory(factory)
+            .setInputData(workDataOf(PgwBridgeWorker.KEY_FORCE to force)).build().doWork()
+    }
+    private fun setsOf(source: PoiSourceType) = runBlocking { db.poiSets().allBySource(source) }
+
+    /** Made-up files as the site names them, each with the copyright row; padded over the small-file check. */
+    private fun poiZip(vararg names: String) = File(context.cacheDir, "pois-served.zip").let { f ->
+        DataFixtures.zip(f, names.map { "$it.ov2" to DataFixtures.ov2File("30 High Street" to (52.3 to -1.5), "Copyright PocketGPSWorld.com" to (51.5 to 0.7)) } +
+            ("readme.txt" to DataFixtures.padding(4_000)), stored = setOf("readme.txt"))
+        f.readBytes()
+    }
+
+    private fun poiPage(date: String = "2026-11-01") = """Logout<form name="fDownload1"><input name="uid" type="hidden" value="12345">
+        <input name='C_United_Kingdom' type='checkbox' value='United Kingdom' checked></form><script>
+        a[0]['caption'] = "Low Bridges {$date : 1}";
+        a[0]['children'][0]['caption'] = "Bridge - 10ft ($date : 1)";
+        a[1]['caption'] = "Transport {2026-11-14 : 90}";
+        a[1]['children'][0]['caption'] = "Ashbridge Clean Air Zone (2022-09-20 : 1)";
+        </script>"""
+
+    @Test fun theLowBridgesComeAloneAndOnlyWhenNewOrForced() {
+        site.poiPage = poiPage()
+        site.zip = poiZip("Bridge - 10ft")
+        assertEquals(ListenableWorker.Result.success(), bridges())
+        assertEquals("Low Bridges {2026-11-01 : 1}", pgw().bridges.installed)
+        assertEquals("Updated to Low Bridges {2026-11-01 : 1}: Imported 1 low bridges in 1 sets", pgw().bridges.result)
+        assertEquals(listOf("PGW Bridge - 10ft"), setsOf(PoiSourceType.PGW_BRIDGE).map { it.name })
+        val form = site.requests.last { it.path.endsWith("POIs&Download") }.body
+        assertTrue(form, "Low+Bridges+%7B2026-11-01+%3A+1%7D=2" in form && "Transport" !in form && "Clean" !in form)
+        runBlocking { setsOf(PoiSourceType.PGW_BRIDGE).forEach { repo.updateSet(it.copy(enabled = false)) } }
+        fun posts() = site.requests.count { it.path.endsWith("POIs&Download") }
+        bridges()
+        assertEquals("Already up to date (Low Bridges {2026-11-01 : 1})", pgw().bridges.result)
+        assertEquals(1, posts())
+        bridges(force = true)
+        site.poiPage = poiPage("2026-12-01")
+        bridges()
+        assertEquals(3, posts())
+        assertFalse("its switch is kept", setsOf(PoiSourceType.PGW_BRIDGE).single().enabled)
+    }
+
+    @Test fun aBridgeDownloadThatCannotHappenSaysWhyAndCostsNothing() {
+        site.poiPage = poiPage()
+        site.zip = poiZip("Bridge - 10ft")
+        bridges()
+        guiding = true
+        bridges(force = true)
+        assertEquals("Not while navigating: download the low bridges once the route has ended", pgw().bridges.result)
+        guiding = false
+        site.poiReply = "<p>Logout. Error in selection criteria</p>"
+        bridges(force = true)
+        assertEquals("Subscription required: No download of the low bridges: is your subscription active?", pgw().bridges.result)
+        site.poiPage = "<p>Logout</p>"
+        bridges()
+        assertEquals("Subscription required: No low bridges offered: is your subscription active?", pgw().bridges.result)
+        assertEquals(1, setsOf(PoiSourceType.PGW_BRIDGE).size)
+    }
+
+    /** Seen on the real site, 2026-12-31: a cached zip of something else sent. */
+    @Test fun aZipOfAnotherKindIsRefusedAndNothingChanges() {
+        site.poiPage = poiPage()
+        site.zip = poiZip("Bridge - 10ft")
+        bridges()
+        site.zip = poiZip("Ashbridge_Clean_Air_Zone_PGPSW")
+        bridges(force = true)
+        assertEquals("The site sent something other than the low bridges. Nothing was changed; try again.", pgw().bridges.result)
+        assertEquals(listOf("PGW Bridge - 10ft"), runBlocking { db.poiSets().active() }.map { it.name })
+        // The zip is the form's own reply, as in a browser: no address a cache could answer for, and no cached page.
+        assertTrue(site.requests.none { it.path.startsWith("/temp/") })
+        assertTrue(site.requests.all { it.cacheControl == "no-cache" })
     }
 
     // --- Feed check (§6.2) -----------------------------------------------------------------
@@ -294,6 +371,22 @@ class PgwWorkersTest {
         assertEquals("99.2", pgw().installedVersion)
     }
 
+    /** Owner, 2026-12-31: no POIs are updated while navigating, a route begun during the download included. */
+    @Test fun aRouteBegunDuringTheDownloadKeepsEveryPoiAsItWas() {
+        site.onZip = { guiding = true }
+        site.zip = download()
+        assertEquals(ListenableWorker.Result.retry(), sync())
+        assertEquals("Waiting: the cameras update once the route has ended", pgw().lastResult)
+        site.poiPage = poiPage()
+        guiding = false
+        site.zip = poiZip("Bridge - 10ft")
+        bridges()
+        assertTrue(pgw().bridges.result!!, pgw().bridges.result!!.startsWith("Not while navigating"))
+        assertNull(pgw().bridges.installed)
+        assertTrue(runBlocking { db.poiSets().active() }.isEmpty())
+        assertNull(pgw().installedVersion)
+    }
+
     @Test fun aWrongPasswordFailsOnceWithOneNotificationAndKeepsTheOldData() {
         site.zip = download()
         assertEquals(ListenableWorker.Result.success(), sync())
@@ -309,7 +402,7 @@ class PgwWorkersTest {
         assertEquals(before, runBlocking { db.poiSets().active().map { it.id }.toSet() })
         val n = nm.allNotifications.single()
         assertEquals("PocketGPSWorld login failed", n.extras.getString(NotificationCompat.EXTRA_TITLE))
-        assertEquals("Open AutoNavAlerts to fix your login.", n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        assertEquals("Open AutoNavAlerts, then Settings, to fix your login.", n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
     }
 
     @Test fun aLapsedSubscriptionFailsWithItsOwnNotification() {

@@ -13,8 +13,10 @@ import com.mapbox.common.location.Location
 import com.mapbox.navigation.base.options.EHorizonOptions
 import com.mapbox.navigation.base.options.LocationOptions
 import com.mapbox.navigation.base.options.NavigationOptions
+import com.mapbox.navigation.base.options.RoutingTilesOptions
 import com.mapbox.navigation.core.MapboxNavigation
 import com.mapbox.navigation.core.MapboxNavigationProvider
+import com.mapbox.common.TelemetryUtils
 import com.mapbox.navigation.core.telemetry.UserFeedback
 import com.mapbox.navigation.core.telemetry.events.FeedbackMetadataWrapper
 import com.mapbox.navigation.core.trip.session.LocationMatcherResult
@@ -26,6 +28,7 @@ import io.autonav.alerts.settings.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,6 +58,8 @@ class MapboxNav @Inject constructor(
     private val eventLog: EventLog,
 ) {
     private var navigation: MapboxNavigation? = null
+    /** The map and roads ahead, kept for when there is no signal (§19.5c). */
+    val offline = OfflineCache { eventLog.record(EventLog.Channel.NAV, "Cache", it) }
     private val _unavailable = MutableStateFlow<NavUnavailable?>(null)
     /** Why there is no navigation; null when fine. */
     val unavailable: StateFlow<NavUnavailable?> = _unavailable
@@ -82,9 +87,20 @@ class MapboxNav @Inject constructor(
             _unavailable.value = NavUnavailable.NOT_LOGGED_IN
             return false
         }
-        withContext(Dispatchers.Main.immediate) { MapboxOptions.accessToken = token }
+        withContext(Dispatchers.Main.immediate) { MapboxOptions.accessToken = token; applySharing(settings.settings.first().shareWithMapbox); offline.share() }
         if (_unavailable.value == NavUnavailable.NOT_LOGGED_IN) _unavailable.value = null
         return true
+    }
+
+    /** Mapbox's usage statistics on or off (§19.5): kept, and given to Mapbox at once. */
+    suspend fun shareStatistics(on: Boolean) {
+        settings.update { it.copy(shareWithMapbox = on) }
+        applyToken()
+    }
+
+    private fun applySharing(on: Boolean) {
+        TelemetryUtils.setEventsCollectionState(on, null)
+        log("usage statistics on=${TelemetryUtils.getEventsCollectionState()}")
     }
 
     /** The one [MapboxNavigation], made on first use; null, with [unavailable] saying why, when it can't be. */
@@ -110,6 +126,7 @@ class MapboxNav @Inject constructor(
                     .locationProviderFactory({ ExpectedFactory.createValue(feed) }, LocationOptions.LocationProviderType.MIXED)
                     .build(),
             )
+            .routingTilesOptions(RoutingTilesOptions.Builder().tileStore(offline.store).build())
             .eHorizonOptions(EHorizonOptions.Builder().length(RoadAheadFeed.LENGTH_M).build())
             .build()
         return MapboxNavigationProvider.create(options).also {
@@ -117,6 +134,7 @@ class MapboxNav @Inject constructor(
             roadAhead = RoadAheadFeed(it, { m -> eventLog.record(EventLog.Channel.NAV, "Horizon", m) }).also(it::registerEHorizonObserver)
             navigation = it
             log("navigation created")
+            offline.start(it)
             updateTrip()
         }
     }
@@ -172,6 +190,7 @@ class MapboxNav @Inject constructor(
         if (navigation != null) {
             navigation = null
             roadAhead = null
+            offline.stop()
             MapboxNavigationProvider.destroy()
         }
         _position.value = null

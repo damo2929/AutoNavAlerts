@@ -150,8 +150,13 @@ class CameraIconPainterTest {
         icons.ourCameraIcons = false
         val download = icons.marker("user:pgw_gatso_30", 30, Emphasis.AHEAD, 60, "GATSO")
         assertNotSame(ours, download)
-        // With no bitmap on disk the download style falls back to the pin, never our camera ring.
-        assertTrue(!near(CameraIconPainter.RING, download.getPixel(off + (4 * inner / 48), off + 21 * inner / 48)))
+        // With no bitmap on disk the download style falls back to ours, never a pin: OpenStreetMap's may have none (§6.8).
+        assertTrue(near(CameraIconPainter.RING, download.getPixel(off + (4 * inner / 48), off + 21 * inner / 48)))
+        // With one, a made-up blue square here, it is the download's.
+        java.io.File(app.filesDir, "icons").apply { mkdirs() }.resolve("pgw_gatso_40.png").outputStream().use { out ->
+            android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
+        assertTrue(near(Color.BLUE, icons.marker("user:pgw_gatso_40", 40, Emphasis.AHEAD, 60, "GATSO").getPixel(off + (4 * inner / 48), off + 21 * inner / 48)))
         icons.ourCameraIcons = true
         assertNotEquals(0, Color.alpha(icons.bitmap(IconRepository.CAMERA_FIXED, 64).getPixel(32, 32)))
     }

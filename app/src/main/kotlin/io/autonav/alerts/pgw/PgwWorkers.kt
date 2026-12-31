@@ -83,8 +83,8 @@ class PgwScheduler @Inject constructor(
     }
 
     /**
-     * The low bridges (DESIGN.md §6.5), only ever from the phone's Download low bridges and Force re-download low
-     * bridges buttons: [force] skips the version check. Any network; REPLACE so a pressed button always runs.
+     * The low bridges (DESIGN.md §6.5), only ever from the phone's Download and Force re-download buttons: [force] skips
+     * the version check. Any network.
      */
     fun bridgesNow(force: Boolean) {
         val req = OneTimeWorkRequestBuilder<PgwBridgeWorker>()
@@ -212,8 +212,7 @@ class PgwSyncWorker internal constructor(
         // Don't swap cameras mid-journey (DESIGN.md §6.2): retry shortly after guidance ends.
         // (The whole job waits, not only the swap; §6.2 would let the download and staging go ahead.)
         if (guiding()) {
-            settings.updatePgw { it.copy(lastResult = "Waiting: the cameras update once the route has ended") }
-            return Result.retry()
+            return waiting()
         }
 
         val zip = File(client.cacheDir(), "pgw-${now}.zip")
@@ -226,6 +225,8 @@ class PgwSyncWorker internal constructor(
             }
             val version = release?.let(PgwUpdateFeed::versionFromReleaseTxt)?.let { "${it.first}.${it.second}" }
                 ?: settings.currentPgw().pendingVersion ?: "unknown"
+            // A route begun during the download: nothing is swapped in under it (owner, 2026-12-31, §6.2).
+            if (guiding()) return waiting()
             val outcome = repo.importPgwZip(zip, version)
             // §6.3 "Import fails validation": the staging set was discarded by the repository; the old data stays.
             if (outcome.failed) {
@@ -239,7 +240,7 @@ class PgwSyncWorker internal constructor(
             Result.success()
         } catch (e: PgwAuthException) {
             // §6.3 "Wrong credentials": no retry (the next feed check will requeue once the login is fixed); notify once.
-            failed("Login problem: ${e.message}", "PocketGPSWorld login failed" to "Open AutoNavAlerts to fix your login.")
+            failed("Login problem: ${e.message}", "PocketGPSWorld login failed" to "Open AutoNavAlerts, then Settings, to fix your login.")
         } catch (e: PgwSubscriptionException) {
             // §6.2a "Expired subscription": nothing more is downloaded until the user acts.
             failed("Subscription required: ${e.message}", "PocketGPSWorld subscription needed" to (e.message ?: ""))
@@ -255,6 +256,12 @@ class PgwSyncWorker internal constructor(
             // §6.1 step 2.4: the zip is deleted after import, whatever happened.
             zip.delete()
         }
+    }
+
+    /** Held back by navigation: tried again after it (§6.2). */
+    private suspend fun waiting(): Result {
+        settings.updatePgw { it.copy(lastResult = "Waiting: the cameras update once the route has ended") }
+        return Result.retry()
     }
 
     /** A sync that didn't get there (§6.3): [result] goes on the phone's status line, then [notice] (title to text) is shown if there is one; [retry] for a transient failure. */
@@ -289,56 +296,72 @@ class PgwSyncWorker internal constructor(
 }
 
 /**
- * The low-bridge download (DESIGN.md §6.5): log in if needed → read the POI page → unless its version is already
- * installed (or [KEY_FORCE]) download the member's zip of one OV2 per height → import into PGW_BRIDGE sets
- * (`PoiRepository.importBridgeZip`) → record the version. A one-off WorkManager job built by Hilt, only queued by
- * [PgwScheduler.bridgesNow] from the phone's buttons: no automatic download (owner's choice). Refused while guidance
- * runs, with the reason on the Bridges tab, so the sets never change mid-journey (§6.2). Runs on WorkManager's
- * background thread. Hard rule 6: the zip is the member's own, in private cache until imported, then deleted.
+ * The low-bridge download (DESIGN.md §6.5): log in if needed → read the POI page → unless its
+ * version is already installed (or [KEY_FORCE]) download the member's zip, one OV2 per height → import into sets
+ * of their own (`PoiRepository.importBridgeZip`) → record the version. A one-off WorkManager job
+ * built by Hilt, only queued by [PgwScheduler.bridgesNow] from the phone's buttons: no automatic download (owner's
+ * choice). Refused while guidance runs, with the reason on the Safety tab, so the sets never change mid-journey
+ * (§6.2). Runs on WorkManager's background thread. Hard rule 6: the zip is the member's own, in private cache until
+ * imported, then deleted. A failure is a line on the tab, never a failed job.
  */
 @HiltWorker
-class PgwBridgeWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted params: WorkerParameters,
+class PgwBridgeWorker internal constructor(
+    context: Context,
+    params: WorkerParameters,
     private val client: PgwClient,
     private val settings: SettingsStore,
     private val repo: PoiRepository,
-    private val guidance: GuidanceController,
+    /** True while guidance runs (`GuidanceController.guiding`); a JVM test passes its own (§15.2). */
+    private val guiding: () -> Boolean,
 ) : CoroutineWorker(context, params) {
+    @AssistedInject constructor(
+        @Assisted context: Context,
+        @Assisted params: WorkerParameters,
+        client: PgwClient,
+        settings: SettingsStore,
+        repo: PoiRepository,
+        guidance: GuidanceController,
+    ) : this(context, params, client, settings, repo, { guidance.guiding.value })
+
     override suspend fun doWork(): Result {
         val now = System.currentTimeMillis()
-        if (guidance.guiding.value) return done("Not while navigating: download the low bridges once the route has ended")
-        val zip = File(client.cacheDir(), "bridges-$now.zip")
+        val notNow = "Not while navigating: download the low bridges once the route has ended"
+        if (guiding()) return done(notNow)
+        val zip = File(client.cacheDir(), "pois-$now.zip")
         return try {
-            val got = client.downloadBridges(zip, settings.currentPgw().bridgeInstalled, inputData.getBoolean(KEY_FORCE, false))
-            settings.updatePgw { it.copy(bridgeSite = got.version) }
+            val got = client.downloadBridges(zip, settings.currentPgw().bridges.installed, inputData.getBoolean(KEY_FORCE, false))
+            settings.updatePgw { it.copy(bridges = it.bridges.copy(site = got.version)) }
             val file = got.file ?: return done("Already up to date (${got.version})")
+            // A route begun during the download: nothing is swapped in under it (owner, 2026-12-31, §6.2).
+            if (guiding()) return done(notNow)
             val outcome = repo.importBridgeZip(file, got.version)
-            if (outcome.failed) return done(outcome.message, failed = true)
-            settings.updatePgw { it.copy(bridgeInstalled = got.version, bridgeLastMs = now) }
+            if (outcome.failed) return done(outcome.message)
+            settings.updatePgw { it.copy(bridges = it.bridges.copy(installed = got.version, lastMs = now)) }
             done("Updated to ${got.version}: ${outcome.message}")
         } catch (e: PgwAuthException) {
-            done("Login problem: ${e.message}", failed = true)
+            done("Login problem: ${e.message}")
         } catch (e: PgwSubscriptionException) {
-            done("Subscription required: ${e.message}", failed = true)
+            done("Subscription required: ${e.message}")
         } catch (e: PgwParseException) {
-            done("Site changed: ${e.message}", failed = true)
+            done("Site changed: ${e.message}")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            done("Network problem: ${e.message}", failed = true)
+            done("Network problem: ${e.message}")
         } finally {
             // §6.1 step 2.4: deleted after import, whatever happened.
             zip.delete()
         }
     }
 
-    /** Records [result] for the Bridges tab; a button press is never retried on its own. */
-    private suspend fun done(result: String, failed: Boolean = false): Result {
-        settings.updatePgw { it.copy(bridgeResult = result) }
-        return if (failed) Result.failure() else Result.success()
+    /** Records [result] for the tab; a button press is never retried on its own. */
+    private suspend fun done(result: String): Result {
+        settings.updatePgw { it.copy(bridges = it.bridges.copy(result = result)) }
+        return Result.success()
     }
 
     companion object {
-        /** Input data key set by [PgwScheduler.bridgesNow]: download whatever the site's version (Force re-download). */
+        /** Input data key set by [PgwScheduler.bridgesNow]: download whatever the site's version. */
         const val KEY_FORCE = "force"
     }
 }

@@ -6,8 +6,8 @@ Please follow the steps in order.
 > **Testing for Google Play?** The version on Google Play still uses Google's maps.
 > Its guide is [this same page as it was before the change](https://github.com/damo2929/AutoNavAlerts/blob/a844f27/docs/INSTALLATION.md).
 
-There is no ready-made download of the Mapbox version yet.
-You need a computer to build it and put it on the phone.
+Test releases of the Mapbox version are on the [releases page](https://github.com/damo2929/AutoNavAlerts/releases).
+You need a computer to put it on the phone.
 
 How to use the app, with pictures, is in [MANUAL.md](MANUAL.md).
 Every setting is explained in [SETTINGS.md](SETTINGS.md).
@@ -42,8 +42,8 @@ Two things to know first:
 
 ## 2. Put the app on the phone
 
-1. Build the app, as in [README section 6](../README.md#6-building-and-installing-it).
-   For a phone you will drive with, build the release: `./gradlew :app:assembleRelease`.
+1. Download the newest `.apk` from the [releases page](https://github.com/damo2929/AutoNavAlerts/releases) on your computer.
+   Or build it yourself, as in [README section 6](../README.md#6-building-and-installing-it): `./gradlew :app:assembleRelease`.
 2. On the phone, turn on **USB debugging**: Settings → About phone → tap **Build number** 7 times, then Settings → System → **Developer options** → **USB debugging**.
 3. Connect the cable, run `adb devices`, and accept the prompt on the phone.
    adb is the Android Debug Bridge, a command-line tool for phones. It comes with the Android SDK.
@@ -51,6 +51,7 @@ Two things to know first:
    ```bash
    adb install -r -i com.android.vending app/build/outputs/apk/release/app-release.apk
    ```
+   For a downloaded file, put its name in place of the path.
 
 **Already have the Google version?**
 Both use the same package, `uk.damiendye.autonav`, so this one replaces it.
@@ -80,8 +81,7 @@ Please keep your token private. Anyone who has it can use Mapbox at your cost.
 ### 3.2 Permissions
 
 Press **Allow**. Accept location (precise), notifications, car speed and the car's fuel type.
-Then press **Allow all the time** for background location.
-This keeps alerts working while music is on the car screen.
+For location, choose **While using the app**. That is enough, with the phone locked too.
 
 ### 3.3 Contacts (optional)
 
@@ -118,13 +118,18 @@ This was done on an /e/OS 16 emulator with Android Auto 18.3. Please tell us how
 
 ## 5. Add cameras and low bridges
 
-**PocketGPSWorld cameras.** On the **Cameras** tab, enter your PocketGPSWorld username and password, press **Save and test**, then **Sync now**.
+**PocketGPSWorld login.** On the **Settings** tab, under **PocketGPSWorld login**, enter your username and password and press **Save and test**. It serves all three downloads below.
+
+**Cameras.** On the **Cameras** tab, press **Sync now**.
 Every file in the download becomes its own set, grouped by camera type.
 From then on the app checks for new releases daily.
 Your login and the data stay on your phone.
 
-**Low bridges.** On the **Bridges** tab, press **Download low bridges**.
+**Low bridges.** On the **Safety** tab, press **Download low bridges**.
 Then set your vehicle's height in **Settings → Low bridges**. Without a height, no bridge alerts.
+
+**Charging zones** come with the app, so there is nothing to do. They were built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data: [where they came from](../README.md#where-the-charging-zones-came-from).
+Switch off any that don't apply to your car. London's ULEZ is not among them.
 
 **Your own POI files.** On the **POIs** tab, press **Import file**.
 TomTom OV2, KML, GPX or CSV, zipped or not.
@@ -136,8 +141,8 @@ TomTom OV2, KML, GPX or CSV, zipped or not.
 1. Open AutoNavAlerts on the phone once after setup. Then connect to the car as you normally do.
 2. On the car screen, open the app grid and tap **AutoNavAlerts**.
 3. The first time you connect a vehicle, it asks how tall the vehicle is. Answer it, or choose **Don't ask for this vehicle**.
-4. You should see the map with your position, the speed limit and your speed at the top, search, camera report and More at the top right, and two buttons under them: sound and traffic reports.
-   Tap the map to bring up satellite and zoom.
+4. You should see the map with your position, the speed limit and your speed at the bottom right, search, camera report and More at the top right, and the sound button under them.
+   Zoom with **+** and **−**, under the sound button.
 5. Search for a destination and press **Go**.
 
 **AutoNavAlerts is not in the car's app grid?**
@@ -152,11 +157,11 @@ Go back to section 3.1.
 
 ## 7. Reporting what you find
 
-The app keeps two debug logs on the phone all the time, in private storage. It can also record a drive.
+The app keeps two debug logs on the phone, in private storage, unless you turn **Diagnostics** off in Settings. It can also record a drive.
 They contain where you drove and which cameras you passed, so please share them only with the maintainer.
 **Please never attach them to a public issue.**
 
-1. **Before a test drive:** Settings → **Diagnostics → Show** → **Clear** both logs, and turn **Drive recording** on.
+1. **Before a test drive:** Settings → **Diagnostics → Show** → check the switch is on → **Clear** both logs, and turn **Drive recording** on.
 2. **During the drive:** if something is wrong, note the time once you have stopped, or tap the **camera with a plus** on the car screen and go back without picking a type. Each tap leaves a time in the logs, and nothing is saved.
 3. **After the drive:** Settings → Diagnostics → **Share** for each log. Send them to the maintainer with a short description, the car and the head unit.
    Settings → **About** shows the exact build. Please include it.

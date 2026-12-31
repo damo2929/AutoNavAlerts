@@ -29,3 +29,6 @@ drive-*.csv
 autonavalerts-*.log*
 debug-nav*
 alert-debug*
+
+# Network Rail's bridge heights: no permission to give them out yet (DESIGN.md §6.5b)
+network-rail-bridges.txt

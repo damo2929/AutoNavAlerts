@@ -88,8 +88,13 @@ import io.autonav.alerts.core.pgw.PgwConfig
 import io.autonav.alerts.core.poi.SpeedUnit
 import io.autonav.alerts.core.poi.importers.CsvImporter
 import io.autonav.alerts.core.poi.importers.CsvProfile
+import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.CameraReportEntity
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import io.autonav.alerts.data.CameraListWorker
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.shownIn
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.ReportKind
 import io.autonav.alerts.data.ReportStatus
@@ -102,9 +107,8 @@ import io.autonav.alerts.nav.CarDataSource
 import io.autonav.alerts.settings.HeightUnits
 import io.autonav.alerts.settings.Vehicles
 import io.autonav.alerts.settings.FuelType
-import io.autonav.alerts.settings.DEFAULT_ALERT_LEAD_SECONDS
-import io.autonav.alerts.settings.MAX_ALERT_LEAD_SECONDS
-import io.autonav.alerts.settings.MIN_ALERT_LEAD_SECONDS
+import io.autonav.alerts.settings.DEFAULT_FINAL_ALERT_SECONDS
+import io.autonav.alerts.settings.LEAD_SECONDS
 import io.autonav.alerts.settings.MapboxAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -118,6 +122,7 @@ import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.settings.AppSettings
 import io.autonav.alerts.settings.CameraIconStyle
 import io.autonav.alerts.settings.PgwState
+import io.autonav.alerts.settings.PoiDownloadState
 import io.autonav.alerts.settings.SettingsBackup
 import io.autonav.alerts.settings.SpeedSource
 import io.autonav.alerts.nav.routeChoices
@@ -131,28 +136,30 @@ import io.autonav.alerts.nav.withRoute
 // The composables in the order they appear on the phone (tab, then top to bottom):
 //
 //   POIs tab       PoiSetsScreen → SetCard (swipe: DeleteSetDialog) → ImportDialog (ColField)
-//                  → SetEditor (StageEditor, TemplateField; validate, withSliderSeconds)
+//                  → SetEditor (StageEditor, TemplateField; validate)
 //                                                      DESIGN.md §13 items 3 to 7; docs/SETTINGS.md §3
-//   Cameras tab    CameraDbScreen: subscription, download format, database, CameraSets
-//                  (CameraGroup, cameraGroups, speedOrder) → SetCard / SetEditor, manual import
+//   Cameras tab    CameraDbScreen: database, CameraSets
+//                  (SetGroup, cameraGroups, speedOrder) → SetCard / SetEditor, manual import
 //                                                      DESIGN.md §13 item 8; docs/SETTINGS.md §4
+//   Safety tab     SafetyScreen → PoiDownloadRows, SetCard   DESIGN.md §6.5; docs/SETTINGS.md §4a
+//   Zones tab      ZonesScreen → SetCard                      DESIGN.md §6.6; docs/SETTINGS.md §4b
 //   Reports tab    ReportsScreen → ReportCard (compass)   DESIGN.md §8.5, §13 item 2; docs/SETTINGS.md §5
 //   Settings tab   SettingsScreen:
-//                    SetupSections (CreateKeyWithGoogle → GuidedKeySetup; PermState, PermLine,
-//                      openAppSettings)                  DESIGN.md §13 item 1, §13.1, §13.2; docs/SETTINGS.md §2
-//                    Car screen (units, speed panel, satellite)      docs/SETTINGS.md §1.1, §1.4
-//                    Alerts (OverLimitSlider, AlertLeadSlider)       docs/SETTINGS.md §1.2
+//                    SetupSections (MapboxAccountSection; PermState, PermLine,
+//                      openAppSettings)                  DESIGN.md §13 item 1, §19.7a; docs/SETTINGS.md §2
+//                    PgwLoginSection                   DESIGN.md §6.1, §13 item 8; docs/SETTINGS.md §2
+//                    Car screen (units, speed panel, camera icons) docs/SETTINGS.md §1.1, §1.4
+//                    Alerts (OverLimitSlider, AlertLeadSlider, LimitDistance) docs/SETTINGS.md §1.2
 //                    Speed and location source                       docs/SETTINGS.md §1.3
 //                    Routing                                         docs/SETTINGS.md §1.4b
-//                    Speed limits (OsmLimitsSection)                 docs/SETTINGS.md §1.4a
 //                    Bench testing (debug builds only)               docs/SETTINGS.md §1.6
 //                    Backup (save, restore dialog)                   docs/SETTINGS.md §1.7; DESIGN.md §13.4
 //                    Diagnostics (DiagnosticsSection → DiagLogCard, MonoLines)
 //                                                                    docs/SETTINGS.md §1.8; DESIGN.md §15.5
-//                    Connecting to a car (CarConnectionSection)      docs/SETTINGS.md §1.8a
+//                    Third-party software and data (SbomSection, Sbom.kt) docs/SETTINGS.md §1.8a
 //                    About                                           docs/SETTINGS.md §1.9
 //   Shared         SetListHost (the editor swap and delete confirm of the POIs and Cameras tabs),
-//                  sizeText, pctLabel, halfSecondsLabel, leadDistanceText, FIRST_ALERT_FLOOR_M;
+//                  sizeText, pctLabel, leadDistanceText;
 //                  the cards, rows, text styles, chips, folds and dialogs are in PhoneUi.kt
 //
 // Every screen takes the one [PhoneDeps] from MainActivity and runs on the main thread; Room,
@@ -185,12 +192,11 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
-    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
 
     // Re-read on every result and whenever the app comes back to the front (e.g. from Settings).
     val st = remember(refresh) { PermState.read(ctx) }
     // Setup done: the sections fold into one row, so the settings start at the top (DESIGN.md §13 item 1).
-    val complete = loggedIn && st.missingForeground().isEmpty() && st.background
+    val complete = loggedIn && st.missing().isEmpty()
     var showSetup by remember { mutableStateOf(false) }
     if (complete) Section("Setup") {
         ShowHideRow(showSetup, { showSetup = !showSetup }) { Ok("✓ Logged in to Mapbox, permissions allowed.", Modifier.weight(1f)) }
@@ -200,17 +206,12 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
     // Step 0 (DESIGN.md §13 item 1): the user's own account, or nothing (AGENTS.md §3.1 rule 5).
     MapboxAccountSection(activity, deps, onChanged = { refresh++ })
 
-    // Steps 1 to 3 (DESIGN.md §13 item 1; docs/SETTINGS.md §2 "Permissions"): foreground grants in one request, background location after.
+    // Steps 1 to 3 (DESIGN.md §13 item 1; docs/SETTINGS.md §2 "Permissions"): all in one request.
     Section("Permissions") {
         PERMS.forEach { PermLine(it.label, st.granted(it)) }
-        val missing = st.missingForeground()
-        if (missing.isNotEmpty() || !st.background) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Background location is asked for on its own, after the foreground grant: Android 10+ refuses it in the same request.
-            if (missing.isNotEmpty()) Button(onClick = { askedOnce = true; permLauncher.launch(missing.toTypedArray()) }) { Text("Allow") }
-            else Button(onClick = {
-                askedOnce = true
-                if (Build.VERSION.SDK_INT >= 29) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }) { Text("Allow all the time") }
+        val missing = st.missing()
+        if (missing.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { askedOnce = true; permLauncher.launch(missing.toTypedArray()) }) { Text("Allow") }
             if (askedOnce) OutlinedButton(onClick = { openAppSettings(ctx) }) { Text("Open app settings") }
         } else Ok("✓ All permissions allowed.")
         // Contacts are optional, so they have their own button rather than being part of Allow (DESIGN.md §8.3).
@@ -218,51 +219,21 @@ private fun SetupSections(activity: Activity, deps: PhoneDeps) {
         else TextButton(onClick = {
             scope.launch { deps.contacts.clearCache(); Toast.makeText(ctx, "Contact locations cleared", Toast.LENGTH_SHORT).show() }
         }) { Text("Clear contact locations") }
-        if (askedOnce && (missing.isNotEmpty() || !st.background)) {
+        if (askedOnce && missing.isNotEmpty()) {
             Help("If no prompt appears, Android has stopped asking. Use \"Open app settings\" → Permissions to allow them there.")
         }
-        Help("\"All the time\" keeps camera alerts working while another app (like music) fills the car screen.")
+        Help("For location, \"While using the app\" is enough, with the phone locked too.")
     }
 
-    // Step 4 (DESIGN.md §13 item 1): developer mode and Unknown sources are only for sideloaded developer builds; a Play install needs neither.
+    // Step 4 (DESIGN.md §13 item 1). What a developer build needs is in docs/INSTALLATION.md §4, not here.
     Section("Android Auto") {
-        Text("Installed from Google Play? There is nothing to turn on: pick AutoNavAlerts as your navigation app on the car screen. " +
-            "A sideloaded developer build also needs Android Auto's developer mode (tap the version number repeatedly) " +
-            "and \"Unknown sources\" in its developer settings.")
+        Text("There is nothing to turn on: pick AutoNavAlerts as your navigation app on the car screen.")
         OpenAndroidAutoButton()
     }
 }
 
-/** The steps behind Settings → Connecting to a car (DESIGN.md §13 item 12). */
-@Composable
-private fun CarConnectionSection() {
-    @Composable
-    fun Steps(title: String, steps: List<String>) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        steps.forEachIndexed { i, step -> Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium) }
-    }
-    // DESIGN.md §13 item 12; docs/SETTINGS.md §1.8a. Plain numbered steps: the one card allowed more than one line of help, because it's a manual, not a control.
-    Steps("On a car (wired or wireless)", listOf(
-        "Installed from Google Play (the internal-testing link): nothing to turn on in Android Auto.",
-        "Sideloaded developer build only: in Android Auto settings tap Version about 10 times for developer mode, then ⋮ → Developer settings → tick Unknown sources.",
-        "Android Auto → Customise Launcher → make sure AutoNavAlerts is ticked (a sideloaded build is not kept in this list; that doesn't stop it appearing on the car).",
-        "Open AutoNavAlerts on the phone once: logged in to Mapbox, permissions allowed.",
-        "Connect to the car: a data cable for a wired car, or Bluetooth and Wi-Fi on for wireless. Open the car's app grid and pick AutoNavAlerts.",
-        "Not there? Android Auto only picks up a newly installed or updated app when it next connects: disconnect and reconnect once.",
-        "Still missing: Android settings → Apps → Android Auto → Force stop, then reconnect.",
-        "Still missing: connect the phone once to a head unit on a computer (below), then reconnect the car.",
-    ))
-    Steps("Debugging on a head unit (computer)", listOf(
-        "Install the Android SDK with \"Android Auto Desktop Head Unit\" (extras/google/auto).",
-        "Android Auto ⋮ → Start head unit server (again after every phone restart).",
-        "Turn on USB debugging and plug the phone into the computer with a data cable.",
-        "On the computer: adb forward tcp:5277 tcp:5277",
-        "Then run desktop-head-unit from extras/google/auto. The car screen opens in a window.",
-        "The app's logs are in Diagnostics above (Share or Save).",
-        "When done: Android Auto ⋮ → Stop head unit server, before driving.",
-    ))
-    OpenAndroidAutoButton()
-}
+/** The privacy policy, the copy on `main` (DESIGN.md §13.3): Google Play wants it inside the app too. */
+internal const val PRIVACY_URL = "https://github.com/damo2929/AutoNavAlerts/blob/main/docs/PRIVACY.md"
 
 /**
  * One line of the Permissions card (docs/SETTINGS.md §2): its [label], the [permission] whose grant it shows, the first
@@ -270,13 +241,11 @@ private fun CarConnectionSection() {
  */
 internal class Perm(val label: String, val permission: String, val minSdk: Int = 1, val asks: Array<String> = arrayOf(permission))
 
-private val BACKGROUND = Perm("Location all the time (recommended)", Manifest.permission.ACCESS_BACKGROUND_LOCATION, minSdk = 29)
 private val CONTACTS = Perm("Contacts (optional: drive to a contact's address)", Manifest.permission.READ_CONTACTS)
 
-/** The card's lines in order. Allow asks for all but background location (asked on its own after) and contacts (its own button, DESIGN.md §8.3). Internal, like the pure helpers below, for `PhoneHelpersTest`. */
+/** The card's lines in order. Allow asks for all but contacts (its own button, DESIGN.md §8.3). Internal, like the pure helpers below, for `PhoneHelpersTest`. */
 internal val PERMS = listOf(
     Perm("Location (needed)", Manifest.permission.ACCESS_FINE_LOCATION, asks = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
-    BACKGROUND,
     Perm("Notifications (needed for alerts behind other apps)", Manifest.permission.POST_NOTIFICATIONS, minSdk = 33),
     Perm("Car speed (speed panel uses the car's own speed)", PermState.CAR_SPEED),
     Perm("Car fuel type (turns on EV mode in an electric car)", PermState.CAR_FUEL),
@@ -285,12 +254,11 @@ internal val PERMS = listOf(
 
 /** Current runtime-permission state for the setup sections: whether each [Perm] is granted. */
 internal class PermState(private val ok: Map<Perm, Boolean>) {
-    val background get() = ok.getValue(BACKGROUND)
     val contacts get() = ok.getValue(CONTACTS)
     fun granted(p: Perm) = ok.getValue(p)
 
-    /** The permissions "Allow" still has to ask for, in one request; background location is asked for separately. */
-    fun missingForeground(): List<String> = PERMS.filter { it != BACKGROUND && it != CONTACTS && !ok.getValue(it) }.flatMap { it.asks.asList() }
+    /** The permissions "Allow" still has to ask for, in one request. */
+    fun missing(): List<String> = PERMS.filter { it != CONTACTS && !ok.getValue(it) }.flatMap { it.asks.asList() }
 
     companion object {
         /** Reads the current grants; a permission that doesn't exist on this Android version counts as granted. */
@@ -334,9 +302,10 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
             Ok(account?.let { "✓ Billed to the Mapbox account $it." } ?: "✓ Your Mapbox token is saved.")
             Btn("Log out", scope, outlined = true) { deps.mapbox.logOut(); deps.mapboxNav.accountChanged(); problem = null; refresh++; onChanged() }
             Help("This removes the token from this phone. To delete the token itself, use Mapbox's site.")
-            // Mapbox's terms: whoever uses the app can turn its usage statistics off (DESIGN.md §19.5).
-            var telemetry by remember { mutableStateOf(com.mapbox.common.TelemetryUtils.getEventsCollectionState()) }
-            SwitchRow("Share usage statistics with Mapbox", telemetry) { v -> telemetry = v; com.mapbox.common.TelemetryUtils.setEventsCollectionState(v, null) }
+            // Off until the user turns it on (DESIGN.md §19.5).
+            val s by deps.settings.settings.collectAsState(initial = AppSettings())
+            SwitchRow("Share usage statistics with Mapbox", s.shareWithMapbox) { v -> scope.launch { deps.mapboxNav.shareStatistics(v) } }
+            Help("Off unless you turn it on. The traffic report button on the car's map needs it, so the button is hidden while this is off.")
         } else {
             Err("Not logged in yet.")
             Help("Maps, search and routes are billed to your own Mapbox account. Each month has a free amount. " +
@@ -357,6 +326,56 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
         problem?.let { Err(it) }
     }
 }
+
+/**
+ * The user's own PocketGPSWorld login (DESIGN.md §6.1, §13 item 8; docs/SETTINGS.md §2), for the cameras and the low
+ * bridges; on the Settings tab since 2026-12-31 (owner). Hard rule 6: no built-in account, and what is
+ * downloaded with it stays on this phone.
+ */
+@Composable
+private fun PgwLoginSection(deps: PhoneDeps) {
+    val scope = rememberCoroutineScope()
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    // What the last login press did, and whether it worked: a refused login is an error, never a "✓" line.
+    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    Section("PocketGPSWorld login") {
+        Help("For the cameras and low bridges. Uses your own subscription. The data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
+        if (hasLogin) Text("Login saved.") else {
+            OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!hasLogin) Btn("Save and test", scope, enabled = user.isNotBlank() && pass.isNotBlank()) {
+                deps.settings.setPgwCredentials(user.trim(), pass)
+                // A new login must not reuse the old session cookies (DESIGN.md §6.1).
+                deps.pgw.forgetSession()
+                status = runCatching { deps.pgw.ensureLoggedIn() }.fold({
+                    // An old "Login problem" on the Database card no longer holds.
+                    deps.settings.updatePgw { p -> if (p.lastResult?.startsWith("Login problem") == true) p.copy(lastResult = null) else p }
+                    "Logged in." to true
+                }, {
+                    // Refused by the site: not kept, so the page never says "Login saved" for one that doesn't work.
+                    if (it is io.autonav.alerts.pgw.PgwAuthException) {
+                        deps.settings.setPgwCredentials(null, null)
+                        (it.message ?: "Login failed") to false
+                    } else "Login saved, but it couldn't be tested: ${it.message}" to false
+                })
+                pass = ""
+                deps.scheduler.schedule()
+            } else Btn("Forget login", scope, outlined = true) {
+                deps.settings.setPgwCredentials(null, null); deps.pgw.forgetSession(); deps.scheduler.schedule(); status = null
+            }
+        }
+        status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
+    }
+}
+
+/** On each page with a PocketGPSWorld download while there is no login: where to add it. */
+@Composable
+private fun LoginNeeded() = Help("Add your PocketGPSWorld login in Settings first.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
 
 /**
  * Shown only while the phone can't speak (DESIGN.md §12.3 "No speech engine, or no voice"; docs/SETTINGS.md §1.2): what
@@ -444,57 +463,139 @@ fun PoiSetsScreen(deps: PhoneDeps) {
 }
 
 /**
- * The Bridges tab (DESIGN.md §6.5; docs/SETTINGS.md): PocketGPSWorld's low bridges, one set per signed height. Shows
+ * The Safety tab (Bridges until 2026-12-31, owner; DESIGN.md §6.5; docs/SETTINGS.md §4a): PocketGPSWorld's low bridges, one set per
+ * signed height. Shows
  * the vehicle the alerts are judged against (set in Settings → Low bridges), the installed and site
  * versions with the last result, the **Download low bridges** button (skips when already up to date; refused while
- * navigating, by `PgwBridgeWorker`) and the bridge sets lowest first, each a [SetCard] like the other tabs. Uses the
- * camera login from the Cameras tab (hard rule 6: the member's own; the data stays on this phone).
+ * navigating, by `PgwBridgeWorker`) the bridge sets, official ones first, each lowest first, and above them the level crossings (§6.7), each a [SetCard] like the other tabs. Uses the
+ * PocketGPSWorld login from the Settings tab (hard rule 6: the member's own; the data stays on this phone).
  */
 @Composable
-fun BridgesScreen(deps: PhoneDeps) {
+fun SafetyScreen(deps: PhoneDeps) {
     val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
     val state by deps.settings.pgwState.collectAsState(initial = PgwState())
     val settings by deps.settings.settings.collectAsState(initial = AppSettings())
-    var hasLogin by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { hasLogin = deps.settings.pgwCredentials() != null }
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val bridges = bridgeSets(sets)
     val vehicle = settings.vehicleHeightCm.takeIf { it > 0 }
     val alerting = bridges.count { BridgeHeight.alerts(BridgeHeight.parseCm(it.name), vehicle, settings.bridgeMarginCm) }
 
+    var expanded by remember { mutableStateOf(setOf<String>()) }
+    val (tunnels, low) = bridges.partition { deps.pois.suppliedList(it)?.tunnels == true }.let { (t, b) -> safetyGroups(t, deps.pois::suppliedList) to safetyGroups(b, deps.pois::suppliedList) }
+
     SetListHost(deps) { list ->
+        // One card for each list, its sets under it once tapped (owner, 2026-12-31: "group them in the safety page").
+        fun androidx.compose.foundation.lazy.LazyListScope.groups(all: List<SetGroup>, what: String, kinds: String) = all.forEach { g ->
+            // One publisher can have a card under two headings.
+            val id = "$what ${g.name}"
+            val open = id in expanded
+            item(key = id) {
+                val first = g.sets.first()
+                val icon = if (first.source.isBridge) IconRepository.BRIDGE else first.defaultIconId
+                val date = if (first.source.comesWithApp) first.version?.let { "\n${it.substringBefore(" · ")}" }.orEmpty() else ""
+                GroupCard(deps, g, icon, "%,d %s · %d %s%s".format(g.points, what, g.sets.size, if (g.sets.size == 1) kinds.dropLast(1) else kinds, date), open) { expanded = if (open) expanded - id else expanded + id }
+            }
+            if (open) items(g.sets, key = { it.id }) { set ->
+                Column(Modifier.padding(start = 16.dp)) { SetCard(deps, set, onEdit = { list.editing = set }, onDelete = { if (!set.source.comesWithApp) list.confirmDelete = set }) }
+            }
+        }
         LazyColumn {
+            // The level crossings, part of the app (§6.7); first, as the bridges can be over a hundred cards.
+            item {
+                Text("Level crossings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                Section("On public roads") {
+                    Help("NR: Network Rail's own list. OSM: heritage railways, from OpenStreetMap, which volunteers make, so some may be missing or wrong. Part of the app: nothing to download.")
+                    Help(NO_CROSSINGS, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            groups(safetyGroups(sets.filter { it.source == PoiSourceType.LEVEL_CROSSING }.sortedBy { it.name }, deps.pois::suppliedList), "crossings", "kinds")
+            item {
+                Text("Tunnels", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                Section("Road tunnels with a height limit") {
+                    Help("Each at the height the law or its operator gives, for the way you are going. TfL Tunnel: London's others, which have a range. They alert by your vehicle's height, as low bridges do. Part of the app: nothing to download.")
+                    Help("The Clyde Tunnel isn't here, as no official height was found. Always go by the sign.", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            groups(tunnels, "entrances", "heights")
             item {
                 Text("Low bridges", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                if (!hasLogin) LoginNeeded()
                 Section("Your vehicle") {
                     if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     else Text("${heightText(vehicle, settings.heightIn)} + ${marginText(settings.bridgeMarginCm, settings.heightIn)} safety height")
                     if (vehicle != null && settings.vehicles.needsHeight) Help("Your last vehicle is new. Check its height in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
-                    if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge heights alert for your vehicle; the rest show on the map only.")
+                    if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge and tunnel heights alert for your vehicle; the rest show on the map only.")
+                }
+                if (bridges.any { it.source.comesWithApp }) Section("Official lists") {
+                    Help("Part of the app: nothing to download. NR is Network Rail, TfL Transport for London, NI Northern Ireland's Department for Infrastructure, and Highland and Perth their councils. They are used instead of PocketGPSWorld's where they give a bridge's height.")
+                    Help("They may be out of date. Always go by the sign at the bridge.", color = MaterialTheme.colorScheme.primary)
                 }
                 Section("PocketGPSWorld") {
-                    Help("Subscriber data, downloaded with your PocketGPSWorld login as one set per signed height. It stays on this phone.")
-                    if (!hasLogin) Help("Add your PocketGPSWorld login on the Cameras tab first.", color = MaterialTheme.colorScheme.primary)
-                    Text("Installed: ${state.bridgeInstalled ?: "none"}")
-                    state.bridgeSite?.let { Help("On the site when last checked: $it") }
-                    if (state.bridgeLastMs > 0) Help("Last download: ${df.format(Date(state.bridgeLastMs))}")
-                    state.bridgeResult?.let { Help(it) }
-                    Button(enabled = hasLogin, onClick = { deps.scheduler.bridgesNow(force = false) }) { Text("Download low bridges") }
-                    Help("Not while navigating. Force re-download is in Settings.")
+                    Help("One set per signed height.")
+                    BridgeDownloadRows(deps, state.bridges, hasLogin, df)
                 }
                 list.message?.let { Ok(it, Modifier.padding(16.dp)) }
                 if (bridges.isEmpty()) Text("No low bridges yet. Use Download low bridges.", Modifier.padding(16.dp))
             }
-            items(bridges, key = { it.id }) { set ->
-                SetCard(deps, set, onEdit = { list.editing = set }, onDelete = { list.confirmDelete = set })
+            groups(low, "bridges", "heights")
+        }
+    }
+}
+
+/**
+ * The Zones tab (DESIGN.md §6.6; docs/SETTINGS.md §4b; owner, 2026-12-31: "on there own tab"): the charging zones that come
+ * with the app, one [SetCard] each with who published it and its switch. Nothing to download, and no PocketGPSWorld data.
+ */
+@Composable
+fun ZonesScreen(deps: PhoneDeps) {
+    val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
+    val settings by deps.settings.settings.collectAsState(initial = AppSettings())
+    val carFuel by deps.carData.fuel.collectAsState()
+    val zones = sets.filter { it.source == PoiSourceType.OFFICIAL_ZONE }.sortedBy { it.name }
+    SetListHost(deps) { list ->
+        LazyColumn {
+            item {
+                Text("Charging zones", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                Section("Official outlines") {
+                    Help("Published by Transport for London and the councils, and part of the app: nothing to download. One warning as you come up to each.")
+                    if (CarDataSource.fuel(settings, carFuel) == FuelType.ELECTRIC) Help("Your car is electric, so only a congestion charge alerts.", color = MaterialTheme.colorScheme.primary)
+                    Help(NO_ULEZ, color = MaterialTheme.colorScheme.primary)
+                }
+                list.message?.let { Ok(it, Modifier.padding(16.dp)) }
+            }
+            items(zones, key = { it.id }) { set ->
+                SetCard(deps, set, onEdit = { list.editing = set }, onDelete = {})
             }
         }
     }
 }
 
-/** The low-bridge sets, lowest height first and "Unknown Height" last (DESIGN.md §6.5). Internal for `PhoneHelpersTest`. */
+/** Said where the charging zones are listed (DESIGN.md §6.6): no warning must not read as no charge. */
+private const val NO_ULEZ = "There is no warning for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth."
+
+/** Said where the level crossings are listed (DESIGN.md §6.7): no warning must not read as no crossing. */
+private const val NO_CROSSINGS = "There is no warning for tramways, nor for Northern Ireland's main railway."
+
+/** The POI-database download on the Safety tab (DESIGN.md §6.5): the versions, the last result and the **Download** button. */
+@Composable
+private fun BridgeDownloadRows(deps: PhoneDeps, state: PoiDownloadState, hasLogin: Boolean, df: DateFormat) {
+    Text("Installed: ${state.installed ?: "none"}")
+    state.site?.let { Help("On the site when last checked: $it") }
+    if (state.lastMs > 0) Help("Last download: ${df.format(Date(state.lastMs))}")
+    state.result?.let { Help(it) }
+    Button(enabled = hasLogin, onClick = { deps.scheduler.bridgesNow(force = false) }) { Text("Download low bridges") }
+    Help("From PocketGPSWorld, with your login. It stays on this phone. Not while navigating. Force re-download is in Settings.")
+}
+
+/** [sets] by whose list they are from, in the order they come: Network Rail's before the smaller official ones, PocketGPSWorld's last. Internal for `PhoneHelpersTest`. */
+internal fun safetyGroups(sets: List<PoiSetEntity>, listOf: (PoiSetEntity) -> io.autonav.alerts.core.poi.SuppliedPoints?): List<SetGroup> =
+    sets.sortedBy { listOf(it)?.ordinal ?: Int.MAX_VALUE }.groupBy { listOf(it)?.card(it.format.substringAfterLast(':')) ?: "PocketGPSWorld" }
+        .map { (name, members) -> SetGroup(name, members) }
+
+/** The low-bridge sets, the official ones (§6.5b) before PocketGPSWorld's, each lowest height first and "Unknown Height" last (DESIGN.md §6.5). Internal for `PhoneHelpersTest`. */
 internal fun bridgeSets(sets: List<PoiSetEntity>): List<PoiSetEntity> =
-    sets.filter { it.source == PoiSourceType.PGW_BRIDGE }.sortedWith(compareBy({ BridgeHeight.parseCm(it.name) ?: Int.MAX_VALUE }, { it.name }))
+    sets.filter { it.source.isBridge }.sortedWith(compareBy({ !it.source.comesWithApp }, { if (it.source.comesWithApp) it.format.split(':').getOrNull(1) else null }, { BridgeHeight.parseCm(it.name) ?: Int.MAX_VALUE }, { it.name }))
 
 /** A height in the user's units: "3.96 m", or "13ft 0in" (DESIGN.md §6.5). */
 internal fun heightText(cm: Int, units: Units): String =
@@ -524,8 +625,7 @@ internal fun heightCmFromMetres(metres: String): Int? =
  */
 @Composable
 private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    var hasLogin by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { hasLogin = deps.settings.pgwCredentials() != null }
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
     val current = s.vehicleHeightCm.takeIf { it > 0 }
     // The unit the height is typed in, which may not be the one it is shown in (DESIGN.md §6.5a).
     val shown = s.heightIn
@@ -602,6 +702,10 @@ private fun SetListHost(deps: PhoneDeps, content: @Composable (SetListState) -> 
 /** A set's card: tap to edit, switch to turn it on or off, swipe left to delete (springs back until confirmed). */
 @Composable
 private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val official = deps.pois.officialZone(set)
+    val supplied = deps.pois.suppliedList(set)
+    val settings by deps.settings.settings.collectAsState(initial = AppSettings())
+    val shown = set.shownIn(settings.heightIn)
     val scope = rememberCoroutineScope()
     val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState()
     LaunchedEffect(swipe.currentValue) {
@@ -612,6 +716,8 @@ private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDe
     androidx.compose.material3.SwipeToDismissBox(
         state = swipe,
         enableDismissFromStartToEnd = false,
+        // An official zone or crossing comes with the app (§6.6, §6.7): it can be switched off, not deleted.
+        enableDismissFromEndToStart = !set.source.comesWithApp,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         backgroundContent = {
             Row(
@@ -625,8 +731,10 @@ private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDe
         },
     ) {
         IconRowCard(
-            { px -> deps.icons.bitmap(set.defaultIconId, px).asImageBitmap() }, set.name,
-            "${set.poiCount} POIs · ${set.source.name.lowercase().replace('_', ' ')}" + (set.version?.let { " · v$it" } ?: ""),
+            { px -> deps.icons.bitmap(shown.defaultIconId, px).asImageBitmap() }, shown.name,
+            if (official != null) "Official outline · ${official.publisher}" + (official.edited?.let { " · $it" } ?: "")
+            else if (supplied != null) "${set.poiCount} ${if (set.source.isListCamera) "cameras" else if (supplied.bridges) "bridges" else "crossings"} · ${supplied.publisher}, ${set.version?.substringBefore(" · ")}"
+            else "${set.poiCount} POIs · ${set.source.name.lowercase().replace('_', ' ')}" + (set.version?.let { " · v$it" } ?: ""),
             Modifier.fillMaxWidth(), onClick = onEdit,
         ) {
             Switch(checked = set.enabled, onCheckedChange = { on -> scope.launch { deps.pois.updateSet(set.copy(enabled = on)) } })
@@ -666,6 +774,8 @@ private fun ImportDialog(deps: PhoneDeps, uri: Uri, onClose: (String?) -> Unit, 
     LaunchedEffect(uri) { zipFiles = deps.pois.zipPoiFileNames(uri) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    // No POIs change during a route (owner, 2026-12-31; DESIGN.md §6.2).
+    val guiding by deps.guidance.guiding.collectAsState()
     val isCsv = fileName.endsWith(".csv", true)
     // The first 4 rows of a CSV, for the wizard's preview and to detect the delimiter and header row.
     val preview = remember {
@@ -695,10 +805,11 @@ private fun ImportDialog(deps: PhoneDeps, uri: Uri, onClose: (String?) -> Unit, 
                     }
                 }
                 result?.let { Ok(it) }
+                if (guiding && !busy && result == null) Err("Not while navigating. Import once the route has ended.")
             }
         },
         confirmButton = {
-            Button(enabled = !busy && result == null, onClick = {
+            Button(enabled = !busy && result == null && !guiding, onClick = {
                 busy = true
                 scope.launch {
                     // Delimiter and header are detected from the preview; a blank column box means "no such column" (docs/SETTINGS.md §3.2).
@@ -738,16 +849,15 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
     val scope = rememberCoroutineScope()
     var set by remember { mutableStateOf(initial) }
     var units by remember { mutableStateOf(Units.IMPERIAL) }
-    var leadSeconds by remember { mutableIntStateOf(DEFAULT_ALERT_LEAD_SECONDS) }
+    var finalS by remember { mutableIntStateOf(DEFAULT_FINAL_ALERT_SECONDS) }
     var pickIcon by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var chime by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { deps.settings.current().let { units = it.units; leadSeconds = it.alertLeadSeconds; chime = it.chimeOn } }
+    LaunchedEffect(Unit) { deps.settings.current().let { units = it.units; finalS = it.finalAlertSeconds } }
     // One of the set's own cameras, resolved against the edits as they stand, for Test speak (DESIGN.md §13 item 7).
     val sample by produceState<Pair<io.autonav.alerts.data.PoiEntity, io.autonav.alerts.data.PoiCategoryEntity?>?>(null, initial.id) {
         value = deps.pois.samplePoi(initial.id)
     }
-    val resolved = sample?.let { (p, cat) -> AlertCoordinator.resolve(p, set, cat, leadSeconds) }
+    val resolved = sample?.let { (p, cat) -> AlertCoordinator.resolve(p, set, cat) }
     val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { deps.icons.addUserIcon(it)?.let { id -> set = set.copy(defaultIconId = id) } }
     }
@@ -768,7 +878,7 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
         Section("Show and alert") {
             SwitchRow("Show on map", set.showOnMap) { set = set.copy(showOnMap = it) }
             SwitchRow("Alerts", set.alertsEnabled) { set = set.copy(alertsEnabled = it) }
-            SwitchRow("Sound (makes the passing alert compulsory)", set.soundEnabled) { set = set.copy(soundEnabled = it) }
+            SwitchRow("Sound (the final alert always plays)", set.soundEnabled) { set = set.copy(soundEnabled = it) }
         }
         Section("Icon") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -787,29 +897,26 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
                 }
             }
         }
-        // In seconds-ahead mode the seconds come from the Alerts slider (DESIGN.md §11.1): the
-        // cards say so, and Save writes them into a1_seconds/a2_seconds so older readers see sane values.
-        val sliderNote = "Seconds: from the Alerts slider ($leadSeconds s / ${halfSecondsLabel(leadSeconds)})"
-        StageEditor("1st alert", set.firstAlert, canDisable = false, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(firstAlert = it) }
-        StageEditor("2nd alert", set.secondAlert, canDisable = true, unitLabel, ::toUser, ::fromUser, sliderNote) { set = set.copy(secondAlert = it) }
+        StageEditor("1st alert", set.firstAlert, canDisable = false, unitLabel, ::toUser, ::fromUser, "15 s before the final alert.") { set = set.copy(firstAlert = it) }
+        StageEditor("2nd alert", set.secondAlert, canDisable = true, unitLabel, ::toUser, ::fromUser, "7.5 s before the final alert.") { set = set.copy(secondAlert = it) }
         // Compulsory and fixed (DESIGN.md §11.1; AGENTS.md §3.2): shown so the user knows it exists, with nothing to change.
-        Section("Passing alert (5 s ahead, at least ${if (yd) "50 yd" else "46 m"})") {
-            Help("Always on while sound is enabled for this set.")
+        Section("Final alert ($finalS s ahead, at least ${if (yd) "50 yd" else "46 m"})") {
+            Help("Always on while sound is on. Set the time in Settings → Alerts.")
         }
         // Only these five placeholders exist (DESIGN.md §7.2; AGENTS.md §3.2).
         Section("Spoken text") {
             Help("Placeholders: {category} {speed} {units} {distance} {direction}")
-            TemplateField(deps, "1st alert", AlertKind.FIRST, set.firstTemplate, units, resolved, chime) { set = set.copy(firstTemplate = it) }
-            TemplateField(deps, "2nd alert", AlertKind.SECOND, set.secondTemplate, units, resolved, chime) { set = set.copy(secondTemplate = it) }
-            TemplateField(deps, "Passing", AlertKind.PASSING, set.passingTemplate, units, resolved, chime) { set = set.copy(passingTemplate = it) }
+            TemplateField(deps, "1st alert", AlertKind.FIRST, set.firstTemplate, units, resolved, finalS) { set = set.copy(firstTemplate = it) }
+            TemplateField(deps, "2nd alert", AlertKind.SECOND, set.secondTemplate, units, resolved, finalS) { set = set.copy(secondTemplate = it) }
+            TemplateField(deps, "Final alert", AlertKind.PASSING, set.passingTemplate, units, resolved, finalS) { set = set.copy(passingTemplate = it) }
         }
         val error = validate(set)
         error?.let { Err(it, Modifier.padding(16.dp)) }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = error == null && set.name.isNotBlank(), onClick = {
-                scope.launch { deps.pois.updateSet(withSliderSeconds(set, leadSeconds)); onDone() }
+                scope.launch { deps.pois.updateSet(set); onDone() }
             }) { Text("Save") }
-            OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete set") }
+            if (!set.source.comesWithApp) OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete set") }
         }
         Spacer(Modifier.height(32.dp))
     }
@@ -819,21 +926,11 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
 /** DESIGN.md §11.1 validation: 2nd ≥ 142 m; 1st ≥ 2nd + 100 m (FIXED distances). */
 private fun validate(set: PoiSetEntity): String? = io.autonav.alerts.data.StageRules.problem(set.firstAlert, set.secondAlert)
 
-/**
- * The DB's a1_seconds/a2_seconds are no longer edited: in seconds-ahead mode they're the slider's
- * value and its half (rounded down, as the 7 s default was), so anything still reading them agrees
- * with what the slider says. Distance-mode stages keep whatever they had.
- */
-internal fun withSliderSeconds(set: PoiSetEntity, leadSeconds: Int): PoiSetEntity {
-    fun StageCols.fromSlider(seconds: Int) = if (mode == DistanceMode.TIME) copy(seconds = seconds) else this
-    return set.copy(firstAlert = set.firstAlert.fromSlider(leadSeconds), secondAlert = set.secondAlert.fromSlider(leadSeconds / 2))
-}
-
 /** One alert stage: on/off (2nd only), distance or seconds-ahead mode, and the metres (floor in seconds-ahead mode). */
 @Composable
 private fun StageEditor(
     title: String, stage: StageCols, canDisable: Boolean, unit: String,
-    toUser: (Int) -> Int, fromUser: (Int) -> Int, sliderNote: String, onChange: (StageCols) -> Unit,
+    toUser: (Int) -> Int, fromUser: (Int) -> Int, timeNote: String, onChange: (StageCols) -> Unit,
 ) {
     Section(title) {
         if (canDisable) SwitchRow("On", stage.enabled) { onChange(stage.copy(enabled = it)) }
@@ -842,7 +939,7 @@ private fun StageEditor(
             OutlinedTextField(toUser(stage.metres).toString(), { v -> v.toIntOrNull()?.let { onChange(stage.copy(metres = fromUser(it))) } },
                 label = { Text(if (stage.mode == DistanceMode.TIME) "Minimum ($unit)" else "Distance ($unit)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-            if (stage.mode == DistanceMode.TIME) Help(sliderNote)
+            if (stage.mode == DistanceMode.TIME) Help(timeNote)
         }
     }
 }
@@ -852,18 +949,18 @@ private fun StageEditor(
  * [NavTts] so the audio route can be checked. Both say what [kind]'s alert would say for [camera], one of the
  * set's own cameras resolved against the edits: the field's template filled by [AlertCoordinator.alertText]
  * (the live alerts' code) at [AlertCoordinator.stageDistanceM] with the camera's limit as the speed, spoken
- * as the dispatcher speaks it (the stage's priority; the chime on passing when it is on). An empty set falls
+ * as the dispatcher speaks it (the stage's priority). An empty set falls
  * back to a sample 30 mph fixed camera 400 m ahead. POI id -1: tied to no real camera.
  */
 @Composable
 private fun TemplateField(
-    deps: PhoneDeps, label: String, kind: AlertKind, value: String, units: Units, camera: ResolvedPoi?, chime: Boolean,
+    deps: PhoneDeps, label: String, kind: AlertKind, value: String, units: Units, camera: ResolvedPoi?, finalS: Int,
     onChange: (String) -> Unit,
 ) {
     val renderer = AlertTemplateRenderer(units)
     val rendered = camera?.let {
         val speedMps = it.alert.speedLimitMps ?: (30 * Geo.MPS_PER_MPH)
-        AlertCoordinator.alertText(renderer, value, it, AlertCoordinator.stageDistanceM(kind, it, speedMps), "ahead")
+        AlertCoordinator.alertText(renderer, value, it, AlertCoordinator.stageDistanceM(kind, it, speedMps, finalS), "ahead")
     } ?: renderer.render(value, TemplateValues(category = "Fixed camera", speed = 30, speedUnit = SpeedUnit.MPH, distanceM = 400.0, direction = "ahead"))
     OutlinedTextField(value, onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -871,7 +968,7 @@ private fun TemplateField(
         val ctx = LocalContext.current
         TextButton(onClick = {
             val problem = deps.tts.problem.value
-            if (problem == null) deps.tts.speak(rendered.spoken, kind.priority, -1, chime = chime && kind.priority >= 100, kind = kind)
+            if (problem == null) deps.tts.speak(rendered.spoken, kind.priority, -1, kind = kind)
             else { Toast.makeText(ctx, problem.text, Toast.LENGTH_LONG).show(); deps.tts.recheck() }
         }) { Text("Test speak") }
     }
@@ -880,9 +977,8 @@ private fun TemplateField(
 // --- Camera database (PGW) ---------------------------------------------------------------------
 
 /**
- * The Cameras tab (DESIGN.md §13 item 8, §6; docs/SETTINGS.md §4): the PocketGPSWorld login (the
- * user's own; the download stays on this phone, AGENTS.md §3.1 rule 6), the download format
- * the database state with Sync now / Force re-download / auto-update / Wi-Fi only,
+ * The Cameras tab (DESIGN.md §13 item 8, §6; docs/SETTINGS.md §4): the PocketGPSWorld camera
+ * database (with the login from the Settings tab; the download stays on this phone, AGENTS.md §3.1 rule 6): its state with Sync now / Force re-download / auto-update / Wi-Fi only,
  * the camera sets grouped by type ([CameraSets]), and the manual download page. Tapping a set
  * swaps the tab for [SetEditor].
  */
@@ -892,13 +988,7 @@ fun CameraDbScreen(deps: PhoneDeps) {
     val scope = rememberCoroutineScope()
     val state by deps.settings.pgwState.collectAsState(initial = PgwState())
     val settings by deps.settings.settings.collectAsState(initial = AppSettings())
-    var user by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var hasLogin by remember { mutableStateOf(false) }
-    // What the last login press did, and whether it worked: a refused login is an error, never a "✓" line.
-    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var refresh by remember { mutableStateOf(0) }
-    LaunchedEffect(refresh) { hasLogin = deps.settings.pgwCredentials() != null }
+    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
     var cameraImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -906,38 +996,8 @@ fun CameraDbScreen(deps: PhoneDeps) {
 
     SetListHost(deps) { list ->
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("PocketGPSWorld", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
-            Section("Your subscription") {
-                Help("Uses your own PocketGPSWorld login. The camera data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
-                if (hasLogin) Text("Login saved.") else {
-                    OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = SECRET_KEYS, modifier = Modifier.fillMaxWidth())
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!hasLogin) Btn("Save and test", scope, enabled = user.isNotBlank() && pass.isNotBlank()) {
-                        deps.settings.setPgwCredentials(user.trim(), pass)
-                        // A new login must not reuse the old session cookies (DESIGN.md §6.1).
-                        deps.pgw.forgetSession()
-                        status = runCatching { deps.pgw.ensureLoggedIn() }.fold({
-                            // An old "Login problem" on the Database card no longer holds.
-                            deps.settings.updatePgw { p -> if (p.lastResult?.startsWith("Login problem") == true) p.copy(lastResult = null) else p }
-                            "Logged in." to true
-                        }, {
-                            // Refused by the site: not kept, so the page never says "Login saved" for one that doesn't work.
-                            if (it is io.autonav.alerts.pgw.PgwAuthException) {
-                                deps.settings.setPgwCredentials(null, null)
-                                (it.message ?: "Login failed") to false
-                            } else "Login saved, but it couldn't be tested: ${it.message}" to false
-                        })
-                        pass = ""; refresh++
-                        deps.scheduler.schedule()
-                    } else Btn("Forget login", scope, outlined = true) {
-                        deps.settings.setPgwCredentials(null, null); deps.pgw.forgetSession(); deps.scheduler.schedule(); status = null; refresh++
-                    }
-                }
-                status?.let { (text, ok) -> if (ok) Ok(text) else Err(text) }
-            }
+            Text("Cameras", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+            if (!hasLogin) LoginNeeded()
             Section("Database") {
                 Help("Sync now downloads only a newer release. Cameras never change while you are navigating.")
                 Text("Installed: ${state.installedVersion ?: "none"}")
@@ -978,27 +1038,48 @@ fun CameraDbScreen(deps: PhoneDeps) {
     }
 }
 
-/** One camera type's sets, batched together on the Cameras tab (DESIGN.md §13). */
-internal data class CameraGroup(val name: String, val sets: List<PoiSetEntity>) {
-    val cameras get() = sets.sumOf { it.poiCount }
+/** Sets shown under one card: a camera type's on the Cameras tab (DESIGN.md §13), a list's on the Safety tab (§6.5b). */
+internal data class SetGroup(val name: String, val sets: List<PoiSetEntity>) {
+    val points get() = sets.sumOf { it.poiCount }
     val anyOn get() = sets.any { it.enabled }
 }
 
 /**
  * Camera sets (PGW, pending and My reports) grouped by type: the part of the name before " · ",
- * so the OV2 download's per-speed sets share one group. Pending sites come last, then My reports. Internal for `PhoneHelpersTest`.
+ * so the OV2 download's per-speed sets share one group. Pending sites come last, then My reports, then
+ * OpenStreetMap's by type and limit in a group of their own, and those with no direction in another (§6.8), then Lufop's (§6.8a). Internal for `PhoneHelpersTest`.
  */
-internal fun cameraGroups(sets: List<PoiSetEntity>): List<CameraGroup> {
-    val order = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT)
+internal fun cameraGroups(sets: List<PoiSetEntity>): List<SetGroup> {
+    val order = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.OSM_CAMERA, PoiSourceType.LUFOP_CAMERA)
     return sets.filter { it.source in order }
-        .groupBy { it.name.substringBefore(" · ") }
-        .map { (name, members) -> CameraGroup(name, members.sortedWith(compareBy({ speedOrder(it.name) }, { it.name }))) }
+        .groupBy {
+            if (it.source == PoiSourceType.LUFOP_CAMERA) io.autonav.alerts.core.poi.SuppliedPoints.LUFOP_CAMERAS.card("")
+            else if (it.source != PoiSourceType.OSM_CAMERA) it.name.substringBefore(" · ")
+            else if (io.autonav.alerts.core.poi.OsmCameras.isUnknown(it.format.substringAfterLast(':'))) OSM_UNKNOWN else io.autonav.alerts.core.poi.SuppliedPoints.OSM_CAMERAS.card("")
+        }
+        .map { (name, members) -> SetGroup(name, members.sortedWith(compareBy({ if (it.source.isListCamera) it.name.substringBefore(" · ") else "" }, { speedOrder(it.name) }, { it.name }))) }
         .sortedWith(compareBy({ order.indexOf(it.sets.first().source) }, { it.name }))
 }
+
+/** The card of OpenStreetMap's cameras that alert both ways for want of a direction (DESIGN.md §6.8), so that one switch is for them all. */
+private const val OSM_UNKNOWN = "OpenStreetMap cameras, direction not known"
 
 /** Sorts "· 20 mph" before "· 100 mph"; sets without a number keep name order after them. */
 internal fun speedOrder(name: String): Int =
     Regex("""· (\d+)""").find(name)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+
+/** A group's card: its icon, name and [about], an arrow, and a switch that is on while any set in it is, and turns them all. Tapped, it opens or closes. */
+@Composable
+private fun GroupCard(deps: PhoneDeps, g: SetGroup, icon: String, about: String, open: Boolean, onToggle: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    IconRowCard(
+        { px -> deps.icons.bitmap(icon, px).asImageBitmap() }, g.name, about,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), onClick = onToggle,
+    ) {
+        Text(if (open) "▲" else "▼", Modifier.padding(end = 8.dp))
+        Switch(checked = g.anyOn, onCheckedChange = { on -> scope.launch { deps.pois.updateSets(g.sets.map { it.copy(enabled = on) }) } })
+    }
+}
 
 /**
  * The camera-set groups on the Cameras tab (DESIGN.md §13 item 8; docs/SETTINGS.md §4.1): a
@@ -1007,38 +1088,74 @@ internal fun speedOrder(name: String): Int =
  */
 @Composable
 private fun CameraSets(
-    deps: PhoneDeps, groups: List<CameraGroup>, message: String?,
+    deps: PhoneDeps, groups: List<SetGroup>, message: String?,
     onEdit: (PoiSetEntity) -> Unit, onDelete: (PoiSetEntity) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(setOf<String>()) }
-    val total = groups.sumOf { it.cameras }
-    val setCount = groups.sumOf { it.sets.size }
+    val own = groups.filterNot { it.sets.first().source.isListCamera }
+    val total = own.sumOf { it.points }
+    val setCount = own.sumOf { it.sets.size }
     Text("Camera sets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
     Help(
-        if (groups.isEmpty()) "None yet. Log in and press Sync now, or use Import file below."
+        if (own.isEmpty()) "None of your own yet. Log in and press Sync now, use Import file below, or switch on OpenStreetMap's."
         else "%,d cameras in %d %s. Tap a type to see its sets.".format(total, setCount, if (setCount == 1) "set" else "sets"),
         Modifier.padding(horizontal = 16.dp),
     )
     message?.let { Ok(it, Modifier.padding(horizontal = 16.dp)) }
+    val lufop = groups.find { it.sets.first().source == PoiSourceType.LUFOP_CAMERA }
     groups.forEach { g ->
         val open = g.name in expanded
-        IconRowCard(
-            { px -> deps.icons.bitmap(g.sets.first().defaultIconId, px).asImageBitmap() }, g.name,
-            "%,d cameras · %d %s".format(g.cameras, g.sets.size, if (g.sets.size == 1) "set" else "sets"),
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            onClick = { expanded = if (open) expanded - g.name else expanded + g.name },
-        ) {
-            Text(if (open) "▲" else "▼", Modifier.padding(end = 8.dp))
-            Switch(checked = g.anyOn, onCheckedChange = { on ->
-                scope.launch { deps.pois.updateSets(g.sets.map { it.copy(enabled = on) }) }
-            })
-        }
+        if (g === lufop) LufopCameraRows(g.sets.first().version)
+        if (g.sets.first().source == PoiSourceType.OSM_CAMERA && g.name != OSM_UNKNOWN) OsmCameraRows(g.sets.first().version)
+        GroupCard(
+            deps, g, g.sets.first().defaultIconId, "%,d cameras · %d %s".format(g.points, g.sets.size, if (g.sets.size == 1) "set" else "sets"), open,
+        ) { expanded = if (open) expanded - g.name else expanded + g.name }
         if (open) Column(Modifier.padding(start = 16.dp)) {
             g.sets.forEach { set -> key(set.id) { SetCard(deps, set, onEdit = { onEdit(set) }, onDelete = { onDelete(set) }) } }
         }
     }
-    if (groups.isNotEmpty()) Help("Tip: swipe a set left to delete it.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    if (lufop == null) LufopCameraRows(null)
+    if (own.isNotEmpty()) Help("Tip: swipe a set of your own left to delete it.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+/** What OpenStreetMap's cameras are, how old they are ([version]) and **Update now** (DESIGN.md §6.8; docs/SETTINGS.md §4.1). */
+@Composable
+private fun OsmCameraRows(version: String?) {
+    Section("OpenStreetMap") {
+        Help("Part of the app. Volunteers make them, so some are missing, gone or wrong. " +
+            "Where you have a camera of your own there, yours is used.")
+        Help("Those whose direction isn't known alert both ways. They have a switch of their own, so you can turn them off alone.")
+        CameraUpdate(io.autonav.alerts.core.poi.SuppliedPoints.OSM_CAMERAS, version)
+        Help("About 2 MB, from OpenStreetMap. No login. Not while navigating.")
+    }
+}
+
+/** What Lufop's cameras are, before they are fetched as well as after, and the button that fetches them (DESIGN.md §6.8a; docs/SETTINGS.md §4.1). */
+@Composable
+private fun LufopCameraRows(version: String?) {
+    val activity = LocalContext.current as? Activity
+    Section("Lufop") {
+        Help("Not part of the app: fetched from free-speed-cam-updates.web2diz.net, which says they are Lufop.net's. The file gives no licence, so they are for your own use.")
+        Help("They fill in where OpenStreetMap and your own cameras have none. None has a direction, so all alert both ways, and some may be gone or wrong.")
+        CameraUpdate(io.autonav.alerts.core.poi.SuppliedPoints.LUFOP_CAMERAS, version)
+        Help("Under 1 MB. No login. Not while navigating. The site is free and asks for a contribution.")
+        activity?.let { a -> TextButton(onClick = { a.openUrl(io.autonav.alerts.core.poi.LufopCameras.PAGE) }) { Text("Open the site") } }
+    }
+}
+
+/** How old the cameras of [list] on the phone are ([version], null for none), how the last fetch went, and the button for another (`CameraListWorker`). */
+@Composable
+private fun CameraUpdate(list: io.autonav.alerts.core.poi.SuppliedPoints, version: String?) {
+    val ctx = LocalContext.current
+    val jobs by remember { WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(CameraListWorker.work(list)) }.collectAsState(initial = emptyList())
+    val job = jobs.lastOrNull()
+    version?.let { Text("Cameras as of ${it.take(10)}") }
+    when (job?.state) {
+        WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> Help("Waiting for a connection…")
+        WorkInfo.State.RUNNING -> Help("Updating. This can take a minute or two.")
+        else -> job?.outputData?.getString(CameraListWorker.KEY_RESULT)?.let { Help(it) }
+    }
+    Button(enabled = job == null || job.state.isFinished, onClick = { CameraListWorker.enqueue(ctx, list) }) { Text(if (version == null) "Get cameras" else "Update now") }
 }
 
 // --- Reports (final review and submission happen only here, never on the car screen) ----------
@@ -1177,15 +1294,15 @@ private fun ReportCard(activity: Activity, deps: PhoneDeps, initial: CameraRepor
 internal fun compass(deg: Int): String = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((deg + 22) % 360) / 45]
 
 /** Where a report's speed limit came from, as the review card says it (DESIGN.md §8.5 "with its source shown"). */
-private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.GOOGLE to "from Google", LimitSource.CAMERA to "from camera data", LimitSource.USER to "set by you", LimitSource.NONE to "unknown")
+private val LIMIT_SOURCE_TEXT = mapOf(LimitSource.CAMERA to "from camera data", LimitSource.USER to "set by you", LimitSource.NONE to "unknown")
 
 // --- Settings ----------------------------------------------------------------------------------
 
 /**
  * The Settings tab (DESIGN.md §13 item 9; docs/SETTINGS.md §1): one scrolling column of cards in
  * this order: the setup sections (folded into one row once complete), Car screen, Alerts, Speed
- * and location source, Routing, Speed limits (OpenStreetMap), Bench testing (debug builds only),
- * Backup, Diagnostics and Connecting to a car (both folded behind Show), About. Each control
+ * and location source, Routing, Bench testing (debug builds only),
+ * Backup, Diagnostics and Third-party software and data (folded behind Show), About. Each control
  * carries at most one short line of help; the full explanation is docs/SETTINGS.md. Every change
  * is written to [SettingsStore] at once; the car screen and the alert engine observe the same
  * flow, so there is no Save button.
@@ -1199,7 +1316,8 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
         SpeechSection(deps)
         SetupSections(activity, deps)
-        // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9). Satellite is the same setting as the car's Satellite button.
+        PgwLoginSection(deps)
+        // docs/SETTINGS.md §1.1 Units and §1.4 Speed panel share one card (DESIGN.md §13 item 9).
         Section("Car screen") {
             Text("Units", style = MaterialTheme.typography.titleSmall)
             // Null is "by country" (DESIGN.md §13.5): the car session sets the units from its position.
@@ -1208,7 +1326,6 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             }
             if (s.unitsAuto) Help("Now ${if (s.units == Units.IMPERIAL) "mph and miles" else "km/h and km"}. Changes when you drive into another country in Europe.")
             SwitchRow("Show speed and limit on the map", s.speedPanelOn) { v -> set { it.copy(speedPanelOn = v) } }
-            SwitchRow("Satellite map in the car", s.satelliteMap) { v -> set { it.copy(satelliteMap = v) } }
             // docs/SETTINGS.md §1.4; DESIGN.md §7.1.
             Text("Camera icons", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             ChoiceChips(listOf(CameraIconStyle.OURS to "AutoNavAlerts", CameraIconStyle.DOWNLOAD to "From the download"), s.cameraIcons) { v ->
@@ -1219,11 +1336,10 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
         // docs/SETTINGS.md §1.2. Voice silences the POI alerts only; the directions are always spoken (DESIGN.md §12.3).
         Section("Alerts") {
             SwitchRow("Voice", s.voiceOn) { v -> set { it.copy(voiceOn = v) } }
-            SwitchRow("Chime before the passing alert", s.chimeOn) { v -> set { it.copy(chimeOn = v) } }
             OverLimitSlider(s.overspeedPct) { p -> set { it.copy(overspeedPct = p) } }
-            AlertLeadSlider(s.alertLeadSeconds, s.units) { n -> set { it.copy(alertLeadSeconds = n) } }
-            SwitchRow("Announce speed limit changes ahead", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
-            Help("Spoken once per change, and when you turn onto a road with another limit.")
+            LeadSlider("Alert lead time", s.finalAlertSeconds, s.units) { n -> set { it.copy(finalAlertSeconds = n) } }
+            SwitchRow("Announce speed limit changes", s.announceLimitChanges) { v -> set { it.copy(announceLimitChanges = v) } }
+            if (s.announceLimitChanges) LeadSlider("Speed limit lead time", s.limitLeadSeconds, s.units) { n -> set { it.copy(limitLeadSeconds = n) } }
         }
         // DESIGN.md §10.6b; docs/SETTINGS.md §1.2a. The car's own answer beats the setting.
         Section("Vehicle") {
@@ -1232,6 +1348,7 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             ChoiceChips(FuelType.entries.map { it to it.label }, s.fuelType) { f -> set { CarDataSource.chooseFuel(it, f, deps.carData.fuel.value) } }
             Help(carFuel?.let { "Your car says ${it.label}, so that is used." }
                 ?: "Used when your car doesn't say. Energy-efficient routes aren't offered yet.")
+            Help("Electric: clean air and low emission zones don't alert. A congestion charge always does.")
         }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
         Section("Low bridges") { VehicleSection(deps, s) { b -> set(b) } }
@@ -1248,8 +1365,6 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                 SwitchRow(o.title, o in s.routeChoices) { v -> set { it.withRoute(o, v) } }
             }
         }
-        // docs/SETTINGS.md §1.4a; DESIGN.md §8.4a.
-        Section("Speed limits (OpenStreetMap)") { OsmLimitsSection(activity, deps, s) { b -> set(b) } }
         // docs/SETTINGS.md §1.6: the Simulate drive exists only in debug builds (TESTING.md §5).
         if (io.autonav.alerts.BuildConfig.DEBUG) Section("Bench testing (debug builds)") {
             Help("Speed of the Simulate drive on the car screen; 1× is real time.")
@@ -1295,63 +1410,29 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
                         Text("Mapbox token: " + if (p.hasMapbox) "included" else "not included")
                         Text("PocketGPSWorld login: " + (p.pgwUser?.let { "included ($it)" } ?: "not included"))
                         Text("Set settings: ${p.sets} sets, ${p.matchingSets} of them match sets on this phone")
-                        // Terms are never restored: Google's terms are accepted per install (DESIGN.md §13.4 step 4).
                         Help("This replaces your current settings.")
                     }
                 }
             }
         }
         // Folded: one line when closed, the developer panel when open (DESIGN.md §13 item 11).
-        Fold("Diagnostics", "Two debug logs always on · drive recording ${if (s.driveRecordingOn) "on" else "off"}") {
+        Fold("Diagnostics", if (s.diagnosticsOn) "On · drive recording ${if (s.driveRecordingOn) "on" else "off"}" else "Off") {
             DiagnosticsSection(activity, deps, s) { b -> set(b) }
         }
-        // Folded like Diagnostics: the car set-up manual (DESIGN.md §13 item 12).
-        Fold("Connecting to a car", "Getting AutoNavAlerts on the car screen, and debugging on a head unit") { CarConnectionSection() }
+        // docs/SETTINGS.md §1.8a; DESIGN.md §13 item 13.
+        SbomSection(activity, deps)
         // docs/SETTINGS.md §1.9: the build stamp (DESIGN.md §1.3) and the licence; no icon credit (§5.2a); nothing to set.
         Section("About") {
             Text("AutoNavAlerts ${io.autonav.alerts.BuildConfig.VERSION_NAME} by Damien Dye")
             Help("Build ${io.autonav.alerts.BuildConfig.GIT_COMMIT}" + if (io.autonav.alerts.BuildConfig.DEBUG) " (debug)" else "")
             TextButton(onClick = { activity.openUrl("https://github.com/damo2929/AutoNavAlerts") }) { Text("github.com/damo2929/AutoNavAlerts") }
+            TextButton(onClick = { activity.openUrl(PRIVACY_URL) }) { Text("Privacy policy") }
+            // The car map shows only Mapbox's logo (DESIGN.md §19.5), so the credits are kept here.
+            Text("Map: © Mapbox, © OpenStreetMap contributors (Open Database Licence)")
+            TextButton(onClick = { activity.openUrl("https://www.openstreetmap.org/copyright") }) { Text("OpenStreetMap licence") }
+            TextButton(onClick = { activity.openUrl("https://www.mapbox.com/about/maps/") }) { Text("About Mapbox maps") }
             Help("Apache License 2.0. AI-assisted code, written with Claude Fable and Claude Opus.")
         }
-    }
-}
-
-/**
- * OpenStreetMap limits for the UK (DESIGN.md §8.4a): one Wi-Fi download from Geofabrik,
- * progress, what's on the phone, Delete, and the attribution the licence asks for.
- */
-@Composable
-private fun OsmLimitsSection(
-    activity: Activity, deps: PhoneDeps, s: AppSettings,
-    set: ((AppSettings) -> AppSettings) -> Unit,
-) {
-    val progress by deps.speedLimits.progress.collectAsState()
-    var stats by remember { mutableStateOf<io.autonav.alerts.osm.SpeedLimitRepository.Stats?>(null) }
-    LaunchedEffect(progress?.finished) { stats = io { deps.speedLimits.stats() } }
-
-    Help("Fills the speed panel's limit where Mapbox has none. Downloaded once; nothing is looked up while driving.")
-    SwitchRow("Show OpenStreetMap limits", s.osmLimitsOn) { v -> set { it.copy(osmLimitsOn = v) } }
-    val p = progress
-    if (p != null && !p.finished) {
-        Text(if (p.total > 0) "${p.region}: ${p.step} · ${p.done / 1_000_000} of ${p.total / 1_000_000} MB" else p.step)
-        if (p.total > 0) androidx.compose.material3.LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = { deps.speedLimits.cancel() }) { Text("Cancel") }
-    } else {
-        p?.error?.let { Help("The last download failed: $it", color = MaterialTheme.colorScheme.error) }
-        SwitchRow("Download on Wi-Fi only", s.osmWifiOnly) { v -> set { it.copy(osmWifiOnly = v) } }
-        Button(onClick = { deps.speedLimits.download(s.osmWifiOnly) }) {
-            Text(if (stats == null) "Download speed limits for the UK" else "Update speed limits")
-        }
-        // The Geofabrik extract is about 1.1 GB to download and about 30 MB once reduced to limits (DESIGN.md §8.4a).
-        Help((if (s.osmWifiOnly) "About 1.1 GB on Wi-Fi only" else "About 1.1 GB, over mobile data too") + ", in the background; about 30 MB kept on the phone.")
-    }
-    stats?.let { st ->
-        Help("Data from ${st.dataDate} · ${"%,d".format(st.roads)} roads · ${st.bytes / 1_000_000} MB. Update every few months.")
-        TextButton(onClick = { deps.speedLimits.delete(); stats = null }) { Text("Delete downloaded limits") }
-    }
-    TextButton(onClick = { activity.openUrl("https://www.openstreetmap.org/copyright") }) {
-        Text("Speed limits © OpenStreetMap contributors (ODbL), extract by Geofabrik")
     }
 }
 
@@ -1363,11 +1444,10 @@ private fun OverLimitSlider(current: Double, onChange: (Double) -> Unit) {
     val pct = v / 10.0
     Text("Over-limit warning: ${pctLabel(pct / 100)}", style = MaterialTheme.typography.bodyLarge)
     // Only there: nothing is said away from cameras (DESIGN.md §11 step 9).
-    Help("Spoken with camera alerts and in average speed zones only.")
-    Help(when {
-        pct < 0 -> "Warns ${pctLabel(-pct / 100)} before you reach the limit"
-        pct == 0.0 -> "Warns as soon as you go over the limit"
-        else -> "Warns when you're more than ${pctLabel(pct / 100)} over the limit"
+    Help("Added to camera alerts " + when {
+        pct < 0 -> "from ${pctLabel(-pct / 100)} under the limit."
+        pct == 0.0 -> "as soon as you are over the limit."
+        else -> "from ${pctLabel(pct / 100)} over the limit."
     })
     androidx.compose.material3.Slider(
         value = v, onValueChange = { v = Math.round(it).toFloat() },
@@ -1381,49 +1461,32 @@ private fun OverLimitSlider(current: Double, onChange: (Double) -> Unit) {
     }
 }
 
-/**
- * Alert lead time: 15–60 s in 1 s steps (DESIGN.md §11.1). The 1st alert of every set in
- * seconds-ahead mode fires this many seconds ahead at the current speed, the 2nd at half, each
- * lifted to its metre floor; the helper text shows what that gives at 30, 50 and 70 mph.
- */
+/** A lead time in whole seconds (DESIGN.md §11.1, §8.4a), [title] with the value, and the distances it gives; the camera alerts and the speed limit changes share it. */
 @Composable
-private fun AlertLeadSlider(current: Int, units: Units, onChange: (Int) -> Unit) {
+private fun LeadSlider(title: String, current: Int, units: Units, onChange: (Int) -> Unit) {
     var v by remember(current) { mutableIntStateOf(current) }
-    Text("Alert lead time", style = MaterialTheme.typography.bodyLarge)
-    Help("First alert $v s before the passing alert, second ${halfSecondsLabel(v)} before it. The passing alert is 5 s before the camera.")
+    Text("$title: $v s", style = MaterialTheme.typography.bodyLarge)
+    // Everyday speeds in the user's own units.
+    Help(if (units == Units.IMPERIAL) listOf(30, 50, 70).joinToString(" · ") { "${leadDistanceText(it * Geo.MPS_PER_MPH, v, units)} at $it mph" }
+        else listOf(50, 80, 110).joinToString(" · ") { "${leadDistanceText(it / 3.6, v, units)} at $it km/h" })
     androidx.compose.material3.Slider(
         value = v.toFloat(), onValueChange = { v = Math.round(it) },
         onValueChangeFinished = { onChange(v) },
-        valueRange = MIN_ALERT_LEAD_SECONDS.toFloat()..MAX_ALERT_LEAD_SECONDS.toFloat(),
-        steps = MAX_ALERT_LEAD_SECONDS - MIN_ALERT_LEAD_SECONDS - 1,
+        valueRange = LEAD_SECONDS.first.toFloat()..LEAD_SECONDS.last.toFloat(),
+        steps = LEAD_SECONDS.last - LEAD_SECONDS.first - 1,
     )
-    RangeLabels("$MIN_ALERT_LEAD_SECONDS s", "$MAX_ALERT_LEAD_SECONDS s")
-    // Everyday speeds in the user's own units.
-    Help("First alert at " + if (units == Units.IMPERIAL) listOf(30, 50, 70).joinToString(" · ") { "$it mph: ${leadDistanceText(it, v, units)}" }
-        else listOf(50, 80, 110).joinToString(" · ") { "$it km/h: ${leadDistanceText(it / 3.6, v, units)}" })
+    RangeLabels("${LEAD_SECONDS.first} s", "${LEAD_SECONDS.last} s")
 }
 
-/** "7.5 s" for 15, "8 s" for 16: half the lead time, as the 2nd alert uses it. */
-internal fun halfSecondsLabel(seconds: Int): String = if (seconds % 2 == 0) "${seconds / 2} s" else "${seconds / 2}.5 s"
+/** How far [seconds] is at [v] m/s by the engine's own rule (DESIGN.md §11.1), in the user's units. */
+internal fun leadDistanceText(v: Double, seconds: Int, units: Units): String =
+    distanceText(io.autonav.alerts.core.alerts.AlertEngine.passingTriggerM(v, seconds.toDouble()).roundToInt(), units)
 
-/**
- * The 1st alert's distance at [mph] with [seconds] of lead, by the engine's rule: max(242 m floor, the passing
- * alert's distance + speed × seconds) (DESIGN.md §11.1, owner 2026-11-01), in the user's units, marked
- * "(minimum)" when the floor applies.
- */
-internal fun leadDistanceText(mph: Int, seconds: Int, units: Units): String = leadDistanceText(mph * Geo.MPS_PER_MPH, seconds, units)
-
-/** The same at [v] m/s, for the km/h examples. */
-internal fun leadDistanceText(v: Double, seconds: Int, units: Units): String {
-    val bySpeed = (io.autonav.alerts.core.alerts.AlertEngine.passingTriggerM(v) + v * seconds).roundToInt()
-    val metres = bySpeed.coerceAtLeast(FIRST_ALERT_FLOOR_M)
+/** [metres] in the user's units: metres, or yards and from 1,000 of them miles. */
+internal fun distanceText(metres: Int, units: Units): String {
     val yards = metres / Geo.METRES_PER_YARD
-    val text = if (units != Units.IMPERIAL) "$metres m" else if (yards < 1000) "${yards.roundToInt()} yd" else "%.2f mi".format(yards / 1760)
-    return if (bySpeed < FIRST_ALERT_FLOOR_M) "$text (minimum)" else text
+    return if (units != Units.IMPERIAL) "$metres m" else if (yards < 1000) "${yards.roundToInt()} yd" else "%.2f mi".format(yards / 1760)
 }
-
-/** The 1st alert never fires closer than this in seconds-ahead mode (DESIGN.md §11.1). */
-private const val FIRST_ALERT_FLOOR_M = 242
 
 /** "−0.1%", "0%", "5%"… for the over-limit setting. */
 internal fun pctLabel(p: Double): String {
@@ -1434,7 +1497,7 @@ internal fun pctLabel(p: Double): String {
 // --- Diagnostics (DESIGN.md §15.5, §13 item 11; docs/SETTINGS.md §1.8) ------------------------
 
 /**
- * The two always-on debug logs and the opt-in drive recorder: a status line per file, the last
+ * The Diagnostics switch, the two debug logs and the opt-in drive recorder: a status line per file, the last
  * 200 lines, Save (file picker), Share (share sheet via the diag FileProvider), Clear, the engine
  * snapshot, the Drive recording switch and its Save, and the privacy note.
  */
@@ -1448,6 +1511,8 @@ private fun DiagnosticsSection(
 ) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
+    SwitchRow("Diagnostics", s.diagnosticsOn) { v -> set { it.copy(diagnosticsOn = v) } }
+    if (!s.diagnosticsOn) Help("Nothing is logged or recorded. What is already here stays until you clear it.")
     Help("debug-nav: routes, the map and the location feed. alert-debug: every camera and alert. 15-second blocks, up to 2 MB each.")
     for (ch in EventLog.Channel.entries) key(ch) { DiagLogCard(activity, deps, ch, refresh) }
 
@@ -1458,7 +1523,7 @@ private fun DiagnosticsSection(
             refresh++
             Toast.makeText(activity, "Debug logs cleared", Toast.LENGTH_SHORT).show()
         }
-        Button(onClick = {
+        if (s.diagnosticsOn) Button(onClick = {
             scope.launch {
                 // The snapshot is also written to alert-debug, so the file shows what the engine saw at that moment (DESIGN.md §15.5).
                 val text = withContext(Dispatchers.Default) {
@@ -1474,11 +1539,11 @@ private fun DiagnosticsSection(
     }
 
     HorizontalDivider()
-    SwitchRow("Drive recording", s.driveRecordingOn) { v -> set { it.copy(driveRecordingOn = v) } }
+    if (s.diagnosticsOn) SwitchRow("Drive recording", s.driveRecordingOn) { v -> set { it.copy(driveRecordingOn = v) } }
     Help("Every GPS fix to a CSV, for replaying a drive on the bench. About 1–8 MB an hour; the newest 3 are kept.")
     var latest by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
-    LaunchedEffect(refresh, s.driveRecordingOn) { io { latest = deps.driveRecorder.latest(); recording = deps.driveRecorder.isRecording } }
+    LaunchedEffect(refresh, s.driveRecordingOn, s.diagnosticsOn) { io { latest = deps.driveRecorder.latest(); recording = deps.driveRecorder.isRecording } }
     Help(latest?.let { "Latest: ${it.name} · ${sizeText(it.length())}" + (if (recording) " · recording now" else "") } ?: "No recordings yet")
     val csvSaver = rememberSaveTo("text/csv", "Drive recording saved", "Couldn't save the recording") { uri ->
         io { deps.driveRecorder.flush(); DiagFiles.writeTo(activity, uri, listOf(checkNotNull(latest))) }

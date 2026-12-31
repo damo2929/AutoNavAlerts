@@ -16,6 +16,14 @@ class OverlayScaleTest {
         assertEquals(1.5f, OverlayScale.of(1920, 1080, 1f), 0.001f)
     }
 
+    /** A big screen shows more as well as larger (owner, 2026-12-31). */
+    @Test fun thePanelsGrowLessThanTheMap() {
+        assertEquals(1f, OverlayScale.panels(800, 480, 1f), 0.001f)
+        assertEquals(1f, OverlayScale.panels(1920, 720, 1.5f), 0.001f)
+        assertEquals(1.125f, OverlayScale.panels(1920, 1080, 1f), 0.001f)
+        assertEquals(OverlayScale.MIN, OverlayScale.panels(480, 800, 1f), 0f)
+    }
+
     @Test fun staysWithinItsLimits() {
         assertEquals(OverlayScale.MAX, OverlayScale.of(1920, 1080, 0.75f), 0f)
         assertEquals(OverlayScale.MIN, OverlayScale.of(480, 800, 1f), 0f)

@@ -13,7 +13,7 @@ import io.autonav.alerts.core.io.sha256Hex
  */
 object ContactMatch {
     /** Shortest query that searches contacts. */
-    // 2 characters, one fewer than Places needs (§8.3 "Matching a name").
+    // 2 characters, one fewer than the place search needs (§8.3 "Matching a name").
     const val MIN_QUERY = 2
 
     // Outward code (area letters, district digit, optional letter or digit) then inward code (digit, two letters).

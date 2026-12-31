@@ -48,13 +48,14 @@ data class RouteInfo(
         /** Mapbox's congestion from 0 to 100; from here it calls the road heavy. */
         private const val JAM = 60
 
-        fun of(r: DirectionsRoute): RouteInfo {
+        /** The figures of [r]. [live] is false for a route worked out on the phone with no signal: its traffic isn't known (§19.5c). */
+        fun of(r: DirectionsRoute, live: Boolean = true): RouteInfo {
             val legs = r.legs().orEmpty()
             var along = 0.0
             var jam: Int? = null
             var delay = 0.0
             var known = false
-            for (a in legs.mapNotNull { it.annotation() }) {
+            if (live) for (a in legs.mapNotNull { it.annotation() }) {
                 val metres = a.distance().orEmpty()
                 val seconds = a.duration().orEmpty()
                 val free = a.freeflowSpeed().orEmpty()
@@ -84,6 +85,13 @@ object RouteRequest {
     fun notAvoided(r: DirectionsRoute): List<String> = r.legs().orEmpty().flatMap { it.notifications().orEmpty() }
         .filter { it.type() == "violation" }.map { it.subtype().orEmpty() }.filterNot { it.startsWith("max", ignoreCase = true) }.distinct()
 
+    /** [used], from [notAvoided], in words; null for none (§19.6e). */
+    fun notAvoidedText(used: List<String>): String? = when {
+        used.isEmpty() -> null
+        used == listOf(RouteOption.ALWAYS_AVOID) -> "This route has an unpaved road"
+        else -> "Can't avoid everything you chose"
+    }
+
     /** Mapbox takes no vehicle height above this. */
     private const val MAX_HEIGHT_M = 10.0
     /** The car's heading may be this far from the road's, degrees. */
@@ -112,7 +120,7 @@ object RouteRequest {
 
     /** The driver's own choices on [this], for a request and again for every reroute, which starts from the first one's options. */
     fun RouteOptions.driver(choices: Set<RouteOption>, heightCm: Int?): RouteOptions = toBuilder()
-        .exclude(choices.sorted().filterNot { it.allows }.joinToString(",") { it.param }.ifEmpty { null })
+        .exclude((choices.sorted().filterNot { it.allows }.map { it.param } + RouteOption.ALWAYS_AVOID).joinToString(","))
         .include(choices.sorted().filter { it.allows }.joinToString(",") { it.param }.ifEmpty { null })
         .maxHeight(heightCm?.let { (it / 100.0).coerceAtMost(MAX_HEIGHT_M) })
         .build()

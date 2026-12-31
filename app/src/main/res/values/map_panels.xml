@@ -11,4 +11,9 @@
     <color name="colorOnSecondaryVariant">#1B2632</color>
     <!-- The lanes not to take. -->
     <color name="mapbox_turn_icon_shadow_color">#8A98A8</color>
+    <!-- Mapbox's own day values, repeated because values-night changes them and a release build wants both. -->
+    <color name="colorSurface">#FFFFFF</color>
+    <color name="colorOnSurface">#3C3E3E</color>
+    <color name="colorSecondaryVariant">#2D3F53</color>
+    <color name="mapbox_speed_info_border_color">#CDD0D0</color>
 </resources>

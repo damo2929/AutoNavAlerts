@@ -87,20 +87,34 @@ class CameraAlertView(context: Context) : FrameLayout(context) {
         if (status.iconImage.imageTintList != null) status.iconImage.imageTintList = ColorStateList.valueOf(text)
     }
 
+    /** What the icon and the edges take of the width, once measured. */
+    private var beside = (ICON_DP * d).toInt()
+
+    /** Its words [scale] times their first size; the picture is as high as both lines already: bigger than Mapbox made them (owner, 2026-12-31; DESIGN.md §12.1). */
+    fun grow(scale: Float) {
+        status.messageTextView.textSize = TEXT_SP * scale
+        fun px(dp: Int) = (dp * d * scale).toInt()
+        status.setPadding(px(6), px(5), px(6), px(5))
+        onChanged?.invoke()
+    }
+
+    private fun measureWhole() = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED).let { status.measure(it, it) }
+
     /** As wide as [px] at most, icon and all. */
-    fun fit(px: Int) { status.messageTextView.maxWidth = (px - (ICON_DP * d).toInt()).coerceAtLeast(0) }
+    fun fit(px: Int) { status.messageTextView.maxWidth = (px - beside).coerceAtLeast(0) }
 
     /** The width its whole text takes, up to [MAX_WIDTH_DP]. */
     fun wantedPx(): Int {
         fit((MAX_WIDTH_DP * d).toInt())
-        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        status.measure(any, any)
+        measureWhole()
+        // Measured, not a fixed number: with one too big the last words were cut off with room to spare (2026-12-31).
+        beside = status.measuredWidth - status.messageTextView.measuredWidth
         return status.measuredWidth
     }
 
     companion object {
         private const val TEXT_SP = 16f
-        /** What the icon and the edges take of the width. */
+        /** The same before it is measured. */
         private const val ICON_DP = 74
         /** Its height, which the car is kept above. */
         const val HEIGHT_DP = 52

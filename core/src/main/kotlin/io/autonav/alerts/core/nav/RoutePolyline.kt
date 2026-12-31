@@ -6,6 +6,7 @@ package io.autonav.alerts.core.nav
 import io.autonav.alerts.core.alerts.RouteMatcher
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.geo.LatLngLike
+import io.autonav.alerts.core.geo.LatLngPoint
 
 /**
  * The route's points, for matching cameras to the road ahead (DESIGN.md §11 step 4): the
@@ -13,7 +14,7 @@ import io.autonav.alerts.core.geo.LatLngLike
  * never to segments behind. [locate] finds the car's segment with a hint (the last one), so a
  * route that passes the same spot twice matches the pass the car is on.
  *
- * No Android, no threads of its own. The app's `GuidanceController` builds one from the SDK's
+ * No Android, no threads of its own. The app's `GuidanceController` builds one from Mapbox's
  * route polyline whenever the route changes and calls [locate] once per fix, from the car's
  * position and heading, before the engine runs (`locateCar`); the engine then measures each POI
  * through [distanceToRouteM] on the alert thread. When the car itself is over 50 m from its
@@ -26,6 +27,16 @@ class RoutePolyline(points: List<LatLngLike>, private val aheadM: Double = 3_000
     /** Distance along the route to each point. */
     private val cum = Geo.cumulativeM(points)
 
+    private val points = points
+
+    /** The route from a car at [carLat], [carLon] on, as far as [aheadM] looks. */
+    fun ahead(carLat: Double, carLon: Double): List<LatLngLike> {
+        val i = carIndex
+        var last = i + 1
+        while (last < size - 1 && cum[last] - cum[i] < aheadM) last++
+        return listOf(LatLngPoint(carLat, carLon)) + points.subList(minOf(i + 1, size), minOf(last + 1, size))
+    }
+
     /** Points and segments in the route. */
     val size: Int get() = lat.size
     val segments: Int get() = maxOf(0, lat.size - 1)
@@ -37,7 +48,7 @@ class RoutePolyline(points: List<LatLngLike>, private val aheadM: Double = 3_000
     /**
      * Updates [carIndex] from the car's position and returns it. With [headingDeg], only segments
      * running the car's way (bearing within [sameWayDeg] of the heading) count, so a route that
-     * doubles back along the same road (the SDK's U-turn route from a parked car, 2026-10-13) can't
+     * doubles back along the same road (a U-turn route from a parked car, 2026-10-13) can't
      * pin the car to the leg going the other way, which sits a few metres from the one it's on.
      */
     fun locate(carLat: Double, carLon: Double, headingDeg: Double? = null): Int {
@@ -97,6 +108,8 @@ class RoutePolyline(points: List<LatLngLike>, private val aheadM: Double = 3_000
 
     /** The engine's view (§11 step 4): the POI's distance to the route ahead of the car's last located segment. */
     override fun distanceToRouteM(lat: Double, lon: Double): Double = distanceAheadM(lat, lon, carIndex)
+
+    override fun alongRoadM(carLat: Double, carLon: Double, lat: Double, lon: Double, withinM: Double): Double? = Geo.alongPathM(ahead(carLat, carLon), lat, lon, withinM)
 
     /** How far the car is from the segment it was last located on: over ~50 m the car isn't on this route. */
     fun carDistanceM(carLat: Double, carLon: Double): Double =

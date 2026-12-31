@@ -92,7 +92,7 @@ class CarUiTemplateTest {
     }
 
     @Test fun rowWithToggleShowsItsStateAndNoClick() {
-        val r = CarUi.row("Satellite map", toggle = Toggle.Builder { }.setChecked(true).build())
+        val r = CarUi.row("Example", toggle = Toggle.Builder { }.setChecked(true).build())
         assertTrue(r.toggle!!.isChecked)
         assertNull(r.onClickDelegate)
     }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 210">
+  <!-- Low emission zone symbol, Transport Scotland drawing S 69 (S). Crown copyright, Open Government Licence v3.0. Made by tools/road-signs.py -->
+  <title>Low emission zone symbol, Transport Scotland drawing S 69 (S)</title>
+  <path fill="#FFFFFF" d="M 0 105 A 105 105 0 1 0 210 105 A 105 105 0 1 0 0 105 Z"/>
+  <path fill="#5E9732" d="M 5 105 A 100 100 0 1 0 205 105 A 100 100 0 1 0 5 105 Z"/>
+  <path fill="#FFFFFF" d="M 36.80 77.02 L 48.23 77.02 L 48.23 122.01 L 72.97 122.01 L 72.97 132.98 L 36.80 132.98 L 36.80 77.02"/>
+  <path fill="#FFFFFF" d="M 122.77 122.01 L 95.37 122.01 L 95.37 109.78 L 118.24 109.78 L 118.24 99.43 L 95.37 99.43 L 95.37 87.83 L 120.59 87.83 L 120.59 77.02 L 83.78 77.02 L 83.78 132.98 L 122.77 132.98 L 122.77 122.01"/>
+  <path fill="#FFFFFF" d="M 133.27 88.46 L 133.27 77.02 L 171.95 77.02 L 171.95 88.46 L 146.74 121.53 L 172.74 121.53 L 172.74 132.98 L 132.33 132.98 L 132.33 121.53 L 157.55 88.46 L 133.27 88.46"/>
+</svg>

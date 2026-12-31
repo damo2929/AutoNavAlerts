@@ -117,7 +117,7 @@ object EstimateMapper {
 
 /**
  * The raw location feed for the alert engine: the phone's GPS at the phone's own rate,
- * the car's GPS while fresh, and the Navigation SDK's simulator on the bench, turned into the
+ * the car's GPS while fresh, and the debug Simulate drive on the bench, turned into the
  * engine's [Fix] by the core [FixEstimator] (DESIGN.md §10.1, §10.2, §10.6a, §10.7). Every
  * `Location` that reaches this class goes to the [DriveRecorder] (used or not); the feeds' state
  * goes to `debug-nav.log` by sample and on change (§15.5).
@@ -131,7 +131,7 @@ object EstimateMapper {
  * Lifecycle: a Hilt singleton shared by the car session and the phone app (§2). `AlertCoordinator`
  * calls [start] when the car session begins and [stop] when it ends (§10.5). Fixes arrive on the
  * `adaptive-location` [HandlerThread] (phone), the main executor (car, via [CarDataSource]) or the
- * SDK's thread (simulator); [onLocation] is synchronised, so one fix is processed at a time and
+ * main thread (Simulate); [onLocation] is synchronised, so one fix is processed at a time and
  * [fixes] is emitted in order. The alert coordinator collects [fixes]; the GPS row and the marker
  * layer read [stats] and [lastLocation].
  */
@@ -166,7 +166,7 @@ class AdaptiveLocationSource @Inject constructor(
     @Volatile private var usingCarLocation = false
 
     /**
-     * While true, real GPS is ignored and positions come from [inject] (Navigation SDK simulator).
+     * While true, real GPS is ignored and positions come from [inject] (the debug Simulate drive).
      *
      * Set by GuidanceController through setSimulated() when a debug Simulate drive starts or stops (§10.7).
      */
@@ -248,7 +248,7 @@ class AdaptiveLocationSource @Inject constructor(
     }
 
     /**
-     * A simulated position from the Navigation SDK's road-snapped provider, fed by
+     * A simulated position along the route, fed by
      * `GuidanceController` during a debug Simulate drive (DESIGN.md §15.3). Ignored unless
      * [simulated] is on, so a late callback after the drive ends can't move the car.
      */

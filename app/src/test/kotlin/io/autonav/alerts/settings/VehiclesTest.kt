@@ -33,4 +33,20 @@ class VehiclesTest {
         assertFalse(declined.vehicles.needsHeight)
         assertEquals(0, Vehicles.connected(Vehicles.withHeight(Vehicles.connected(declined, "Van"), 260), "").vehicleHeightCm)
     }
+
+    /** Owner, 2026-12-31: "have a zoom level per car head unit" (DESIGN.md §19.5a). */
+    @Test fun eachCarsScreenKeepsItsOwnZoom() {
+        val small = "800x400@160"; val wide = "1785x690@240"
+        val car = Vehicles("Car").withZoom(small, 15.0)
+        assertEquals(15.0, car.zoom(small), 0.0)
+        assertEquals("the same car, another head unit", DEFAULT_ZOOM, car.zoom(wide), 0.0)
+        val van = car.copy(current = "Van")
+        assertEquals("another car with that screen", DEFAULT_ZOOM, van.zoom(small), 0.0)
+        assertEquals(15.0, van.withZoom(small, 14.0).copy(current = "Car").zoom(small), 0.0)
+        // Cars that give no name: by their screens.
+        val silent = Vehicles("").withZoom(small, 14.0).withZoom(wide, 16.0)
+        assertEquals(listOf(14.0, 16.0), listOf(small, wide).map(silent::zoom))
+        assertEquals("inside the map's own range", 17.5, silent.withZoom(small, 40.0).zoom(small), 0.0)
+        assertEquals("the heights stay", 162, Vehicles.withHeight(AppSettings(vehicles = car), 162).vehicles.withZoom(small, 14.0).heights["Car"])
+    }
 }

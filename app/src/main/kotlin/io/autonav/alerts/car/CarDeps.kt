@@ -62,8 +62,6 @@ interface CarDeps {
     fun driving(): io.autonav.alerts.reports.DrivingState
     /** Contacts' postal addresses and their geocode cache (§8.3). */
     fun contacts(): io.autonav.alerts.contacts.ContactsSource
-    /** OpenStreetMap limits from the downloaded file and the limit-change lookahead (§8.4a). */
-    fun speedLimits(): io.autonav.alerts.osm.SpeedLimitRepository
     /** The two batched debug logs, `debug-nav` and `alert-debug` (§15.5). */
     fun eventLog(): io.autonav.alerts.diag.EventLog
     /** The opt-in CSV drive recorder for replay (§15.5). */

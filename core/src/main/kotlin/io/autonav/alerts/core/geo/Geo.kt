@@ -119,6 +119,29 @@ object Geo {
         return sqrt(x * x + y * y)
     }
 
+    /**
+     * How far along [path] the point of it nearest to ([lat], [lon]) is, metres from its start. Only the part that begins within
+     * [withinM]: a road that comes back past the same place counts by its first pass. Null for a path of under two points.
+     */
+    fun alongPathM(path: List<LatLngLike>, lat: Double, lon: Double, withinM: Double): Double? {
+        val kx = metresPerDegLon(lat)
+        var start = 0.0
+        var nearest = Double.MAX_VALUE
+        var along: Double? = null
+        for ((a, b) in path.zipWithNext()) {
+            if (start > withinM) break
+            val length = flatDistanceM(a.lat, a.lon, b.lat, b.lon, kx)
+            val off = flatDistanceToSegmentM(lat, lon, a.lat, a.lon, b.lat, b.lon, kx)
+            if (off < nearest) {
+                nearest = off
+                val toA = flatDistanceM(a.lat, a.lon, lat, lon, kx)
+                along = start + sqrt((toA * toA - off * off).coerceAtLeast(0.0)).coerceAtMost(length)
+            }
+            start += length
+        }
+        return along
+    }
+
     /** Distance in metres from P to the segment A→B on the same flat projection as [flatDistanceM], clamped to the segment. */
     fun flatDistanceToSegmentM(
         pLat: Double, pLon: Double,

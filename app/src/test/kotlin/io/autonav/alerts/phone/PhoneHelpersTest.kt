@@ -42,21 +42,25 @@ class PhoneHelpersTest {
 
     @Test fun pendingSitesComeAfterPgwThenHandImportedCamerasAndMyReportsLastAndPoiFilesAreLeftOut() {
         val groups = cameraGroups(listOf(
+            *listOf("OSM Fixed camera · 40 mph" to "fixed-40", "OSM Red light camera · 30 mph" to "redlight-30", "OSM Fixed camera · 30 mph" to "fixed-30").map { (n, k) -> set(n, PoiSourceType.OSM_CAMERA).copy(format = "SUPPLIED:OSM_CAMERAS:$k") }.toTypedArray(),
+            set("Lufop Red light camera · limit not known", PoiSourceType.LUFOP_CAMERA), set("Lufop Fixed camera · 30 mph", PoiSourceType.LUFOP_CAMERA),
+            set("OSM Camera (direction not known) · 30 mph", PoiSourceType.OSM_CAMERA).copy(format = "SUPPLIED:OSM_CAMERAS:unknown-30"),
             set("My reports", PoiSourceType.REPORT), set("Speed bumps", PoiSourceType.FILE),
             set("Council cameras", PoiSourceType.CAMERA_FILE),
             set("PGW pending mobile sites (unverified)", PoiSourceType.PGW_PENDING), set("PGW red light cameras"), set("PGW mobile camera sites"),
         ))
         // Cameras imported by hand on the Cameras tab are camera sets; POI files stay on the POIs tab (DESIGN.md §13 item 8).
         assertEquals(
-            listOf("PGW mobile camera sites", "PGW red light cameras", "PGW pending mobile sites (unverified)", "Council cameras", "My reports"),
+            listOf("PGW mobile camera sites", "PGW red light cameras", "PGW pending mobile sites (unverified)", "Council cameras", "My reports", "OpenStreetMap cameras", "OpenStreetMap cameras, direction not known", "Lufop cameras"),
             groups.map { it.name },
         )
+        assertEquals("by type, then limit", listOf("OSM Fixed camera · 30 mph", "OSM Fixed camera · 40 mph", "OSM Red light camera · 30 mph"), groups.single { it.name == "OpenStreetMap cameras" }.sets.map { it.name })
         assertTrue(cameraGroups(emptyList()).isEmpty())
     }
 
     @Test fun aGroupTotalsItsCamerasAndIsOnWhileAnySetIsOn() {
         val g = cameraGroups(listOf(set("PGW fixed cameras · 30 mph", count = 120, enabled = false), set("PGW fixed cameras · 40 mph", count = 30))).single()
-        assertEquals(150, g.cameras)
+        assertEquals(150, g.points)
         assertTrue(g.anyOn)
         assertFalse(g.copy(sets = g.sets.map { it.copy(enabled = false) }).anyOn)
     }
@@ -65,21 +69,6 @@ class PhoneHelpersTest {
         assertEquals(20, speedOrder("PGW fixed cameras · 20 mph"))
         assertEquals(Int.MAX_VALUE, speedOrder("PGW fixed cameras · variable limit"))
         assertEquals(Int.MAX_VALUE, speedOrder("Fixed 30 mph"))
-    }
-
-    @Test fun theSliderWritesItsSecondsIntoSecondsAheadStagesOnly() {
-        val s = set("x")
-        val r = withSliderSeconds(s, 15)
-        assertEquals(StageCols(true, DistanceMode.TIME, 242, 15), r.firstAlert)
-        // The 2nd here is a distance stage: left as it was.
-        assertEquals(s.secondAlert, r.secondAlert)
-        // Half is rounded down: 15 s → 7 s, 60 s → 30 s.
-        val both = s.copy(secondAlert = StageCols(true, DistanceMode.TIME, 142, 99))
-        assertEquals(7, withSliderSeconds(both, 15).secondAlert.seconds)
-        assertEquals(30, withSliderSeconds(both, 60).secondAlert.seconds)
-        assertEquals(60, withSliderSeconds(both, 60).firstAlert.seconds)
-        // Nothing else about the set changes.
-        assertEquals(both.copy(firstAlert = both.firstAlert.copy(seconds = 40), secondAlert = both.secondAlert.copy(seconds = 20)), withSliderSeconds(both, 40))
     }
 
     @Test fun compassWordsCover45DegreesEach() {
@@ -109,32 +98,30 @@ class PhoneHelpersTest {
     @Test fun permissionLinesInCardOrder() {
         assertEquals(
             listOf(
-                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
                 PermState.CAR_SPEED, PermState.CAR_FUEL, Manifest.permission.READ_CONTACTS,
             ),
             PERMS.map { it.permission },
         )
-        // Background location from Android 10, notifications from 13; the rest everywhere.
-        assertEquals(listOf(1, 29, 33, 1, 1, 1), PERMS.map { it.minSdk })
+        // Notifications from Android 13; the rest everywhere.
+        assertEquals(listOf(1, 33, 1, 1, 1), PERMS.map { it.minSdk })
         assertEquals("Location (needed)", PERMS.first().label)
     }
 
-    @Test fun allowAsksForTheMissingForegroundOnesInOneRequest() {
+    @Test fun allowAsksForTheMissingOnesInOneRequest() {
         val none = PermState(PERMS.associateWith { false })
-        // Fine location brings coarse; background location and contacts are asked for on their own.
+        // Fine location brings coarse; contacts are asked for on their own.
         assertEquals(
             listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
                 PermState.CAR_SPEED, PermState.CAR_FUEL),
-            none.missingForeground(),
+            none.missing(),
         )
-        assertFalse(none.background)
         assertFalse(none.contacts)
         val all = PermState(PERMS.associateWith { true })
-        assertTrue(all.missingForeground().isEmpty())
-        assertTrue(all.background)
+        assertTrue(all.missing().isEmpty())
         // Only what's still missing is asked for.
         val mostly = PermState(PERMS.associateWith { it.permission != PermState.CAR_SPEED })
-        assertEquals(listOf(PermState.CAR_SPEED), mostly.missingForeground())
+        assertEquals(listOf(PermState.CAR_SPEED), mostly.missing())
         assertTrue(mostly.granted(PERMS.first()))
     }
 
@@ -156,7 +143,19 @@ class PhoneHelpersTest {
             set("Bridge - 5ft 6in", PoiSourceType.PGW_BRIDGE), set("PGW fixed cameras · 30 mph"),
         )
         assertEquals(listOf("Bridge - 5ft 6in", "Bridge - 13ft 6in", "Unknown Height"), bridgeSets(sets).map { it.name })
+        // Grouped by whose list, PocketGPSWorld's last (§6.5b).
+        val official = set("NR Bridge - 13ft", PoiSourceType.OFFICIAL_BRIDGE)
+        assertEquals(listOf("Network Rail", "PocketGPSWorld"), safetyGroups(bridgeSets(sets + official)) { if (it.source.comesWithApp) io.autonav.alerts.core.poi.SuppliedPoints.NETWORK_RAIL_BRIDGES else null }.map { it.name })
         // Bridge sets never show among the cameras.
         assertEquals(listOf("PGW fixed cameras"), cameraGroups(sets).map { it.name })
+    }
+
+    /** "While using the app" is enough (DESIGN.md §9.3): neither we nor a library may bring background location back. */
+    @org.junit.Test fun noBackgroundLocationInTheApp() {
+        val xml = java.io.File("src/main/AndroidManifest.xml").readText()
+        for (gone in listOf("ACCESS_BACKGROUND_LOCATION", "FOREGROUND_SERVICE_LOCATION"))
+            assertTrue(gone, "\"android.permission.$gone\" tools:node=\"remove\"" in xml)
+        assertFalse("foregroundServiceType" in xml)
+        assertTrue(PRIVACY_URL.endsWith("/main/docs/PRIVACY.md"))
     }
 }

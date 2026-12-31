@@ -17,13 +17,13 @@ import android.view.Gravity
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.core.util.component1
 import androidx.core.util.component2
 import androidx.core.view.updateLayoutParams
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
+import io.autonav.alerts.settings.DEFAULT_ZOOM
 import io.autonav.alerts.R
 import io.autonav.alerts.car.CarDeps
 import io.autonav.alerts.car.screens.CarUi
@@ -34,6 +34,7 @@ import io.autonav.alerts.core.nav.MapPanel
 import io.autonav.alerts.core.nav.OverlayScale
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.diag.EventLog
+import io.autonav.alerts.nav.OfflineCache
 import io.autonav.alerts.nav.CarPosition
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
@@ -99,12 +100,13 @@ class CarMap(val markers: MarkerMap, val limitSign: MarkerMap, val density: Floa
  *
  * Hard rules it upholds: only the plugins we use are on the map, so nothing of Mapbox's is there that a tap can't reach
  * (rule 2); every button is on the right-hand side, the banner bottom centre, and only
- * Stop and Mapbox's logo and attribution on the left (rule 4, [layoutOverlays]); the camera and the overlays move only
+ * Stop and Mapbox's logo on the left (rule 4, [layoutOverlays]); the camera and the overlays move only
  * when something changed (rule 3); no map before the user's own token (rule 5); and the car is kept in the middle of the
  * map shown, whatever the host reports (rule 13, [MapPanel], [CarCentreCheck]).
  */
 class MapSurface(
     private val carContext: CarContext,
+    private val offline: OfflineCache,
     private val applyToken: suspend () -> Boolean,
 ) : SurfaceCallback {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -160,7 +162,6 @@ class MapSurface(
         set(v) {
             if (field == v) return
             field = v
-            if (!v) overview = false
             showPanels()
         }
     /** A new route is being fetched. */
@@ -169,8 +170,6 @@ class MapSurface(
     /** Miles or kilometres; the views are made again for the other. */
     var imperial = true
         set(v) { if (field != v) { field = v; main.post { makePanels() } } }
-    /** The driver asked for the whole route while guiding (§19.5a). */
-    private var overview = false
     private var display: VirtualDisplay? = null
     private var presentation: Presentation? = null
     private var mapView: MapView? = null
@@ -182,8 +181,6 @@ class MapSurface(
     private val puck = NavigationLocationProvider()
     /** The arrow is drawn (the heading is known), not the dot. */
     private var arrowShown = false
-    /** Mapbox's attribution text beside its logo. */
-    private var attribution: TextView? = null
 
     /** The map's zoom now, on the owner's scale (bench hooks). */
     val currentZoom: Double? get() = mapView?.mapboxMap?.cameraState?.zoom?.plus(ZOOM_OFFSET)
@@ -225,8 +222,31 @@ class MapSurface(
     private val mapPanel = MapPanel()
     /** Camera follow is on (the user hasn't panned since the last recenter). */
     private var following = true
-    /** The zoom the map follows the car at, on the owner's scale (§19.5): START_ZOOM until the user picks another (+ / − or pinch). */
-    private var followZoom: Float = START_ZOOM
+    /** The zoom the map follows the car at, on the owner's scale (§19.5): [startZoom] until the user picks another (+ / − or pinch). */
+    private var followZoom: Float = DEFAULT_ZOOM.toFloat()
+
+    /** The cars and their own zooms (§19.5a), from the settings; [startZoom] follows. */
+    var vehicles = io.autonav.alerts.settings.Vehicles()
+        set(v) { field = v; startAtDefault() }
+
+    /** This head unit's screen, as [vehicles] knows it: the surface's size and density; null before the first surface. */
+    val screen: String? get() = offered?.let { "${it.width}x${it.height}@${it.dpi}" }
+
+    /** Where the map starts on this car. */
+    val startZoom: Double get() = screen?.let(vehicles::zoom) ?: DEFAULT_ZOOM
+    private var startedAt = DEFAULT_ZOOM
+
+    /** Another car, or a newly saved zoom: the map goes there. The same again leaves the driver's own + and − alone. */
+    private fun startAtDefault() {
+        val zoom = startZoom
+        if (zoom == startedAt) return
+        startedAt = zoom
+        followZoom = zoom.toFloat().coerceAtMost(zoomCap)
+        applyView("startZoom")
+    }
+
+    /** The zoom on the screen now, to a tenth: what More saves as the default. */
+    val shownZoom: Double get() = ((if (following) null else currentZoom) ?: followZoom.toDouble()).let { Math.round(it * 10) / 10.0 }
     /**
      * The zoom cap (DESIGN.md §8 "Zoom cap 17.5"): [MAX_ZOOM]. Only the debug
      * bench changes it (`--ef zoomcap 21`, owner 2026-11-01: "temp remove the limit"), to look at the map above 17.
@@ -237,37 +257,16 @@ class MapSurface(
     /** Day or night, from the car: the map's own colours (DESIGN.md §8). */
     private var dark = true
 
-    /**
-     * Satellite imagery (hybrid: with road names) instead of the road map. Only the map type changes:
-     * every view rule (padding, follow, zoom, markers, buttons) is the same code for both (DESIGN.md §8,
-     * owner: "no separate pathways"), so never branch on this anywhere else.
-     */
-    var satellite: Boolean = false
-        set(v) {
-            if (field == v) return
-            field = v
-            loadStyle()
-            main.post { makePanels() }
-        }
-
-    /** The one place the map's style is set: the car's day or night, or satellite. Traffic is on in all of them (§19.5). */
+    /** The one place the map's style is set: the car's day or night. Both draw the traffic (§19.5). */
     private fun loadStyle() {
         val view = mapView ?: return
-        val uri = when {
-            satellite -> Style.SATELLITE_STREETS
-            dark -> NavigationStyles.NAVIGATION_NIGHT_STYLE
-            else -> NavigationStyles.NAVIGATION_DAY_STYLE
-        }
-        view.mapboxMap.loadStyle(uri) { style ->
+        val uri = if (dark) NavigationStyles.NAVIGATION_NIGHT_STYLE else NavigationStyles.NAVIGATION_DAY_STYLE
+        view.mapboxMap.loadStyle(uri) {
             if (view !== mapView) return@loadStyle
-            if (satellite) TrafficLayer.add(style)
             routeLine?.draw()
             log("style ${uri.substringAfterLast('/')}")
         }
     }
-
-    /** The user tapped the satellite toggle; the value is what they want now. `NavSession` writes the setting, which comes back through [satellite]. */
-    var onSatelliteToggle: ((Boolean) -> Unit)? = null
 
     /** A new map to draw markers on; again for each new surface. */
     var onMapReady: ((CarMap) -> Unit)? = null
@@ -280,6 +279,7 @@ class MapSurface(
     /** Step 1 of the set-up (§8 "Order of events"): with a token the map is built; a set-up still running is cancelled first. */
     override fun onSurfaceAvailable(container: SurfaceContainer) {
         offered = container
+        startAtDefault()
         setUp("surfaceAvailable")
     }
 
@@ -350,12 +350,9 @@ class MapSurface(
         }
         root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         pres.setContentView(root)
-        // Mapbox's logo needs its attribution beside it (§19.5).
-        attribution = TextView(scaled).apply { text = ATTRIBUTION; textSize = 9f }
-            .also { root.addView(it, lp(Gravity.BOTTOM or Gravity.START)) }
         // Drawing order (§8 step 4): the map, Mapbox's views, then the alert banner. Anchored at the start only so a left
         // margin can place it; layoutOverlays centres it (§12.1).
-        alertBanner = CameraAlertView(scaled).also { root.addView(it, lp(Gravity.BOTTOM or Gravity.START)); it.onChanged = ::showAlertRow }
+        alertBanner = CameraAlertView(MapboxPanels.context(pres.context, panelScale, dark = false)).also { root.addView(it, lp(Gravity.BOTTOM or Gravity.START)); it.onChanged = ::showAlertRow }
         dark = carContext.isDarkMode
         // Before the panels: their layout also places Mapbox's logo on the map, and isn't done twice for the same areas (§19.5).
         mapView = view
@@ -387,14 +384,15 @@ class MapSurface(
         showPuck(arrow = false)
         view.location.addOnIndicatorPositionChangedListener { at -> if (!previewShowing) routeLine?.onMarker(at) }
         view.mapboxMap.subscribeMapIdle { onMapIdle?.invoke() }
-        view.mapboxMap.subscribeMapLoadingError { log("map error ${it.type}: ${it.message.take(120)}") }
+        view.mapboxMap.subscribeMapLoadingError { mapError("${it.type}: ${it.message.take(120)}") }
         loadStyle()
+        offline.onMap(view.mapboxMap)
         following = true
         routes.firstOrNull()?.let(frame::onRouteChanged)
         car?.let { place(it, glide = false) }
         applyView("ready")
         onMapReady?.invoke(CarMap(markers, sign, density * overlayScale))
-        log("ready followZoom=$followZoom satellite=$satellite dark=$dark")
+        log("ready followZoom=$followZoom dark=$dark")
     }
 
     /** The car marker: Mapbox's arrow once the heading is known, its dot until then. */
@@ -410,10 +408,10 @@ class MapSurface(
     private fun makePanels() {
         val root = overlayRoot ?: return
         panels?.removeFrom(root)
-        attribution?.setTextColor(if (dark || satellite) android.graphics.Color.rgb(218, 220, 224) else android.graphics.Color.rgb(95, 99, 104))
         // Below car API 5 there's no onClick, so the host's own strips have the buttons.
-        alertBanner?.recolour(MapboxPanels.context(root.context, overlayScale, dark))
-        val made = MapboxPanels(root.context, overlayScale, dark, imperial, CarUi.surfaceTakesTaps(carContext), actions)
+        alertBanner?.recolour(MapboxPanels.context(root.context, panelScale, dark))
+        alertBanner?.grow(ALERT_SCALE)
+        val made = MapboxPanels(root.context, panelScale, dark, imperial, CarUi.surfaceTakesTaps(carContext), narrow, actions)
         made.addTo(root)
         alertBanner?.bringToFront()
         panels = made
@@ -423,6 +421,7 @@ class MapSurface(
         progress?.let(made::onProgress)
         made.rerouting(rerouting)
         made.showSound(muted)
+        made.showReport(canReport)
         made.showSpeed(car?.match, speedNow, limitNow)
         showRoad()
     }
@@ -430,18 +429,21 @@ class MapSurface(
     private val actions = object : MapboxPanels.Actions {
         override fun toggleSound() { onSoundTap?.invoke() }
         override fun zoom(by: Float) = this@MapSurface.zoom(by)
-        override fun toggleSatellite() { onSatelliteToggle?.invoke(!satellite) }
         override fun recenter() = this@MapSurface.recenter()
-        override fun toggleOverview() = this@MapSurface.toggleOverview()
         override fun stop() { onStopTap?.invoke() }
         override fun report() { onReportTap?.invoke() }
         override fun search() { onSearchTap?.invoke() }
         override fun reportCamera() { onCameraReportTap?.invoke() }
+        override fun more() { onMoreTap?.invoke() }
+        override fun rowChanged() { lastOverlayKey = null; layoutOverlays() }
     }
 
     /** Speech is muted, for the sound button; set by the session. */
     var muted = false
         set(v) { if (field != v) { field = v; main.post { panels?.showSound(v) } } }
+    /** The traffic report button is on the map: only while sharing with Mapbox is on (§19.5b); set by the session. */
+    var canReport = false
+        set(v) { if (field != v) { field = v; main.post { panels?.showReport(v) } } }
     /** The sound button was tapped: the session mutes or unmutes. */
     var onSoundTap: (() -> Unit)? = null
     /** The traffic report button was tapped (§19.5b); set by Home. */
@@ -449,13 +451,29 @@ class MapSurface(
     /** Search and the camera report were tapped (§8 "Action strip"); set by Home. */
     var onSearchTap: (() -> Unit)? = null
     var onCameraReportTap: (() -> Unit)? = null
+    var onMoreTap: (() -> Unit)? = null
+
+    /** The map is too narrow for the host's button, so the 3 dots are ours (DESIGN.md §8); [onNarrow] when that changes. */
+    var narrow = false
+        private set
+    var onNarrow: (() -> Unit)? = null
+    private val goWide = Runnable { toNarrow(false) }
+
+    /** Another layout: other panels, and the host's button sent another way. */
+    private fun toNarrow(on: Boolean) {
+        if (narrow == on) return
+        narrow = on
+        log("narrow=$on")
+        onNarrow?.invoke()
+        makePanels()
+    }
 
     /** Which of Mapbox's views the state calls for. */
     private fun showPanels() {
         panels?.showRoute(guiding && !previewShowing)
         // The speed, the logo and the alert banner make room for the route's panels.
         layoutOverlays()
-        panels?.showCamera(guiding && !previewShowing, following)
+        panels?.showRecenter(!following)
     }
 
     private var progress: RouteProgress? = null
@@ -471,7 +489,7 @@ class MapSurface(
     private var rowStart = 0
     private var rowCentre = 0
     private var rowBottom = 0
-    /** The alert is where the road's name is. */
+    /** The alert is where the road's name is, and there is no line for it above. */
     private var alertOnRoad = false
 
     /** An alert came, changed or went, or the row did: it stands beside the trip and the road's name where they all fit (§19.5a). */
@@ -483,16 +501,9 @@ class MapSurface(
             a.updateLayoutParams<FrameLayout.LayoutParams> { width = at.width; leftMargin = at.left; bottomMargin = rowBottom }
         }
         panels?.coverTrip(at?.coversLeft == true)
-        alertOnRoad = at?.coversRoad == true
+        panels?.raiseRoad(at?.roadUp == true)
+        alertOnRoad = at?.coversRoad == true && !at.roadUp
         showRoad()
-    }
-
-    /** Satellite, + and − go again [EXTRAS_MS] after the last tap. */
-    private val hideExtras = Runnable { panels?.showExtras(false) }
-    private fun showExtras() {
-        panels?.showExtras(true)
-        main.removeCallbacks(hideExtras)
-        main.postDelayed(hideExtras, EXTRAS_MS)
     }
 
     /** The road's name, unless an alert needs its place. */
@@ -500,14 +511,6 @@ class MapSurface(
         val changed = panels?.showRoad(car?.match?.road, covered = alertOnRoad || previewShowing) == true
         // A longer name: the alert beside it finds its place again.
         if (changed && alertBanner?.showing != null) showAlertRow()
-    }
-
-    /** While guiding: the whole route, or back to the car (§19.5a). */
-    private fun toggleOverview() {
-        if (!following) { recenter(); return }
-        overview = true
-        following = false
-        applyView("overview")
     }
 
     /** Wrap-content layout params at [gravity]; the margins are [layoutOverlays]'s (hard rule 4). */
@@ -548,7 +551,7 @@ class MapSurface(
         onAreaReport?.invoke()
     }
 
-    /** The host's stable area changed: kept for the satellite pill's top (always below the action strip). */
+    /** The host's stable area changed: kept for the buttons' top (always below the action strip). */
     override fun onStableAreaChanged(area: Rect) {
         if (!usable(area)) return
         stableArea = area
@@ -576,6 +579,8 @@ class MapSurface(
     }
 
     /** How much bigger the alert and the speed panel are drawn on this surface (§12.1). */
+    /** Our panels' and the alert's, smaller on a big screen so that more fits (§12.1). */
+    private val panelScale: Float get() = OverlayScale.panels(surfaceWidth, surfaceHeight, density)
     private val overlayScale: Float get() = OverlayScale.of(surfaceWidth, surfaceHeight, density)
     /** The surface's pixels per dp. */
     private val density: Float get() = (container?.dpi ?: 160) / 160f
@@ -640,10 +645,9 @@ class MapSurface(
     override fun onClick(x: Float, y: Float) {
         // A tap anywhere on a button or within TAP_SLOP_DP of it counts; the nearest button wins (DESIGN.md §8 "Map buttons").
         val banner = alertBanner?.takeIf { it.showing != null && hit(it, x, y) }
-        // The alert first: it can be over the trip's Stop. A tap on the bare map brings the other buttons (§19.5a).
+        // The alert first: it can be over the trip's Stop (§19.5a).
         val button = if (banner != null) null else overlayRoot?.let { panels?.tap(it, x, y, TAP_SLOP_DP * density) }
         val name = if (banner != null) { banner.dismiss(); "banner" } else button ?: "map"
-        if (banner == null && button !in setOf("stop", "sound", "report", "overview", "recenter", "search", "camera")) showExtras()
         log("tap ${x.toInt()},${y.toInt()} hit=$name")
     }
 
@@ -652,7 +656,7 @@ class MapSurface(
         if (dark == this.dark) return
         this.dark = dark
         log("dark=$dark")
-        main.post { makePanels(); if (!satellite) loadStyle() }
+        main.post { makePanels(); loadStyle() }
     }
 
     // Our views are direct children of the frame, so their left/top are surface coordinates.
@@ -670,7 +674,6 @@ class MapSurface(
         val m = mapView?.mapboxMap ?: return
         if (following) log("followOff ($how)")
         following = false
-        overview = false
         camera?.requestNavigationCameraToIdle()
         layoutOverlays()
         showPanels()
@@ -711,7 +714,6 @@ class MapSurface(
         if (mapView == null) return
         log("recenter wasFollowing=$following zoom=$followZoom")
         following = true
-        overview = false
         lastFrame = null
         applyView("recenter")
     }
@@ -782,15 +784,14 @@ class MapSurface(
         viewport?.let { it.onRouteProgressChanged(p); it.evaluate() }
     }
 
-    /** The part of the map the host's card leaves free, for the overview. */
+    /** The part of the map the host's card leaves free, for the routes on the preview. */
     private fun freeArea(): EdgeInsets? {
         val (w, h) = surfaceSize ?: return null
         val v = visibleArea ?: stableArea ?: Rect(0, 0, w, h)
         val edge = OVERVIEW_EDGE_DP * density.toDouble()
-        // Clear of the buttons on the right, the row along the bottom and, while guiding, the one along the top.
+        // Clear of the buttons on the right and the row along the bottom.
         val u = density * overlayScale.toDouble()
-        val top = if (previewShowing) 0.0 else panels?.rowHeight?.toDouble() ?: 0.0
-        return EdgeInsets(v.top + edge + top, maxOf(v.left, mapSpan(w).left) + edge, h - v.bottom + edge + BOTTOM_CLEAR_DP * u, w - v.right + edge + COLUMN_CLEAR_DP * u)
+        return EdgeInsets(v.top + edge, maxOf(v.left, mapSpan(w).left) + edge, h - v.bottom + edge + BOTTOM_CLEAR_DP * u, w - v.right + edge + COLUMN_CLEAR_DP * u)
     }
 
     /**
@@ -823,7 +824,7 @@ class MapSurface(
         val cam = camera ?: return
         val view = viewport ?: return
         val quick = NavigationCameraTransitionOptions.Builder().maxDuration(FRAME_MS).build()
-        if (previewShowing || overview) {
+        if (previewShowing) {
             val chosen = routes.firstOrNull() ?: return
             val key = "overview $visibleArea ${chosen.id}"
             if (key == lastFrame) return
@@ -863,10 +864,31 @@ class MapSurface(
 
     /**
      * How far the alert banner and the speed panel stand above the bottom of the [h]-pixel surface (DESIGN.md §12.1):
-     * on the visible area's bottom, where the host's own bar and cards end; at least [EDGE_DP] when it reports none.
+     * on the visible area's bottom, where the host's own bar and cards end; at least [EDGE_DP] when it reports none. The
+     * host's button at the bottom right is not kept clear of here: the row ends beside it (owner, 2026-12-31; §8).
      */
-    private fun overlayBottom(h: Int): Int =
-        (h - ((visibleArea ?: stableArea)?.bottom ?: h)).coerceAtLeast((EDGE_DP * density).toInt())
+    private fun overlayBottom(w: Int, h: Int): Int {
+        val v = visibleArea ?: stableArea ?: return (EDGE_DP * density).toInt()
+        val host = hostButton(v, w, h)
+        val button = if (host.below && !host.aside) ((if (host.big) HOST_BIG_SPACE_DP else HOST_SPACE_DP) * density).toInt() else 0
+        // The host keeps a wider edge under the row than it needs.
+        return (h - v.bottom - button - (ROW_SPARE_DP * density).toInt()).coerceAtLeast((EDGE_DP * density).toInt())
+    }
+
+    /** Where the host has its one button: [below] at the bottom right, else at the top; [aside] when the area leaves out the map's right for it. */
+    private class HostButton(val below: Boolean, val aside: Boolean, val big: Boolean)
+
+    /**
+     * At the top right, or at the bottom right of a narrow map (beside another app). The host's visible area [v] leaves it
+     * out, a margin clear of it: from the top, from the bottom, or, while a message of the host's shows, from the right.
+     */
+    private fun hostButton(v: Rect, w: Int, h: Int): HostButton {
+        val fromRight = mapSpan(w).right - v.right
+        val atTop = v.top >= HOST_LEAST_DP * density
+        val aside = !atTop && fromRight >= HOST_ASIDE_DP * density
+        val below = !atTop && (aside || h - v.bottom >= HOST_LEAST_DP * density)
+        return HostButton(below, aside, big = if (aside) fromRight >= HOST_BIG_ASIDE_DP * density else (if (below) h - v.bottom else v.top) >= HOST_BIG_TOP_DP * density)
+    }
 
     /**
      * Where the car is drawn, with or without a route (DESIGN.md §8 "Where the car sits"): the only code that
@@ -877,7 +899,7 @@ class MapSurface(
         val (w, h) = surfaceSize ?: return null
         val (left, right) = sideInsets(w)
         // From the visible area's bottom, like the banner itself: the host's bar can be along the bottom of the screen.
-        val banner = overlayBottom(h) + (CameraAlertView.HEIGHT_DP * density * overlayScale).toInt() + (CAR_GAP_DP * density).toInt()
+        val banner = overlayBottom(w, h) + (CameraAlertView.HEIGHT_DP * density * panelScale * ALERT_SCALE).toInt() + (CAR_GAP_DP * density).toInt()
         return CarPlace.of(w, h, left, right, (ACTION_STRIP_CLEAR_DP * density).toInt(), banner, density)
     }
 
@@ -919,33 +941,34 @@ class MapSurface(
         // Everything is placed in the visible area (the stable area, then the whole surface, until the host reports one),
         // 16 px inside its right edge and on its bottom one.
         val v = visibleArea ?: stableArea ?: Rect(0, 0, w, h)
-        val bottom = overlayBottom(h)
+        val bottom = overlayBottom(w, h)
         val carX = carPlace()?.x?.toInt() ?: (w / 2)
-        // The host's one button is at the top right, or at the bottom right of a narrow map (beside another app): its
-        // visible area leaves it out, a margin clear of it, and ends at its right edge.
-        // The way it is left out: from the top, from the bottom, or, while a message of the host's shows, from the right.
-        val fromRight = map.right - v.right
-        val aside = v.top < HOST_LEAST_DP * density && fromRight >= HOST_ASIDE_DP * density
-        val hostBelow = v.top < HOST_LEAST_DP * density && (aside || h - v.bottom >= HOST_LEAST_DP * density)
-        val big = if (aside) fromRight >= HOST_BIG_ASIDE_DP * density else (if (hostBelow) h - v.bottom else v.top) >= HOST_BIG_TOP_DP * density
-        val hostRight = if (aside) map.right else v.right
-        fun dp(small: Int, large: Int) = ((if (big) large else small) * density).toInt()
-        val host = dp(64, 68).let { Rect(hostRight - it, dp(12, 16), hostRight, dp(12, 16) + it) }
-        val gap = dp(12, 20)
+        val button = hostButton(v, w, h)
+        val isNarrow = map.right - map.left < NARROW_DP * density
+        // Wide only once it has stayed so with the map on top: opening and closing a list, the host's panels slide past it.
+        if (isNarrow || !home) main.removeCallbacks(goWide)
+        if (isNarrow && !narrow) { toNarrow(true); return }
+        if (!isNarrow && narrow && home && !main.hasCallbacks(goWide)) main.postDelayed(goWide, WIDE_AFTER_MS)
+        val hostRight = if (button.aside) map.right else v.right
+        fun dp(small: Int, large: Int) = ((if (button.big) large else small) * density).toInt()
+        // On a narrow map ours stand where they like, smaller; else they match the host's one beside them.
+        val small = minOf((NARROW_BUTTON_DP * density * panelScale).toInt(), dp(64, 68))
+        val host = (if (narrow) small else dp(64, 68)).let { Rect(hostRight - it, dp(12, 16), hostRight, dp(12, 16) + it) }
+        val gap = if (narrow) dp(8, 8) else dp(12, 20)
+        val buttonsWidth = if (previewShowing) (STRIP_PREVIEW_DP * density).toInt() else (if (button.below || narrow) 2 else 3) * host.width() + (if (button.below || narrow) 1 else 2) * gap + host.top
         views.place(
             map = Rect(map.left, 0, map.right, h), top = (EDGE_DP * density).toInt(), bottom = bottom,
             // Always below the host's buttons: it sometimes reports a visible area that ignores them.
-            columnTop = maxOf(v.top, stableArea?.top ?: 0, host.bottom + host.top),
-            stripWidth = if (previewShowing) (STRIP_PREVIEW_DP * density).toInt() else (if (hostBelow) 2 else 3) * host.width() + (if (hostBelow) 1 else 2) * gap + host.top,
-            // On the preview the host's card has the left: the middle of what it leaves.
-            carX = if (previewShowing) v.centerX() else carX,
-            host = host, hostGap = gap, beside = !previewShowing, hostBelow = hostBelow, rowRight = if (aside) v.right else map.right, surfaceWidth = w,
+            columnTop = if (narrow) host.top else maxOf(v.top, stableArea?.top ?: 0, host.bottom + host.top),
+            stripWidth = buttonsWidth,
+            // As small as on a narrow map, so the speed has room under them.
+            host = host, columnButton = small, hostGap = gap, beside = !previewShowing, hostBelow = button.below, rowRight = if (button.aside) v.right else if (button.below) hostRight - dp(HOST_BELOW_WIDTH_DP, HOST_BELOW_WIDTH_DP) else map.right, surfaceWidth = w,
         )
         rowStart = if (home) map.left + (EDGE_DP * density).toInt() else v.left + 16
         rowCentre = if (previewShowing) v.centerX() else carX
         rowBottom = bottom
         showAlertRow()
-        // Mapbox's logo and its attribution: the bottom left of the map, over the trip (§19.5; an owner's exception to hard rule 4).
+        // Mapbox's logo: the bottom left of the map, over the trip (§19.5; an owner's exception to hard rule 4).
         val left = map.left + (CARD_MARGIN_DP * density).toInt()
         val logoBottom = bottom + if (guiding && !previewShowing) views.rowHeight else 0
         mapView?.let { v ->
@@ -954,7 +977,6 @@ class MapSurface(
             // The logo's view takes the new margins without asking for a layout, and would stay where it was (§19.5).
             if (moved) v.requestLayout()
         }
-        attribution?.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left + (LOGO_WIDTH_DP * density * overlayScale).toInt(); bottomMargin = logoBottom + (4 * density).toInt() }
     }
 
     /**
@@ -968,14 +990,13 @@ class MapSurface(
         lastFrame = null
         panels = null
         alertBanner = null
-        attribution = null
         camera?.onDestroy()
         camera = null
         viewport?.onDestroy()
         viewport = null
         routeLine?.close()
         routeLine = null
-        mapView?.let { v -> mapView = null; runCatching { v.onStop(); v.onDestroy() }.onFailure { Log.w(TAG, "map teardown", it) } }
+        mapView?.let { v -> mapView = null; offline.onMapGone(v.mapboxMap); runCatching { v.onStop(); v.onDestroy() }.onFailure { Log.w(TAG, "map teardown", it) } }
         presentation?.dismiss()
         presentation = null
         display?.release()
@@ -984,8 +1005,22 @@ class MapSurface(
 
     private fun log(msg: String) = eventLog.record(EventLog.Channel.NAV, "Map", msg)
 
+    private var mapErrors = 0
+    private var mapErrorLoggedMs = 0L
+
+    /** One line a minute at most, with how many: with no signal every missing piece of map is an error, and they pushed the drive out of the log (§19.5c). */
+    private fun mapError(what: String) {
+        mapErrors++
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (mapErrorLoggedMs != 0L && now - mapErrorLoggedMs < MAP_ERROR_LOG_MS) return
+        log("map errors n=$mapErrors last=$what")
+        mapErrors = 0
+        mapErrorLoggedMs = now
+    }
+
     companion object {
         private const val TAG = "MapSurface"
+        private const val MAP_ERROR_LOG_MS = 60_000L
         /** The open end of the zoom range while panned or on the preview (§8: "3–17.5"). */
         private const val MIN_FOLLOW_ZOOM = 3f
         /** How far around a button a tap still counts for it (owner, 2026-11-01; DESIGN.md §8 "Map buttons"). */
@@ -998,8 +1033,6 @@ class MapSurface(
         private const val ACTION_STRIP_CLEAR_DP = 88
         /** The closest zoom (owner; DESIGN.md §8 "Zoom cap 17.5"). */
         const val MAX_ZOOM = 17.5f
-        /** The zoom the map starts at in each car session (§19.5a: near Mapbox's own; it was 16, owner 2026-12-26). */
-        const val START_ZOOM = 17f
         /** What the map shows before the first position (owner, 2026-12-30; §19.5): the UK, its size as a share of the world map, with a margin. */
         private val UK_CENTRE: Point = Point.fromLngLat(-3.5, 55.6)
         private const val UK_WIDTH = 0.036
@@ -1009,16 +1042,27 @@ class MapSurface(
          * and on a big screen 68 dp with 16 dp round them and 20 dp between. Its visible area then starts at 88 or 100 dp.
          */
         private const val HOST_BIG_TOP_DP = 94
+        /** At the bottom right it is wider than at the top (measured, 800×480, 2026-12-31). */
+        private const val HOST_BELOW_WIDTH_DP = 88
+        /** A map narrower than this has no room for the host's button at the top, and our own are this size (§8). */
+        private const val NARROW_DP = 600
+        private const val NARROW_BUTTON_DP = 52
+        /** Taken from under the bottom row and given to its panels (owner, 2026-12-31); the alert is that much higher. */
+        private const val ROW_SPARE_DP = 16
+        private const val ALERT_SCALE = 1.38f
+        private const val WIDE_AFTER_MS = 1_500L
+        /** The room each takes at the bottom, with its margins. */
+        private const val HOST_SPACE_DP = 88
+        private const val HOST_BIG_SPACE_DP = 100
         private const val HOST_LEAST_DP = 80
         /** Left out from the right, a button and its gap are 76 dp, or 88 on a big screen. */
         private const val HOST_ASIDE_DP = 60
         private const val HOST_BIG_ASIDE_DP = 82
         /** The preview has none but the debug build's Simulate. */
         private const val STRIP_PREVIEW_DP = 140
-        /** What an overview keeps clear for Mapbox's views: the buttons, the road name. */
+        /** What the preview keeps clear for Mapbox's views: the buttons, the road name. */
         private const val COLUMN_CLEAR_DP = 80
         private const val BOTTOM_CLEAR_DP = 48
-        private const val EXTRAS_MS = 8_000L
         /** The least the banner and the speed panel stay off the screen's bottom edge (§12.1). */
         private const val EDGE_DP = 8
         /** Gap between the alert banner's top and the followed car (owner, 2026-10-23). */
@@ -1039,8 +1083,5 @@ class MapSurface(
         private const val STILL_DEG = 0.5
         /** Room round a previewed route. */
         private const val OVERVIEW_EDGE_DP = 32
-        private const val ATTRIBUTION = "© Mapbox © OpenStreetMap"
-        /** Mapbox's logo with a gap after it. */
-        private const val LOGO_WIDTH_DP = 96
     }
 }

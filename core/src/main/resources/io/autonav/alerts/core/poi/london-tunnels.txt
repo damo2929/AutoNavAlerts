@@ -1,0 +1,23 @@
+# Road tunnels, from Transport for London. Made by tools/bridge-heights.py (DESIGN.md §6.5b, §6.7).
+# From: https://data.london.gov.uk/dataset/bridges-tunnels-road-barriers-height-restrictions-epowr/
+# Licence: Transport Data Service licence, based on the Open Government Licence v2.0, https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service
+# No PocketGPSWorld data was used to build this file.
+# Positions, heights and names are as published. No OpenStreetMap data.
+# credit: what, who, licence, its address, where from, copyright. date: the list's own, when it was fetched, and a mark that changes with it. set: key, name, icon. at: latitude, longitude, name, and the way it applies to in degrees when it has one.
+credit	Road tunnels	Transport for London	Transport Data Service licence, based on the Open Government Licence v2.0	https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service	https://data.london.gov.uk/dataset/bridges-tunnels-road-barriers-height-restrictions-epowr/	Powered by TfL Open Data. Contains OS data (c) Crown copyright and database rights 2016 and Geomni UK Map data (c) and database rights [2019]
+date	2019-10-14, fetched 2026-12-31 · 7e4822fa
+set	Up to 9ft 10in	TfL Tunnel - Up to 9ft 10in	bridge
+at	51.479773999999999	-0.45284007999999998	Tunnel Road East, Hillingdon
+set	Between 9ft 10in and 11ft 6in	TfL Tunnel - Between 9ft 10in and 11ft 6in	bridge
+at	51.510798999999999	-0.11885173	Kingsway Tunnel, A301, Westminster
+set	Between 13ft 3in and 14ft 9in	TfL Tunnel - Between 13ft 3in and 14ft 9in	bridge
+at	51.479774999999997	-0.45292644999999998	Tunnel Road East, Hillingdon
+at	51.510801000000001	-4.0410539000000002E-2	Limehouse Link, A1203, Tower Hamlets
+at	51.510719000000002	-4.0356405999999997E-2	Limehouse Link, A1203, Tower Hamlets
+at	51.507823000000002	-2.9067536000000001E-2	Limehouse Link, A1203, Tower Hamlets
+at	51.507525999999999	-2.9051533000000001E-2	Limehouse Link, A1203, Tower Hamlets
+at	51.508566999999999	-2.2507350999999998E-2	Limehouse Link, A1203, Tower Hamlets
+at	51.508485999999998	-2.2539653999999999E-2	Limehouse Link, A1203, Tower Hamlets
+set	Between 15ft and 16ft 6in	TfL Tunnel - Between 15ft and 16ft 6in	bridge
+at	51.513086000000001	1.0794011E-3	East India Dock Road Tunnel, A1261, Tower Hamlets
+at	51.510381000000002	-1.7052139E-3	East India Dock Road Tunnel, A1261, Tower Hamlets

@@ -18,6 +18,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.core.alerts.Units
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import javax.inject.Inject
@@ -29,10 +30,15 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 
 /** Over-limit warning default: −0.1%, i.e. warn just below the limit (DESIGN.md §11 step 9; slider −5% to +20%). */
 const val DEFAULT_OVERSPEED = -0.001
-/** The global alert lead-time slider (DESIGN.md §11.1): 1st alert N s ahead, 2nd at N/2; 15–60 s, default 15. */
-const val DEFAULT_ALERT_LEAD_SECONDS = 15
-const val MIN_ALERT_LEAD_SECONDS = 15
-const val MAX_ALERT_LEAD_SECONDS = 60
+/** Alert lead time (DESIGN.md §11.1): the final alert, seconds before the camera; the 1st and 2nd are worked backwards from it. */
+const val DEFAULT_FINAL_ALERT_SECONDS = 5
+/** Speed limit lead time (§8.4a): seconds before a new limit starts. */
+const val DEFAULT_LIMIT_LEAD_SECONDS = 20
+/** The map's zoom until the driver saves another (§19.5a), and the range (§8 "Zoom cap 17.5"). */
+const val DEFAULT_ZOOM = 17.0
+val ZOOM_RANGE = 3.0..17.5
+/** What both sliders offer. */
+val LEAD_SECONDS = 5..30
 
 /** Where speed comes from (DESIGN.md §10.6): the car's own speed when the head unit offers it, or the phone's GPS only. */
 enum class SpeedSource { CAR_WHEN_AVAILABLE, PHONE_GPS }
@@ -46,10 +52,20 @@ enum class HeightUnits(val label: String) { APP("As the app"), FEET("Feet and in
 /**
  * The vehicles this phone has been connected to (DESIGN.md §6.5a): [current] is the last one's name, "" for a car that
  * gives none and null before any; [heights] is each one's height in cm, 0 when the driver chose not to give one.
+ * [zooms] is where the map starts on each car's screen (§19.5a).
  */
-data class Vehicles(val current: String? = null, val heights: Map<String, Int> = emptyMap()) {
+data class Vehicles(val current: String? = null, val heights: Map<String, Int> = emptyMap(), val zooms: Map<String, Double> = emptyMap()) {
     /** The connected vehicle has never been given a height, nor been told not to ask. */
     val needsHeight: Boolean get() = current != null && current !in heights
+
+    /** The zoom the map starts at on the connected car's [screen] ("1785x690@240"), on the owner's scale. */
+    fun zoom(screen: String): Double = (zooms[zoomKey(screen)] ?: DEFAULT_ZOOM).coerceIn(ZOOM_RANGE)
+
+    /** [zoom] kept for the connected car's [screen]. */
+    fun withZoom(screen: String, zoom: Double) = copy(zooms = zooms + (zoomKey(screen) to zoom.coerceIn(ZOOM_RANGE)))
+
+    // Many cars give no name; the screen tells those apart.
+    private fun zoomKey(screen: String) = "${current.orEmpty()}|$screen"
 
     companion object {
         /** [s] with the vehicle called [name] connected: its own height if it has one, else the last in use. */
@@ -78,25 +94,20 @@ data class AppSettings(
     val unitsAuto: Boolean = true,
     /** Spoken camera alerts. Off silences speech only; cards still show, and directions are always spoken (§12.3). */
     val voiceOn: Boolean = true,
-    /** A chime before the passing alert (§11.1). */
-    val chimeOn: Boolean = true,
     /** Over-limit warning threshold as a fraction: −0.001 = warn above 99.9% of the limit. */
     val overspeedPct: Double = DEFAULT_OVERSPEED,
-    /**
-     * Seconds ahead at the current speed for the 1st alert of every set in TIME mode; the 2nd fires
-     * at half (DESIGN.md §11.1). 15–60.
-     */
-    val alertLeadSeconds: Int = DEFAULT_ALERT_LEAD_SECONDS,
+    /** Seconds before the camera the final (passing) alert comes, at the current speed (DESIGN.md §11.1), in [LEAD_SECONDS]. */
+    val finalAlertSeconds: Int = DEFAULT_FINAL_ALERT_SECONDS,
     /** Say the new limit once as the car approaches a change of limit (DESIGN.md §8.4a). */
     val announceLimitChanges: Boolean = true,
+    /** Seconds before the new limit that is said (§8.4a), in [LEAD_SECONDS]. */
+    val limitLeadSeconds: Int = DEFAULT_LIMIT_LEAD_SECONDS,
     /** The daily feed check and automatic download (§6.2a); off is the switch §6.4 promises. */
     val pgwAutoSync: Boolean = true,
     /** Hold the ~220 KB camera download for Wi-Fi (§6.2 "An optional Wi-Fi only setting, off by default"). */
     val pgwWifiOnly: Boolean = false,
     /** The speed and limit pill on the car map (§8.4). */
     val speedPanelOn: Boolean = true,
-    /** Car map shows satellite imagery (with road names) instead of the road map. */
-    val satelliteMap: Boolean = false,
     /** Camera icons: ours, drawn from vectors with the limit in a roundel, or the download's own bitmaps (DESIGN.md §7.1). */
     val cameraIcons: CameraIconStyle = CameraIconStyle.OURS,
     /** Route for least energy use by an electric car (DESIGN.md §8.3a). */
@@ -109,13 +120,9 @@ data class AppSettings(
     val avoidTolls: Boolean = true,
     /** The other things to avoid or allow on a route (DESIGN.md §19.6); read all of them through `routeChoices`. */
     val routeOptions: Set<RouteOption> = emptySet(),
-    /** OpenStreetMap limits on the speed panel (DESIGN.md §8.4a). */
-    val osmLimitsOn: Boolean = true,
-    /** The speed-limit download waits for Wi-Fi; off lets it use mobile data too. */
-    val osmWifiOnly: Boolean = true,
     /** Epoch millis until which alerts are muted from the car's Mute action (§12.3: speech only); 0 = not muted. Not in the backup. */
     val mutedUntilMs: Long = 0,
-    /** Debug builds: Navigation SDK simulator speed multiplier for bench testing. */
+    /** Debug builds: the Simulate drive's speed multiplier for bench testing. */
     val simulationSpeed: Float = 1f,
     /** See [SpeedSource] (§10.6). */
     val speedSource: SpeedSource = SpeedSource.CAR_WHEN_AVAILABLE,
@@ -130,6 +137,10 @@ data class AppSettings(
     val heightUnits: HeightUnits = HeightUnits.APP,
     /** The safety height added to [vehicleHeightCm] for low bridges, 0–100 cm on a slider, default 8 (about 3 in; §6.5). */
     val bridgeMarginCm: Int = io.autonav.alerts.core.poi.BridgeHeight.DEFAULT_MARGIN_CM,
+    /** Mapbox's usage statistics, and with them the traffic report button (DESIGN.md §19.5, §19.5b). Not in the backup: each phone's user turns it on. */
+    val shareWithMapbox: Boolean = false,
+    /** The debug logs and the drive recorder may write at all (DESIGN.md §15.5; owner, 2026-12-30). */
+    val diagnosticsOn: Boolean = true,
     /** Record every fix to a CSV for bench replay (DESIGN.md §15.5). Not in the settings backup. */
     val driveRecordingOn: Boolean = false,
 ) {
@@ -163,12 +174,18 @@ data class PgwState(
     /** The feed's validators for the next conditional GET (§6.2). */
     val feedEtag: String? = null,
     val feedLastModified: String? = null,
-    /** Low bridges (§6.5): the installed version (the site's "Low Bridges {date : count}" label) and the site's when last read. */
-    val bridgeInstalled: String? = null,
-    val bridgeSite: String? = null,
-    /** Epoch millis of the last bridge download that finished, and its one line for the Bridges tab. */
-    val bridgeLastMs: Long = 0,
-    val bridgeResult: String? = null,
+    /** The low bridges' download from PocketGPSWorld's POI database (§6.5). */
+    val bridges: PoiDownloadState = PoiDownloadState(),
+)
+
+/** The POI-database download as the Safety tab shows it (§6.5): versions are the site's "Low Bridges {date : count}". */
+data class PoiDownloadState(
+    /** On this phone, and on the site when last read. */
+    val installed: String? = null,
+    val site: String? = null,
+    /** Epoch millis of the last download that finished, and the last one's result in a line. */
+    val lastMs: Long = 0,
+    val result: String? = null,
 )
 
 /**
@@ -217,6 +234,14 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
         ds.edit { p -> SettingsCodec.writePgw(p, s) }
     }
 
+    /** Startup: the state of the charging-zone download the app no longer has (DESIGN.md §6.6). */
+    suspend fun removePgwZoneState() {
+        ds.edit { p ->
+            for (k in listOf("zone_installed", "zone_site", "zone_result")) p.remove(stringPreferencesKey(k))
+            p.remove(longPreferencesKey("zone_last"))
+        }
+    }
+
     // --- Secrets ---------------------------------------------------------------------------
 
     /** Decrypts a stored secret; null when absent or unreadable (a lost Keystore key reads as "not set", see [SecretBox.decrypt]). */
@@ -240,6 +265,9 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
 
     /** The user's own PGW username and password (§6.1 step 1), or null when either is missing. There is no built-in or default account (§6.4). */
     suspend fun pgwCredentials(): Pair<String, String>? = getSecret(K.pgwUser)?.let { u -> getSecret(K.pgwPass)?.let { p -> u to p } }
+
+    /** Whether there is a login, live: every page with a download button follows it (§13 item 8). */
+    val hasPgwLogin: Flow<Boolean> = ds.data.map { p -> K.pgwUser in p && K.pgwPass in p }.distinctUntilChanged()
 
     /** Saves or clears the login. The session cookies are dropped with it, so the next sync logs in afresh (§13.4 "PGW login"). */
     suspend fun setPgwCredentials(user: String?, password: String?) =
@@ -288,12 +316,13 @@ internal class Field<T, R : Any>(
 private val noJson: (JSONObject, String) -> Nothing? = { _, _ -> null }
 
 private fun vehiclesJson(v: Vehicles): String =
-    JSONObject().put("heights", JSONObject(v.heights)).apply { v.current?.let { put("current", it) } }.toString()
+    JSONObject().put("heights", JSONObject(v.heights)).put("zooms", JSONObject(v.zooms)).apply { v.current?.let { put("current", it) } }.toString()
 
 private fun vehiclesOf(text: String): Vehicles? = runCatching {
     val j = JSONObject(text)
     val h = j.getJSONObject("heights")
-    Vehicles(if (j.has("current")) j.getString("current") else null, h.keys().asSequence().associateWith(h::getInt))
+    Vehicles(if (j.has("current")) j.getString("current") else null, h.keys().asSequence().associateWith(h::getInt),
+        j.optJSONObject("zooms")?.let { z -> z.keys().asSequence().associateWith(z::getDouble) }.orEmpty())
 }.getOrNull()
 
 private fun routeOptionsText(o: Set<RouteOption>): String = o.sorted().joinToString(",") { it.name }
@@ -326,20 +355,17 @@ internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
     enum<Units>("units", "units", { it.units }, { copy(units = it) }),
     bool("units_auto", "unitsAuto", { it.unitsAuto }, { copy(unitsAuto = it) }),
     bool("voice", "voiceOn", { it.voiceOn }, { copy(voiceOn = it) }),
-    bool("chime", "chimeOn", { it.chimeOn }, { copy(chimeOn = it) }),
     double("overspeed_pct", "overspeedPct", -0.05..0.20, { it.overspeedPct }, { copy(overspeedPct = it) }),
-    int("alert_lead_seconds", "alertLeadSeconds", MIN_ALERT_LEAD_SECONDS..MAX_ALERT_LEAD_SECONDS, { it.alertLeadSeconds }, { copy(alertLeadSeconds = it) }),
+    int("final_alert_seconds", "finalAlertSeconds", LEAD_SECONDS, { it.finalAlertSeconds }, { copy(finalAlertSeconds = it) }),
     bool("announce_limit_changes", "announceLimitChanges", { it.announceLimitChanges }, { copy(announceLimitChanges = it) }),
+    int("limit_lead_seconds", "limitLeadSeconds", LEAD_SECONDS, { it.limitLeadSeconds }, { copy(limitLeadSeconds = it) }),
     enum<SpeedSource>("speed_source", "speedSource", { it.speedSource }, { copy(speedSource = it) }),
     bool("speed_panel", "speedPanelOn", { it.speedPanelOn }, { copy(speedPanelOn = it) }),
-    bool("satellite_map", "satelliteMap", { it.satelliteMap }, { copy(satelliteMap = it) }),
     enum<CameraIconStyle>("camera_icons", "cameraIcons", { it.cameraIcons }, { copy(cameraIcons = it) }),
     bool("ev_efficient_routes", "evEfficientRoutes", { it.evEfficientRoutes }, { copy(evEfficientRoutes = it) }),
     bool("avoid_tolls", "avoidTolls", { it.avoidTolls }, { copy(avoidTolls = it) }),
     Field(stringPreferencesKey("route_options"), "routeOptions", { it.routeOptions }, { copy(routeOptions = it) }, ::routeOptionsText, ::routeOptionsOf,
         { j, k -> if (j.has(k)) routeOptionsOf(j.optString(k)) else null }, ::routeOptionsText, { it - RouteOption.TOLLS }),
-    bool("osm_limits", "osmLimitsOn", { it.osmLimitsOn }, { copy(osmLimitsOn = it) }),
-    bool("osm_wifi_only", "osmWifiOnly", { it.osmWifiOnly }, { copy(osmWifiOnly = it) }),
     bool("pgw_auto", "pgwAutoSync", { it.pgwAutoSync }, { copy(pgwAutoSync = it) }),
     bool("pgw_wifi_only", "pgwWifiOnly", { it.pgwWifiOnly }, { copy(pgwWifiOnly = it) }),
     int("vehicle_height_cm", "vehicleHeightCm", 0..600, { it.vehicleHeightCm }, { copy(vehicleHeightCm = it) }),
@@ -350,6 +376,8 @@ internal val SETTINGS_FIELDS: List<Field<*, *>> = listOf(
     plain(floatPreferencesKey("sim_speed"), { it.simulationSpeed }, { copy(simulationSpeed = it) }),
     Field(stringPreferencesKey("vehicles"), null, { it.vehicles }, { copy(vehicles = it) }, ::vehiclesJson, ::vehiclesOf, noJson, ::vehiclesJson, { it }),
     bool("ev_set_auto", null, { it.evSetAuto }, { copy(evSetAuto = it) }),
+    bool("share_with_mapbox", null, { it.shareWithMapbox }, { copy(shareWithMapbox = it) }),
+    bool("diagnostics", "diagnosticsOn", { it.diagnosticsOn }, { copy(diagnosticsOn = it) }),
     bool("drive_recording", null, { it.driveRecordingOn }, { copy(driveRecordingOn = it) }),
 )
 
@@ -371,10 +399,10 @@ private val PGW_FIELDS = listOf(
     PgwField(stringPreferencesKey("pgw_result"), { it.lastResult }, { copy(lastResult = it) }),
     PgwField(stringPreferencesKey("pgw_etag"), { it.feedEtag }, { copy(feedEtag = it) }),
     PgwField(stringPreferencesKey("pgw_last_modified"), { it.feedLastModified }, { copy(feedLastModified = it) }),
-    PgwField(stringPreferencesKey("bridge_installed"), { it.bridgeInstalled }, { copy(bridgeInstalled = it) }),
-    PgwField(stringPreferencesKey("bridge_site"), { it.bridgeSite }, { copy(bridgeSite = it) }),
-    PgwField(longPreferencesKey("bridge_last"), { it.bridgeLastMs }, { copy(bridgeLastMs = it ?: 0) }),
-    PgwField(stringPreferencesKey("bridge_result"), { it.bridgeResult }, { copy(bridgeResult = it) }),
+    PgwField(stringPreferencesKey("bridge_installed"), { it.bridges.installed }, { v -> copy(bridges = bridges.copy(installed = v)) }),
+    PgwField(stringPreferencesKey("bridge_site"), { it.bridges.site }, { v -> copy(bridges = bridges.copy(site = v)) }),
+    PgwField(longPreferencesKey("bridge_last"), { it.bridges.lastMs }, { v -> copy(bridges = bridges.copy(lastMs = v ?: 0)) }),
+    PgwField(stringPreferencesKey("bridge_result"), { it.bridges.result }, { v -> copy(bridges = bridges.copy(result = v)) }),
 )
 
 /**

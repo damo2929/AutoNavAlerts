@@ -13,7 +13,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 > **This version uses Mapbox instead of Google.**
 > Everything the app took from Google is gone, so that it can run on a phone without Google's services, for example with microG.
 > The Google version it replaces is at [commit a844f27](https://github.com/damo2929/AutoNavAlerts/tree/a844f27), and is still the one on Google Play.
-> The Mapbox version is not finished and has no release yet.
+> The Mapbox version is not finished. Test releases are on the [releases page](https://github.com/damo2929/AutoNavAlerts/releases).
 
 > **AI-assisted code.**
 > This project is written with the help of Claude, Anthropic's AI assistant, through Claude Code.
@@ -43,6 +43,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 - Map, traffic, search, routes, guidance and spoken directions, all from Mapbox.
 - PocketGPSWorld cameras and low bridges, downloaded and alerting.
+- Charging zones, built in: London's Congestion Charge, Birmingham, Bradford, Bristol, Sheffield, Edinburgh and Glasgow, with their official signs. Not yet driven past in a car. No ULEZ yet.
 - Alerts only for cameras on the road you are on.
 
 **Not done yet**
@@ -62,6 +63,7 @@ The core logic has 516 unit tests. The Android side has 574 more.
 | You want to | Read |
 |---|---|
 | See every screen and learn to use the app | [docs/MANUAL.md](docs/MANUAL.md) |
+| Know what the app does with your data | [docs/PRIVACY.md](docs/PRIVACY.md) |
 | Install this version | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
 | Understand every setting | [docs/SETTINGS.md](docs/SETTINGS.md) |
 | Know what changed, by day | [CHANGELOG.md](CHANGELOG.md) |
@@ -79,12 +81,13 @@ Please read it before changing anything, and write design changes there first.
 ### Navigation on the car screen
 
 - A Mapbox map with live traffic, in light or dark with the car.
-- As much map as possible. The next turn is at the top left, the speed limit and your speed are at the top, and the trip's time, distance and arrival are at the bottom left with a stop button.
-- Search, camera report and More at the top right. Buttons down the right: sound, and traffic reports. Tap the map to bring up satellite, zoom in and zoom out for a few seconds.
+- As much map as possible. The next turn is at the top left, the speed limit and your speed are at the bottom right over the road's name, and the trip's time, distance and arrival are at the bottom left with a stop button.
+- Search, camera report and More at the top right. Buttons down the right: sound, and traffic reports if you share usage statistics with Mapbox (off until you turn it on). Zoom in and zoom out are under the sound button.
 - Search for a place. Your recent places show before you type.
 - Drive to a contact's address. Only the address you pick is sent to Mapbox.
 - A route preview with the arrival time and traffic, and up to three routes to choose from.
 - Turn-by-turn guidance, spoken in your phone's own voice.
+- **It carries on without signal.** The map and roads around you, along your route and around its end are kept on the phone. Search and live traffic need signal.
 
 ### Works alongside music
 
@@ -94,8 +97,8 @@ Please read it before changing anything, and write design changes there first.
 ### Camera and POI alerts
 
 - Three alerts for each camera:
-  - a passing alert 5 seconds before the camera, never less than 50 yards away. This one always plays while sound is on.
-  - a 2nd alert and a 1st alert further out. One slider sets how far.
+  - a final alert 5 seconds before the camera (you can choose up to 30), never less than 50 yards away. This one always plays while sound is on.
+  - a 2nd alert and a 1st alert before it, 7.5 and 15 seconds earlier.
 - **Only cameras on your own road alert.** One down a side road stays silent until you turn onto that road, or your route goes that way.
 - Alerts know which way a camera faces. One facing the other way does not alert. It is drawn dimmed, so you can see why.
 - A camera stays on the map until you have passed it.
@@ -121,13 +124,13 @@ Please read it before changing anything, and write design changes there first.
 
 ### Route options
 
-- **Avoid** tolls (on by default), motorways, ferries, tunnels, unpaved roads, cash-only tolls, country borders and state borders.
+- **Avoid** tolls (on by default), motorways, ferries, tunnels, cash-only tolls, country borders and state borders. Unpaved roads are always avoided where there is another way.
 - **Allow** car-share lanes: 2+, 3+ and those that charge a toll.
 - They are in the car under **More → Route options**, and on the phone in **Settings**.
 
 ### Tell Mapbox about the road
 
-- The speech-bubble button reports a traffic jam, slow traffic, no traffic, a closed road, a wrong speed limit or an accident, in two taps.
+- With statistics sharing on, the speech-bubble button reports a traffic jam, slow traffic, no traffic, a closed road, a wrong speed limit or an accident, in two taps.
 - It sends the place and what you chose. It never sends a picture of the map, or any camera.
 
 ### Report a camera with two taps
@@ -167,15 +170,13 @@ Mapbox has no spending limit you can set, so please check your use on its site.
 
 - Mapbox's own speed cameras alongside PocketGPSWorld's.
 - Electric car charging and routing, once Mapbox offers them on its free tier.
-- Removing the OpenStreetMap speed limit download, once Mapbox's limits have been compared with it.
-- Warnings for charging zones, such as clean air zones and the London Congestion Charge.
 - A Home Assistant people finder: navigate to a family member's live location.
 
 The full list is in [ISSUES.md](ISSUES.md).
 
 ## 6. Building and installing it
 
-There is no ready-made download of this version, so you build it yourself.
+Test releases are on the [releases page](https://github.com/damo2929/AutoNavAlerts/releases). This section is for building it yourself.
 
 You need:
 
@@ -210,7 +211,7 @@ Use Android Auto's **Desktop Head Unit** on a computer.
 
 - `tools/bench.sh` starts the emulator and the head unit.
 - `tools/drive.py` moves the emulator's GPS along real roads.
-- `tools/scenario.sh` runs scripted camera drives. For example, `tools/scenario.sh turn-in` checks that a camera down a side road is silent until you turn in, and prints PASS or FAIL.
+- `tools/scenario.sh` runs scripted camera drives. `tools/scenario.sh one-drive` does several in one. For another example, `tools/scenario.sh turn-in` checks that a camera down a side road is silent until you turn in, and prints PASS or FAIL.
 
 ## 9. How the code is laid out
 
@@ -227,11 +228,53 @@ Android: minSdk 26, targetSdk 36, compileSdk 37.
 ## 10. Data and licensing
 
 - The code is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- **Everything in the app that isn't ours, with its version and licence,** is listed in it: Settings → Third-party software and data. The build makes the list (`assets/sbom.json`, CycloneDX): the libraries, the charging zones, and [the other data and artwork](app/third-party-data.txt).
+- Northern Ireland's border is © OpenStreetMap contributors, under the Open Database Licence. Most of the plain button pictures are Google's Material Icons, under the Apache License 2.0.
 - **PocketGPSWorld data is never included in this repository or in the app.**
   - Each user signs in with their own subscription and gets their own watermarked copy, under PocketGPSWorld's licence.
   - That copy stays in private app storage and is excluded from backups. No camera position is sent to Mapbox.
   - Test fixtures are made up, and `.gitignore` blocks PocketGPSWorld files.
+- **The charging zones** are built only from what Transport for London and six councils publish. **No PocketGPSWorld data was used.** How they were made is in full below.
 - Mapbox's maps and services are used under Mapbox's terms, with your own account. Map data © Mapbox, © OpenStreetMap.
+
+### Where the charging zones came from
+
+1. **Finding them.** The outlines were found on 2026-12-31 in public catalogues: ArcGIS Online, data.gov.uk, opendata.scot and the councils' own open data pages. Only one that the body running the zone publishes, under the Open Government Licence, was taken.
+2. **Fetching them.** `tools/zone-outlines.py` asks each publisher's own server, at the address below, for the whole outline in latitude and longitude (`f=geojson`, `outSR=4326`). The server does that conversion.
+3. **Writing them.** The tool copies every ring and every corner, in the figures it was given, into `core/src/main/resources/io/autonav/alerts/core/nav/zone-outlines.txt`. Nothing is simplified, moved, added or left out. The file starts with where it came from, the date it was fetched, and each publisher and address.
+4. **What was not used.** **No PocketGPSWorld data was used to build them**, and the tool never reads any. None came from OpenStreetMap either. Both were laid over the outlines once afterwards, to judge them; nothing was changed as a result. The app's rule that a road counts once it is 15 m inside was picked by trying sample routes against OpenStreetMap's outlines.
+5. **Keeping them right.** They change only when someone runs the tool again and a new version of the app goes out. Edinburgh's is labelled "Proposed" by its council; it is the same shape as the zone in force.
+
+| Zone | Published by | Their last edit | Open Government Licence | Address |
+|---|---|---|---|---|
+| London Congestion Charge | Transport for London | 2026-07-31 | stated on its page | <https://services1.arcgis.com/YswvgzOodUvqkoCN/arcgis/rest/services/Congestion_Charge_Zone/FeatureServer/8> |
+| Birmingham Clean Air Zone | Birmingham City Council, on Transport for West Midlands' server | not given | stated on its page | <https://maps.tfwm.org.uk/server/rest/services/Hosted/Clean_Air_Zone/FeatureServer/0> |
+| Bradford Clean Air Zone | City of Bradford Metropolitan District Council | not given | linked from its page | <https://gis.bradford.gov.uk/server/rest/services/Open_Data/Clean_Air_Zone_Boundary/MapServer/0> |
+| Bristol Clean Air Zone | Bristol City Council | 2023-11-08 | stated on its page, no version | <https://services2.arcgis.com/a4vR8lmmksFixzmB/arcgis/rest/services/Clean_air_zone_hosted/FeatureServer/0> |
+| Sheffield Clean Air Zone | Sheffield City Council | not given | stated on its page and data.gov.uk | <https://sheffieldcitycouncil.cloud.esriuk.com/server/rest/services/AGOL/OpenData/MapServer/28> |
+| Edinburgh Low Emission Zone | City of Edinburgh Council | 2023-11-08 | stated on opendata.scot | <https://services-eu1.arcgis.com/FgpikkYuSUOuITxp/arcgis/rest/services/Low_Emission_Zone/FeatureServer/59> |
+| Glasgow Low Emission Zone | Glasgow City Council | not given | stated on its page; Crown copyright and database right 2022, OS licence 100023379 | <https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0> |
+
+Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database rights.
+
+The icons are the official road signs' symbols, made by `tools/road-signs.py` into the SVGs in `docs/signs/` and the same shapes for Android, which can't draw an SVG itself:
+- **Clean air zone**, the cloud with the zone's class: the Department for Transport's drawing S 68, from its authorisation of Bristol's signs (<https://assets.dft.gov.uk/trafficauths/case-4905.pdf>, last page). The class is GOV.UK's (<https://www.gov.uk/guidance/driving-in-a-clean-air-zone>): D for Birmingham and Bristol, C for Bradford and Sheffield.
+- **Low emission zone**: Transport Scotland's drawing S 69 (S) (<https://www.transport.gov.scot/media/51876/working-drawing-s69.pdf>).
+- **Congestion charge**, the C: drawn by us to the proportions in the Department for Transport's drawing NS 67, in the red GOV.UK gives for sign images. That drawing says it must not be reproduced, so it was not copied; GOV.UK lets anyone reproduce the signs themselves, accurately (<https://www.gov.uk/guidance/traffic-sign-images>).
+
+Traffic signs are Crown copyright.
+
+**Network Rail's low bridges:** 4,017 with their signed heights, from [its own list](https://www.networkrail.co.uk/running-the-railway/looking-after-the-railway/bridges-tunnels-and-viaducts/the-risk-of-bridge-strikes/prevention-of-bridge-strikes/) of 2025-08-11. The file isn't in this repository, as Network Rail has been asked for permission and hasn't answered; a build without it works, with PocketGPSWorld's bridges only (DESIGN §6.5b).
+
+**Four more official low bridge lists:** Transport for London (862), Northern Ireland's Department for Infrastructure (88), Highland Council (48) and Perth & Kinross Council (22), under open licences ([NOTICE](NOTICE)). No PocketGPSWorld data was used. `tools/update-lists.sh` fetches every list again.
+
+**Road tunnels with a height limit:** eight, each at the height the law or its operator gives, and 11 more points from Transport for London's list. Entrances are from OpenStreetMap, © OpenStreetMap contributors, Open Database Licence (DESIGN §6.5c).
+
+**OpenStreetMap's cameras:** 3,421, © OpenStreetMap contributors, in a [file of their own](core/src/main/resources/io/autonav/alerts/core/poi/osm-cameras.txt) under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). They start switched on, and are never mixed with PocketGPSWorld's (DESIGN §6.8).
+
+**Lufop's cameras** are not in this repository or the app: the user can fetch them from a public site that says they are Lufop.net's, with no licence given (DESIGN §6.8a).
+
+**Level crossings:** 1,418 on public roads, from [Network Rail's own list](https://www.data.gov.uk/dataset/level-crossings-data) of 2025-07-20, under the Open Government Licence, fetched by `tools/level-crossings.py` with nothing changed. Another 152 on heritage and narrow gauge railways are from OpenStreetMap, © OpenStreetMap contributors, in a [file of their own](core/src/main/resources/io/autonav/alerts/core/poi/heritage-crossings.txt) under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). No PocketGPSWorld data was used. The icons are the Highway Code's two level crossing signs. Tramways and Northern Ireland's main railway are not in it (DESIGN §6.7).
 
 ---
 

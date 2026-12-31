@@ -40,10 +40,10 @@ sealed interface Located {
  * Contacts' postal addresses for navigation (DESIGN.md §8.3). Reads the address book only when searched;
  * locates an address only when it's picked, and caches where it was found (`contact_geocode`, 90 days).
  * A Hilt singleton; the content-resolver reads run on Dispatchers.IO. Called by the car's `SearchScreen`
- * (matches above the Places results) and `ContactsScreen` (the full list), and by the phone's Permissions
+ * (matches above the search results) and `ContactsScreen` (the full list), and by the phone's Permissions
  * card (clear cache). Read-only: the app never changes contacts.
- * Privacy (§8.3): contact data stays on the device; only the one address the user picks goes to Google
- * (Places Text Search, billed to their own key), and the cache stores a hash of it, not the text.
+ * Privacy (§8.3): contact data stays on the device; only the one address the user picks goes to Mapbox
+ * (on their own account), and the cache stores a hash of it, not the text.
  */
 @Singleton
 class ContactsSource @Inject constructor(
@@ -56,7 +56,7 @@ class ContactsSource @Inject constructor(
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /**
-     * Contact addresses whose name matches [query], best first (at most [limit]; the car passes 3 above the Places
+     * Contact addresses whose name matches [query], best first (at most [limit]; the car passes 3 above the search
      * results and 6 for the contacts-only search, §8.3 "Matching a name"). Case-insensitive, from 2 characters
      * (`ContactMatch.MIN_QUERY`): the name starts with the query, or any word in it does; names that start with
      * it rank first, then by name. Local, so it runs on every keystroke with no delay.

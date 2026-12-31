@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-30, the Mapbox version
+# Checkpoint: 2026-12-31, the Mapbox version, 0.2
 
 > Read this first when resuming. It says where the work stands; [DESIGN.md](DESIGN.md) says what the app must do, [TESTING.md](TESTING.md) how to test it, [ISSUES.md](ISSUES.md) what is open.
 > Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.** The code is AI-assisted (Claude).
@@ -8,15 +8,25 @@
 
 - **`main` is the Mapbox version.** The owner merged pull request #6 from `mapbox-navigation` on 2026-12-30 (`16a2937`). The Google version it replaced is at `a844f27`; the branch `Old_Googlemaps_SDK_version_runs` (`a844f27`) keeps it.
 - **After that merge**, on `mapbox-navigation`: the logo fix, the map coming back in the live or last direction instead of turning from north (traced, fixed and filmed on `eos-a16`), all the md files brought in line with this version (§3), the md check for the git hooks (AGENTS §3.4), the UK as the map's opening view, bridge heights spoken in words, and `docs/MANUAL.md` with its pictures. It goes to `main` by a new pull request, which is the owner's to merge.
-- **Tests:** 516 in `:core` (5 skipped, they need real files) and 574 in `:app`, all passing.
-- **Released:** only the Google version, 0.1.0-2026-12-27, versionCode 6, on Google Play internal testing and GitHub Releases. The Mapbox version has none. Its release build was 49.3 MB on 2026-12-30, just under the 50 MB rule.
+- **Tests:** 495 in `:core` (4 skipped, they need real files) and 673 in `:app`, all passing.
+- **Released:** 0.2.1-2026-12-31, versionCode 10, on GitHub Releases (owner, 2026-12-31), built from a clean clone at `0c768a9`, so without Network Rail's bridges (ISSUES V17). The APK is 50.48 MB, over the 50 MB rule. The release file was started on the Google emulator, phone and car screen, not driven. It holds everything built after 0.2 (§2 items 6 and 7). Not on Play.
+- **The Play bundle has Network Rail's bridges in it, the GitHub release doesn't** (owner, 2026-12-31: "for the google build include network rail as its a close group of testers"). For internal testing only: a wider Play track needs the permission, or a bundle without them. Both are built from a clean clone at the release's commit; for Play the bridges' file is copied in first.
+- **Before that:** 0.2.0-2026-12-31, versionCode 9, on GitHub Releases; the owner uploads its Play bundle by hand. The release APK is 49.96 MB, right at the 50 MB rule. CHANGELOG has what is new: the car screen laid out again, the final alert's lead time, limits said in good time, no Google left, no location all the time.
+- **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
+- **Google Play, in hand:** the internal testing release takes the versionCode 9 bundle. The saved form for location all the time is no longer true: the app stopped asking for it, so never send that form; it should go once versionCode 9 replaces the older bundles. DESIGN §13.3 has what a public test still needs.
 - **Never tried:** a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
 
 ## 2. In hand, in this order
 
-1. **Comments in the code that still speak of Google's SDK** (ISSUES B35): about 20 places, words only.
-2. **Carry on testing on /e/OS 16** (§4).
+1. **The owner's test drive with 0.2**, Diagnostics left on; then its two logs.
+2. **Not run on 0.2, the owner stopped the testing to get the builds (2026-12-31):** the release build itself; `two-cameras` with the final alert at 20 s; `parked-then-go`; `handover`; the 30-to-60 junction where a limit was said twice (fixed, unit-tested only); saved zoom on two head units; the no-shake burst; the last fixes to the car screen (the alert's picture by night, no road name in the narrowest view, bigger buttons on a big screen). Seen before that at 800×480, the MG's size and 1080p: the new layout, day and night, with and without the music card.
+3. **The manual's pictures** of the car's map, the More menu, route options and the Alerts settings show the screens before 0.2: take them again.
+4. **More unit tests**: `GuidanceController`, `RoadAheadFeed`, `MapboxLocationFeed` and `MainActivity` have few or none. The phone screens and `NavSession` have theirs since 2026-12-31.
+5. **Carry on testing on /e/OS 16** (§4).
+6. **Built after 0.2, not released** (2026-12-31): charging zones with their own tab, the PocketGPSWorld login on Settings, and the bridge download taken from the form's reply (DESIGN §6.5 step 3, §6.6). A zone has not been driven past in a car yet (ISSUES V15). The manual's phone pictures show five tabs: take them again with item 3. Since then: each route on the preview names the charging zones it goes through (DESIGN §6.6), seen on the head unit for Bath, Birmingham, Edinburgh and Sheffield; the reroute's own words only unit-tested. Seven zones are our own, built only from government data (`tools/zone-outlines.py`), and with their official signs; PocketGPSWorld's zones are no longer downloaded and are removed from phones that had them; an electric car is told only of a congestion charge, and that charge is red on the card. Later the same day: every bridge has the height limit sign (§6.5b), the Bridges tab is Safety, and the level crossings of Network Rail and heritage railways are on it (§6.7), with five official low bridge lists, used over PocketGPSWorld's (§6.5b; Network Rail's: **their file is git-ignored, no permission yet: ask the owner before a push or release with it**), seen on the emulator. With no route, nothing on another road alerts before the turn onto it (§19.6a), driven at Burneside.
+7. **Built the same day, after that, not released:** road tunnels with a height limit, grouped by source (DESIGN §6.5c); every height in the driver's unit (§6.5a); OpenStreetMap's cameras, on from the start, with **Update now** (§6.8). Ten scripted drives past bridges and tunnels alerted as they should. Then Lufop's cameras, which the user fetches (§6.8a); the bottom row on one line on big screens (§12.1); and the final alert measured along the road (§11.1). Driven past OpenStreetMap's and Lufop's cameras both ways, and both lists fetched for real. **Not done:** the same with PocketGPSWorld's on (TESTING OC2), and an update asked for with a route running (OC3). Two official camera lists were tried and taken out again, and other UK-wide lists were looked at (§6.9).
+8. **Network Rail's bridges go to the Play internal testers, and nowhere public**, until there is permission (owner, 2026-12-31; ISSUES V17). Their file is ignored by git, so a build from a fresh clone is without them.
 
 ## 3. The documents: what is true and what isn't
 
@@ -26,9 +36,9 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 |---|---|
 | `DESIGN.md` | §1 to §9, §10 to §19 and the appendices rewritten or corrected. Google's parts are out, and linked at `a844f27` where they explain something. §19.10 is the table of what is built |
 | `TESTING.md` | §6 rewritten row by row for this version. **Most rows have not been run**: §4 below says which have |
-| `docs/MANUAL.md` | New, 2026-12-30. Its pictures are in `docs/images/manual`, taken on `eos-a16` with made-up cameras and bridges. No satellite picture: Mapbox refused the photos (ISSUES B30) |
+| `docs/MANUAL.md` | New, 2026-12-30. Its pictures are in `docs/images/manual`, taken on `eos-a16` with made-up cameras and bridges. |
 | `AGENTS.md` | Rules and pointers name what exists now. New §3.4: the md check |
-| `ISSUES.md` | Rewritten. New: D12 (when the speed turns red), B35 |
+| `ISSUES.md` | Rewritten. New: D12 (when the speed turns red) |
 | `docs/SETTINGS.md`, `docs/INSTALLATION.md`, `README.md` | Read line by line. SETTINGS had five wrong statements, among them a microphone and four tabs |
 | `CHANGELOG.md` | Right for 2026-12-30; older days are about the Google version |
 
@@ -39,6 +49,8 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 | What | Where | Result |
 |---|---|---|
 | Scripted drives `wrong-way`, `bend-camera`, `two-cameras`, `crawl`, `parked-then-go`, `turn-in` | Google Android 16 | Pass. Each needs an empty camera database |
+| `tools/scenario.sh one-drive`: several of those in one drive of about 4 minutes, marked by the script | Google Android 16, 1080p | Pass, 2026-12-31, with the final alert measured along the road |
+| The bottom row with a camera alert, on a route | 1080p by day and at night, with music; MG and 800×480 by day, with music; full width at night with a test alert | Right. At 800×480 and in the narrowest view the alert takes the row |
 | Buttons, day and night, with and without the music card | 800×480, MG, 1080p | Right |
 | The car keeps its place into a turn, and while a message shows | 800×480; 1080p | Right |
 | Capturing a camera: three types, nothing kept without one, Undo, the review on the phone | 1080p | Works |
@@ -53,14 +65,14 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 
 ## 5. Decisions and rules the user has set (don't undo these)
 
-- **British English is a hard requirement for all wording; never an Americanism** (owner, 2026-12-30; DESIGN §1.3). Test phones: English (United Kingdom) only.
+- **British English is a hard requirement for all wording; never an Americanism** (owner, 2026-12-30; DESIGN §1.3). Test phones: English (United Kingdom) only, US English removed. On Android 16 the emulator's `-change-locale` does nothing: use the phone's language settings.
 - **Never a built-in or fallback map token.** Each user logs in to their own Mapbox account and is billed on it; the maintainer never pays for other users. No token in any file, test or commit: local git hooks refuse one, and a new clone needs them again (§7).
 - **Signing key is shared through the private repo `damo2929/autonavalerts-signing`**, never this public repo. **The same goes for the Google Play developer account** (owner account, account ID, Console links, tester lists): never in this repo; notes about it live in that private repo's folder (owner, 2026-10-24). **Play rules (DESIGN §13.3 "Google Play"):** app signing key = the shared key, never Google's; automatic protection off (owner); `versionCode` bumped for every Play upload; release bundles carry native debug symbols (NDK pinned in Gradle); the opt-in link is the only Play detail in the public docs.
 - **Kotlin only.** Android Auto goes through the Car App Library. What the driver sees on the map is Mapbox's own views (owner, 2026-12-30; DESIGN §19.5a); lists and search are the library's templates.
 - **Update DESIGN.md first** for design changes. The full design comes before any code.
 - **Apache 2.0**, with an SPDX header in every source file. README says the code is AI-assisted.
 - **Licensing:**
-  - **Only PGW's speed-camera data is licensed** (owner, 2026-10-25); their free tram/metro/clean-air-zone POI files are public domain. Tests still use made-up OV2 samples (`Ov2Samples`, owner's choice), the real zip only through `OV2_POI_ZIP` locally (DESIGN §6.4).
+  - **PGW's speed cameras and low bridges (and its charging zones, no longer used) are licensed, Premium data** (owner, 2026-10-25, corrected 2026-12-30); their free tram and metro POI files are public domain. Tests still use made-up OV2 samples (`Ov2Samples`, owner's choice), the real zip only through `OV2_POI_ZIP` locally (DESIGN §6.4).
   - PGW data is never put in the repo or the app. Each user signs in with their **own** subscription, and the data stays in private storage that is excluded from backup.
   - **No icon credit or licence in the app** (owner, 2026-10-25): our own camera icons are the default and a download's bitmaps are the user's own copy (DESIGN §5.2a). Their artwork still never enters the repo (hard rule 6).
 - **PGW:**
@@ -82,16 +94,17 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 - **HARD RULE: one cancel on the car screen** (owner, 2026-10-13): **Stop on the trip panel**, bottom left. With Mapbox's logo it is the only thing of ours allowed on the left. DESIGN §8, §19.5a.
 - **Every panel and button follows light and dark, in one shape and size on every screen** (owner, 2026-12-30). DESIGN §8, §19.5a.
 - **POI settings can't be changed in the car while moving** (owner, 2026-12-26). DESIGN §8.
+- **Alert lead time is the final (passing) alert's own time, 5–30 s, default 5; the 1st and 2nd are 15 s and 7.5 s earlier** (owner, 2026-12-30). DESIGN §11.1.
 - **Passing alert at least 5 s before the camera, ≥ 50 yd** (owner, 2026-12-26), fired on the last fix before the mark; 1st and 2nd measured out from it. Was 3 s (owner, 2026-11-01: "it needs to fire at 50 yards at 10mph and then work out my speed there after", "the rest of the alert stages should then work out from that"; chose 50 yd floor + time to speak, and passing + N s / N/2 s). Was 1 s, ≥ 20 yd. DESIGN §11.1.
 - **Two alerts at once: one after another, most important first** (owner, 2026-12-24): the cards follow the voice, and a passing alert cuts in at once on anything less important being spoken, which is then said again if it still matters. DESIGN §12.1, §12.3.
 - **arm64-v8a only**, release and debug (owner, 2026-12-24: "only build for arm64"); APK under 50 MB. DESIGN §14.
-- **Zoom starts at 17, cap 17.5** (cap: owner, 2026-11-01). It was 16 on Google's map; 17 is near Mapbox's own. DESIGN §19.5a.
+- **Zoom starts at 17 or what the driver saved for that car (More), cap 17.5** (cap: owner, 2026-11-01). It was 16 on Google's map; 17 is near Mapbox's own. DESIGN §19.5a.
 - **HARD RULE: every on-screen button on the car map is on the right-hand side only** (owner, 2026-10-12), Stop excepted. Check every layout change with a DHU screenshot.
 - **Alert templates:** only `{category} {speed} {units} {distance} {direction}`. There's no name, set or road.
 - **Emulator:** **3 vCPUs** (owner, 2026-11-01: "raise the emulator to have 3 cores"; it was 2, and with the DHU up those were saturated and Robolectric tests timed out when a build ran beside it). **`selinuxuser_execheap` is on** (owner, 2026-10-25: "fix selinux so any graphics mode can be used"; it was kept off until then because it lets every user process execute heap memory). Don't change any other SELinux boolean.
 - **The quarterly SDK check must stay free:** public repo, standard Linux runner, 10-minute cap.
 - **Right-hand drive is the default**; every layout is checked at 800×480, the MG's size and 1080p, light and dark, with and without the music card, in free drive and with a route (owner, 2026-12-26). DESIGN §1.3, §15.3.
-- **No deprecated calls, nothing pay-as-you-go**, and no patch without a traced cause (owner).
+- **No deprecated calls, nothing pay-as-you-go**, and no patch without a traced cause (owner). If taking a deprecated call out loses a feature, say so and ask; never put it back quietly (owner, 2026-10-28).
 - **Never send a traffic report or a camera report from a pretend drive.** Discard test drafts on the phone.
 - **Forum posts** are filled in, previewed and posted in Chrome with the tab left open, so the owner sees them. Pictures and posts use made-up cameras only.
 - **Decisions left open by the Google version are void** (owner, 2026-12-30). Decided ones stand. DESIGN §19.2.
@@ -114,7 +127,7 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 - **Builds:** /e/OS needs `-PbenchX86`; `auto-bench` takes the ordinary build. `bench.sh reload` and `install` put on whatever was built last.
 - **Scripted drives need an empty camera database.** Move `databases/poi.db*` aside in the app's own folder first and back afterwards, or the real cameras alert too.
 - **Left over:** one or two test camera reports may still be in Reports on `eos-a16`: discard them, never send. About 2.2 GB of temporary images on `eos-a14` and 2 GB on `eos-a16`, in `/data/local/tmp`. Harmless.
-- `events.mapbox.com` is blocked on the bench's network, so no traffic report can leave it. Satellite pictures were refused once with "Too Many Requests" (B30).
+- `events.mapbox.com` is blocked on the bench's network, so no traffic report can leave it.
 - **The PC:** JDK 21 in `~/.local/jdk` (not on the path), Android SDK in `~/Android/Sdk`. 3 cores an emulator. `-gpu host` needs `-feature -Vulkan`: with Vulkan it crashes in AMD's Mesa driver.
 
 ## 7. How to resume

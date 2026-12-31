@@ -25,8 +25,11 @@ import io.autonav.alerts.core.alerts.Verdict
 import io.autonav.alerts.data.PlaceEntity
 import io.autonav.alerts.data.PlaceKind
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.shownIn
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.settings.AppSettings
+import io.autonav.alerts.settings.DEFAULT_ZOOM
+import io.autonav.alerts.settings.Vehicles
 import io.autonav.alerts.nav.RouteOption
 import io.autonav.alerts.nav.routeChoices
 import io.autonav.alerts.nav.withRoute
@@ -41,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * More: satellite or map view, POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
+ * More: POI layers, mute, route options, Alerts and GPS (DESIGN.md §8). **Never more than five rows**:
  * with six the host slides the whole list on every live change, with five it only fades the change
  * (owner, bench, 2026-10-27 and 2026-12-24); Recents are in Search. The GPS
  * and Alerts rows are live: a once-a-second ticker checks their text while the screen is visible and
@@ -57,20 +60,21 @@ import kotlinx.coroutines.withContext
  */
 class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : Screen(carContext) {
     private var mutedUntil = 0L
-    private var satellite = false
+    private var vehicles = Vehicles()
     /** The live lines as last sent, compared by the ticker before any re-send. */
     private var liveKey: List<String> = emptyList()
     private var ticker: Job? = null
 
     init {
-        // Follows the settings, so a change made elsewhere (the map's pill, the phone) shows here,
+        // Follows the settings, so a change made elsewhere (the phone) shows here,
         // and only a change re-sends the template (no shake, DESIGN.md §8).
         session.deps.settings().settings.onEach { s ->
             // Mute is not here where the map has its own button for it.
-            val changed = s.satelliteMap != satellite || (!CarUi.surfaceTakesTaps(carContext) && s.mutedUntilMs != mutedUntil)
+            val changed = !CarUi.surfaceTakesTaps(carContext) && s.mutedUntilMs != mutedUntil
             mutedUntil = s.mutedUntilMs
-            satellite = s.satelliteMap
-            if (!changed) return@onEach
+            val zoomChanged = s.vehicles.zooms != vehicles.zooms && CarUi.surfaceTakesTaps(carContext)
+            vehicles = s.vehicles
+            if (!changed && !zoomChanged) return@onEach
             invalidate()
         }.launchIn(lifecycleScope)
         // The ticker runs only while the screen is showing (STARTED), and compares before it re-sends.
@@ -115,19 +119,25 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
         )
     }
 
+    /** The zoom on the map now is where this car's map starts from now on (§19.5a); back to the map, which shows it. */
+    private fun saveZoom() {
+        val zoom = session.surface.shownZoom
+        val screen = session.surface.screen ?: return
+        lifecycleScope.launch {
+            session.deps.settings().update { it.copy(vehicles = it.vehicles.withZoom(screen, zoom)) }
+            androidx.car.app.CarToast.makeText(carContext, "Zoom saved for this car", androidx.car.app.CarToast.LENGTH_SHORT).show()
+            screenManager.popToRoot()
+        }
+    }
+
+    /** "17", "17.5". */
+    private fun zoomText(z: Double) = if (z % 1.0 == 0.0) "%.0f".format(z) else "%.1f".format(z)
+
     /** The More list; the live lines sent are remembered in [liveKey] for the ticker's comparison. */
     override fun onGetTemplate(): Template {
         val muted = mutedUntil > System.currentTimeMillis()
         val live = liveTexts().also { liveKey = it }
         val list = ItemList.Builder()
-            // Here as well as on the map, whose button shows only after a tap (owner, 2026-12-30, §8).
-            .addItem(CarUi.row(carContext, if (satellite) "Change to map view" else "Change to satellite view", R.drawable.ic_action_satellite) {
-                val on = !satellite
-                lifecycleScope.launch {
-                    session.deps.settings().update { it.copy(satelliteMap = on) }
-                    screenManager.pop()
-                }
-            })
             .addItem(CarUi.parkedRow(carContext, "POI layers", R.drawable.ic_action_layers, "Only while parked") { screenManager.push(PoiLayersScreen(carContext, session)) })
             .apply {
                 // The map's own sound button does this job where it takes taps (hard rule 2, §19.5a).
@@ -144,6 +154,10 @@ class MoreScreen(carContext: CarContext, private val session: CarScreenHost) : S
             .addItem(CarUi.row(carContext, "Route options", R.drawable.ic_action_navigate, "What to avoid") {
                 screenManager.push(RouteOptionsScreen(carContext, session))
             })
+            .apply {
+                // With mute above there is no room for it: from six rows the host slides the list (hard rule 3, §19.5a).
+                if (CarUi.surfaceTakesTaps(carContext)) addItem(CarUi.row(carContext, "Save current zoom as default", R.drawable.ic_action_zoom_in, "Now ${zoomText(session.surface.shownZoom)} · default ${zoomText(session.surface.screen?.let(vehicles::zoom) ?: DEFAULT_ZOOM)}") { saveZoom() })
+            }
             .addItem(CarUi.row(carContext, "Alerts", R.drawable.ic_action_volume_on, live[1], live[2]) {
                 screenManager.push(AlertsRecordsScreen(carContext, session.deps.tts()))
             })
@@ -219,7 +233,7 @@ class RouteOptionsScreen(carContext: CarContext, private val session: CarScreenH
     }
 
     override fun lastRow(items: AppSettings): Row? =
-        if (second) null else CarUi.row("More route options", "Borders, cash tolls and car-share lanes") { screenManager.push(RouteOptionsScreen(carContext, session, second = true)) }
+        if (second) null else CarUi.row("More route options", "Borders and car-share lanes") { screenManager.push(RouteOptionsScreen(carContext, session, second = true)) }
 
     // Written to the store first, then read back, so the toggle shows what was actually saved.
     private fun update(change: (AppSettings) -> AppSettings) {
@@ -250,6 +264,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     override val emptyText = "No POI sets yet. Import or sync on your phone."
     /** One car icon per distinct default icon id, so sets sharing an icon share the bitmap. */
     private var icons: Map<String, CarIcon> = emptyMap()
+    private var heightIn = io.autonav.alerts.core.alerts.Units.IMPERIAL
 
     init {
         reload()
@@ -259,10 +274,12 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     override suspend fun load(): List<PoiSetEntity> {
         // The cameras first, by name; the bridges' many sets last, so they never fill the host's list.
         val s = session.deps.pois().activeSets.first().sortedBy { ORDER.indexOf(it.source).let { i -> if (i < 0) ORDER.size else i } }
+        // Bridges' names and signs in the driver's unit (§6.5a); the sets themselves are what the switch saves.
+        heightIn = session.deps.settings().current().heightIn
         icons = withContext(Dispatchers.IO) {
             // 48 dp, never under 48 px, so the host's small-image slot doesn't upscale a tiny bitmap.
             val px = (ICON_DP * carContext.resources.displayMetrics.density).toInt().coerceAtLeast(48)
-            s.map { it.defaultIconId }.distinct().associateWith { CarUi.icon(session.deps.icons().bitmap(it, px)) }
+            s.map { it.shownIn(heightIn).defaultIconId }.distinct().associateWith { CarUi.icon(session.deps.icons().bitmap(it, px)) }
         }
         session.deps.eventLog().record(io.autonav.alerts.diag.EventLog.Channel.NAV, "Session", "poiLayers sets=${s.size} listLimit=${CarUi.listLimit(carContext)}")
         return s
@@ -271,7 +288,8 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     /** One row per set up to the host's list limit, with its icon, counts and the on/off toggle. */
     override fun ItemList.Builder.addRows(items: List<PoiSetEntity>) {
         items.take(shown(items)).forEach { set ->
-            addItem(CarUi.row(set.name, "${set.poiCount} POIs · alerts ${if (set.enabled && set.alertsEnabled) "on" else "off"}", image = icons[set.defaultIconId],
+            val shown = set.shownIn(heightIn)
+            addItem(CarUi.row(shown.name, "${set.poiCount} POIs · alerts ${if (set.enabled && set.alertsEnabled) "on" else "off"}", image = icons[shown.defaultIconId],
                 toggle = Toggle.Builder { on -> update(set.copy(enabled = on)) }.setChecked(set.enabled).build()))
         }
     }
@@ -294,7 +312,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     private companion object {
         const val ICON_DP = 48
-        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_BRIDGE)
+        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.OSM_CAMERA, PoiSourceType.LUFOP_CAMERA, PoiSourceType.FILE, PoiSourceType.OFFICIAL_ZONE, PoiSourceType.LEVEL_CROSSING, PoiSourceType.OFFICIAL_BRIDGE, PoiSourceType.PGW_BRIDGE)
     }
 }
 

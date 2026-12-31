@@ -16,7 +16,7 @@ It refuses:
      updated or needed no change:
 
        Docs-updated: DESIGN, CHANGELOG
-       Docs-unchanged: AGENTS, CHECKPOINT, INSTALLATION, ISSUES, MANUAL, README, SETTINGS, TESTING
+       Docs-unchanged: AGENTS, CHECKPOINT, INSTALLATION, ISSUES, MANUAL, PRIVACY, README, SETTINGS, TESTING
 
 It can't tell whether the words are right: whoever commits reads the sections it lists.
 """
@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 DOCS = {p.rsplit("/", 1)[-1][:-3]: p for p in (
     "AGENTS.md", "CHANGELOG.md", "CHECKPOINT.md", "DESIGN.md", "ISSUES.md", "README.md", "TESTING.md",
-    "docs/INSTALLATION.md", "docs/MANUAL.md", "docs/SETTINGS.md")}
+    "docs/INSTALLATION.md", "docs/MANUAL.md", "docs/PRIVACY.md", "docs/SETTINGS.md")}
 # CHANGELOG is a history: names in it may be gone.
 HISTORY = {"CHANGELOG"}
 CODE = (".kt", ".kts", ".xml", ".sh", ".py", ".toml", ".yml", ".pro", ".properties", ".txt")

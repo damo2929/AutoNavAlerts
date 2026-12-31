@@ -37,7 +37,7 @@ import javax.inject.Inject
  * Lifecycle: created once per process by Android and never destroyed. A second `App start`
  * between a car session's create and destroy in the logs means the process died (DESIGN.md §15.5).
  *
- * Nothing here touches the Navigation SDK or Maps: there is no built-in key, and no SDK call may
+ * Nothing here touches Mapbox: there is no built-in token, and no call to it may
  * happen before `MapboxNav.applyToken()` (AGENTS.md §3.1 rule 5; DESIGN.md §19.7a).
  */
 @HiltAndroidApp
@@ -82,6 +82,7 @@ class App : Application(), Configuration.Provider {
      */
     override fun onCreate() {
         super.onCreate()
+        eventLog.hold()
         // One per process in both debug logs: a second one between a session's create and destroy means the process died.
         eventLog.recordAll(
             "App",
@@ -92,6 +93,8 @@ class App : Application(), Configuration.Provider {
         dispatcher.ensureChannel()
         // Starts the CarConnection observer that gates report sending (DESIGN.md §8.5; AGENTS.md §3.1 rule 8).
         driving.observe()
+        // The Diagnostics switch (DESIGN.md §15.5).
+        appScope.launch { settings.settings.map { it.diagnosticsOn }.distinctUntilChanged().collect { eventLog.follow(it) } }
         // Our camera icons or the download's (DESIGN.md §7.1), for the car map and the phone alike.
         appScope.launch {
             settings.settings.map { it.cameraIcons == io.autonav.alerts.settings.CameraIconStyle.OURS }.distinctUntilChanged()
@@ -102,8 +105,34 @@ class App : Application(), Configuration.Provider {
         appScope.launch {
             pois.cleanupStaging()
             pois.purgeExpired()
+            pois.addOfficialZones()
+            pois.addSuppliedPoints()
+            removePgwZones()
             pgwScheduler.schedule()
+            removeOldLimits()
         }
+    }
+
+    /**
+     * PocketGPSWorld's charging zones, no longer downloaded (DESIGN.md §6.6; owner, 2026-12-31: "ensure the zones downloaded to
+     * the phone from PGW are removed"): the sets and points went with the database's upgrade; here their icons, the
+     * download's state and one still queued.
+     */
+    private suspend fun removePgwZones() {
+        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("pgw-pois")
+        settings.removePgwZoneState()
+        val icons = pois.removeOldPgwIcons()
+        if (icons > 0) eventLog.record(EventLog.Channel.NAV, "App", "PocketGPSWorld zone icons removed=$icons")
+    }
+
+    /** What the OpenStreetMap speed-limit download of versions up to 8 left on the phone (DESIGN.md §19.6c): its file, a job still waiting, its notification channel. */
+    private fun removeOldLimits() {
+        val dir = java.io.File(filesDir, "osm")
+        if (!dir.exists()) return
+        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("osm-speed-limits")
+        getSystemService(android.app.NotificationManager::class.java).deleteNotificationChannel("osm_limits")
+        val ok = dir.deleteRecursively()
+        eventLog.record(EventLog.Channel.NAV, "App", "old speed limits removed=$ok")
     }
 
     /**

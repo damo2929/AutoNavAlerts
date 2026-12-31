@@ -11,6 +11,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.autonav.alerts.core.alerts.DistanceMode
 import io.autonav.alerts.core.poi.DirectionType
+import io.autonav.alerts.core.geo.LatLngLike
 import io.autonav.alerts.core.poi.SpeedUnit
 import io.autonav.alerts.core.poi.ZoneRole
 
@@ -20,9 +21,32 @@ import io.autonav.alerts.core.poi.ZoneRole
  * FILE is a POI file the user picked by hand (§5); REPORT is the local "My reports" set (§8.5); CAMERA_FILE
  * is a camera file picked by hand on the Cameras tab, through the same import as FILE (§13 item 8).
  * The phone's Cameras tab lists PGW, PGW_PENDING, CAMERA_FILE and REPORT sets; its POIs tab lists FILE sets only;
- * its Bridges tab lists PGW_BRIDGE sets, the low bridges from PocketGPSWorld's POI database (§6.5). Stored as text.
+ * its Safety tab lists PGW_BRIDGE sets, the low bridges from PocketGPSWorld's POI database (§6.5), OFFICIAL_BRIDGE sets, Network Rail's (§6.5b), and
+ * OSM_CAMERA sets, OpenStreetMap's cameras (§6.8); LUFOP_CAMERA sets, Lufop's, once the user has fetched them (§6.8a);
+ * LEVEL_CROSSING sets, the level crossings of Network Rail and of heritage railways (§6.7);
+ * and its Zones tab OFFICIAL_ZONE sets, the charging zones (§6.6), which have no POIs: their outlines are `ZoneOutlines`'. Stored as text.
  */
-enum class PoiSourceType { PGW, PGW_PENDING, FILE, REPORT, CAMERA_FILE, PGW_BRIDGE }
+enum class PoiSourceType { PGW, PGW_PENDING, FILE, REPORT, CAMERA_FILE, PGW_BRIDGE, OFFICIAL_ZONE, LEVEL_CROSSING, OFFICIAL_BRIDGE, OSM_CAMERA, LUFOP_CAMERA;
+
+    /** Part of the app, or fetched as one of its lists: switched off, not deleted (§6.6, §6.7, §6.8a). */
+    val comesWithApp get() = this == OFFICIAL_ZONE || this == LEVEL_CROSSING || this == OFFICIAL_BRIDGE || isListCamera
+
+    /** A camera of a list anyone can have: OpenStreetMap's (§6.8) or Lufop's (§6.8a). */
+    val isListCamera get() = this == OSM_CAMERA || this == LUFOP_CAMERA
+
+    /** A camera of the user's own: PocketGPSWorld's, a file's or a report (§6.8). */
+    val isOwnCamera get() = this == PGW || this == PGW_PENDING || this == CAMERA_FILE || this == REPORT
+
+    /** A low bridge, its height in the set's name: alerts by the vehicle's height (§6.5). */
+    val isBridge get() = this == PGW_BRIDGE || this == OFFICIAL_BRIDGE
+}
+/** A low bridge's or tunnel's set as it is shown, its name and sign in the driver's unit (DESIGN.md §6.5a); any other as it is. Never stored. */
+fun PoiSetEntity.shownIn(units: io.autonav.alerts.core.alerts.Units): PoiSetEntity {
+    if (!source.isBridge) return this
+    fun String.shown() = io.autonav.alerts.core.poi.BridgeHeight.shownIn(this, units == io.autonav.alerts.core.alerts.Units.METRIC)
+    return copy(name = name.shown(), defaultIconId = if (defaultIconId.startsWith(IconRepository.BRIDGE)) defaultIconId.shown() else defaultIconId)
+}
+
 /** A set's place in the staging swap (DESIGN.md §4.4): STAGING while an import fills it, ACTIVE once swapped in. */
 enum class SetState { ACTIVE, STAGING }
 
@@ -139,8 +163,8 @@ data class PoiEntity(
     /** Category within the set, or null when the source has none (alerts then say the set name, §7.2). */
     val categoryId: Long?,
     /** WGS84 degrees. The importer rejects anything outside −90..90 / −180..180 and the point (0,0) (§5.1). */
-    val lat: Double,
-    val lon: Double,
+    override val lat: Double,
+    override val lon: Double,
     /** The source's own name text (an OV2 entry name, a KML `<name>`), or null. */
     val name: String?,
     /** Speed limit in [speedUnit]; null when the source gives none or 0 (§5.2). */
@@ -163,9 +187,9 @@ data class PoiEntity(
     @ColumnInfo(defaultValue = "NULL") val expiresAt: Long? = null,
     /** The source's own id for this POI, e.g. the PGW camera id (sent as idCam in reports). */
     @ColumnInfo(defaultValue = "NULL") val sourceId: String? = null,
-)
+) : LatLngLike
 
-/** RECENT or FAVOURITE only: Home and Work from Google were removed (DESIGN.md §8.2a; DB v8 deleted those rows). */
+/** RECENT or FAVOURITE only: Home and Work were removed (DESIGN.md §8.2a; DB v8 deleted those rows). */
 enum class PlaceKind { RECENT, FAVOURITE }
 
 /**
@@ -176,7 +200,7 @@ enum class PlaceKind { RECENT, FAVOURITE }
 @Entity(tableName = "place", indices = [Index("lastUsedAt")])
 data class PlaceEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** Google Place ID when known: the dedupe key in `PlacesSearch.remember` (§8.2). */
+    /** Mapbox's ID for the place when known: the dedupe key in `PlacesSearch.remember` (§8.2). */
     val placeId: String?,
     val name: String,
     val address: String?,
@@ -209,8 +233,8 @@ enum class ReportKind(val label: String, val type: Int, val knownAction: Int) {
     WRONG_DIRECTION("Wrong direction", 0, 2),
     WRONG_TYPE("Wrong camera type", 0, 2),
 }
-/** Where a report's captured speed limit came from (DESIGN.md §8.5): GOOGLE, CAMERA or NONE at the tap; USER once confirmed or changed at review. */
-enum class LimitSource { GOOGLE, CAMERA, NONE, USER }
+/** Where a report's captured speed limit came from (DESIGN.md §8.5): CAMERA or NONE at the tap; USER once confirmed or changed at review. */
+enum class LimitSource { CAMERA, NONE, USER }
 
 /**
  * A report's life (DESIGN.md §8.5): DRAFT from the car tap; QUEUED by Send on the phone; SENDING, SENT
@@ -236,7 +260,7 @@ data class CameraReportEntity(
     val speedMps: Float?,
     /** Fix accuracy in metres (§4.1). Not filled yet: the capture and the review both leave it null. */
     val accuracyM: Float?,
-    /** Navigation SDK road name (§4.1, §8.5 "road"). Not filled yet: the capture and the review both leave it null. */
+    /** Road name (§4.1, §8.5 "road"). Not filled yet: the capture and the review both leave it null. */
     val road: String?,
     /** Limit in mph (see [limitSource]); confirmed or set at review (§8.5). */
     val speedLimit: Int?,
@@ -269,7 +293,7 @@ data class CameraReportEntity(
 data class ContactGeocodeEntity(
     /** SHA-256 of the normalised address (`ContactMatch.key`, §8.3). */
     @PrimaryKey val key: String,
-    /** Google Place ID of the chosen result, when it had one. */
+    /** Mapbox's ID for the chosen result, when it had one. */
     val placeId: String?,
     val lat: Double,
     val lon: Double,

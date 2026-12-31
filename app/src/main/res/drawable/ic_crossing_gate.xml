@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Level crossing with gate or barrier, DfT drawing P 770. Crown copyright, Open Government Licence v3.0. Made by tools/road-signs.py from docs/signs/crossing_gate.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="679" android:viewportHeight="679">
+    <path android:fillColor="#E31017" android:pathData="M 300.5 62.0 A 45 45 0 0 1 378.5 62.0 L 672.9 572.0 A 45 45 0 0 1 633.9 639.5 L 45.1 639.5 A 45 45 0 0 1 6.1 572.0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M 339.5 114.5 L 608.0 579.5 L 71.0 579.5 Z" />
+    <path android:fillColor="#000000" android:pathData="M 196.5 559.5 V 407.5 L 215.5 383.5 L 234.5 407.5 V 559.5 Z M 258.5 559.5 V 407.5 L 277.5 383.5 L 296.5 407.5 V 559.5 Z M 320.5 559.5 V 407.5 L 339.5 383.5 L 358.5 407.5 V 559.5 Z M 382.5 559.5 V 407.5 L 401.5 383.5 L 420.5 407.5 V 559.5 Z M 444.5 559.5 V 407.5 L 463.5 383.5 L 482.5 407.5 V 559.5 Z M 186.5 511.5 H 492.5 V 535.5 H 186.5 Z M 186.5 421.5 H 492.5 V 445.5 H 186.5 Z" />
+</vector>

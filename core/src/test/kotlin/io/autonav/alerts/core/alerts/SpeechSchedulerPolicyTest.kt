@@ -24,7 +24,7 @@ class SpeechSchedulerPolicyTest {
     private fun u(
         kind: AlertKind, poi: Long = 1, queuedMs: Long = 0, distanceM: Double = 400.0, staleBelowM: Double? = null,
         text: String = "Speed camera ahead", priority: Int = when (kind) { AlertKind.PASSING -> 100; AlertKind.SECOND, AlertKind.OVERSPEED -> 50; AlertKind.GUIDANCE -> 80; AlertKind.ZONE_ENTER, AlertKind.ZONE_EXIT -> 60; else -> 10 },
-    ) = Utterance(nextId++, poi, kind, text, priority, distanceM, staleBelowM, chime = false, queuedMs = queuedMs)
+    ) = Utterance(nextId++, poi, kind, text, priority, distanceM, staleBelowM, queuedMs = queuedMs)
 
     private fun speak(s: SpeechScheduler, now: Long): Utterance = (s.next(now) as Decision.Speak).utterance
 
@@ -156,8 +156,8 @@ class SpeechSchedulerPolicyTest {
         assertEquals(5, s.waiting.size)
         assertTrue(s.records().none { it.outcome == Outcome.REPLACED })
         // A limit change and a direction are different kinds: neither replaces the other.
-        val lim = Utterance(900, -1, AlertKind.LIMIT_CHANGE, "Speed limit changes to thirty ahead", 10, 0.0, null, false, 60)
-        val dir = Utterance(901, -2, AlertKind.GUIDANCE, "Turn left", 80, 100.0, null, false, 70)
+        val lim = Utterance(900, -1, AlertKind.LIMIT_CHANGE, "Speed limit changes to thirty ahead", 10, 0.0, null, 60)
+        val dir = Utterance(901, -2, AlertKind.GUIDANCE, "Turn left", 80, 100.0, null, 70)
         s.offer(lim, 60); s.offer(dir, 70)
         assertEquals(7, s.waiting.size)
     }

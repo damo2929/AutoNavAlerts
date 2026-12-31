@@ -51,7 +51,7 @@ class DriveRecorder @Inject constructor(
     /** `files/diag/`, shared with the two debug logs. */
     private val dir = File(context.filesDir, "diag")
 
-    /** The `driveRecordingOn` setting; [wanted] is whether a session is up. A file is open only when both hold. */
+    /** The `driveRecordingOn` setting, while Diagnostics is on; [wanted] is whether a session is up. A file is open only when both hold. */
     @Volatile private var enabled = false
     private var wanted = false
     private var sessionTag = ""
@@ -73,7 +73,7 @@ class DriveRecorder @Inject constructor(
 
     init {
         App.appScope.launch {
-            settings.settings.map { it.driveRecordingOn }.distinctUntilChanged().collect { onSetting(it) }
+            settings.settings.map { it.diagnosticsOn && it.driveRecordingOn }.distinctUntilChanged().collect { onSetting(it) }
         }
     }
 

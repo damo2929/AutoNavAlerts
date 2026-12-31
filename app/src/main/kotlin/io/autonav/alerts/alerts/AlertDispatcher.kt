@@ -66,7 +66,7 @@ class AlertDispatcher @Inject constructor(
      * off (muted), in which case the scheduler records it as MUTED so the ring and the STAGE line
      * say why it was silent (DESIGN.md §12.3). The event's kind, distance and staleness go with it.
      */
-    fun dispatch(alert: ActiveAlert, event: AlertEvent, speak: Boolean, chime: Boolean) {
+    fun dispatch(alert: ActiveAlert, event: AlertEvent, speak: Boolean) {
         val shownInCar = runCatching { carSink?.show(alert, speak) == true }.getOrDefault(false)
         val via = when {
             shownInCar -> "car"
@@ -75,7 +75,7 @@ class AlertDispatcher @Inject constructor(
         }
         eventLog.record(EventLog.Channel.ALERT, "Dispatch", "shown via=$via ${event.kind} poi=${alert.poiId} speak=$speak")
         if (speak) {
-            tts.speak(alert.spoken, event.priority, alert.poiId, chime && event.priority >= 100, event.kind, event.distanceM, event.staleBelowM, alert.cardId)
+            tts.speak(alert.spoken, event.priority, alert.poiId, event.kind, event.distanceM, event.staleBelowM, alert.cardId)
         } else {
             tts.recordMuted(alert.poiId, event.kind, alert.spoken, event.distanceM)
         }

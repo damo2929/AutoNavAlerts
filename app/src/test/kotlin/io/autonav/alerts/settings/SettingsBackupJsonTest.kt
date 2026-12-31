@@ -31,19 +31,19 @@ class SettingsBackupJsonTest {
 
     /** Every field away from its default. */
     private val all = AppSettings(
-        units = Units.METRIC, unitsAuto = false, voiceOn = false, chimeOn = false, overspeedPct = 0.123, alertLeadSeconds = 42,
-        announceLimitChanges = false, pgwAutoSync = false, pgwWifiOnly = true, speedPanelOn = false, satelliteMap = true,
-        evEfficientRoutes = true, avoidTolls = false, routeOptions = setOf(io.autonav.alerts.nav.RouteOption.FERRIES, io.autonav.alerts.nav.RouteOption.LANES_2), osmLimitsOn = false, osmWifiOnly = false, mutedUntilMs = 123_456_789L,
-        simulationSpeed = 4f, speedSource = SpeedSource.PHONE_GPS, driveRecordingOn = true, evSetAuto = true,
+        units = Units.METRIC, unitsAuto = false, voiceOn = false, overspeedPct = 0.123, finalAlertSeconds = 12,
+        announceLimitChanges = false, limitLeadSeconds = 28, diagnosticsOn = false, pgwAutoSync = false, pgwWifiOnly = true, speedPanelOn = false,
+        evEfficientRoutes = true, avoidTolls = false, routeOptions = setOf(io.autonav.alerts.nav.RouteOption.FERRIES, io.autonav.alerts.nav.RouteOption.LANES_2), mutedUntilMs = 123_456_789L,
+        simulationSpeed = 4f, speedSource = SpeedSource.PHONE_GPS, driveRecordingOn = true, evSetAuto = true, shareWithMapbox = true,
         cameraIcons = CameraIconStyle.DOWNLOAD, vehicleHeightCm = 396, bridgeMarginCm = 30, fuelType = FuelType.ELECTRIC,
-        heightUnits = HeightUnits.METRES, vehicles = Vehicles("Example Wagon", mapOf("Example Wagon" to 396)),
+        heightUnits = HeightUnits.METRES, vehicles = Vehicles("Example Wagon", mapOf("Example Wagon" to 396), mapOf("Example Wagon|800x400@160" to 15.5)),
     )
 
-    /** The 22 backed-up fields by JSON name (cameraIcons added 2026-10-25, DESIGN.md §7.1; the vehicle and bridge safety heights 2026-11-01, §6.5); mute, the simulator speed, drive recording, evSetAuto and vehicles are left out (§13.4 "Not included"). */
+    /** The 20 backed-up fields by JSON name (cameraIcons added 2026-10-25, DESIGN.md §7.1; the vehicle and bridge safety heights 2026-11-01, §6.5); mute, the simulator speed, drive recording, evSetAuto, shareWithMapbox and vehicles are left out (§13.4 "Not included"). */
     private val settingsLiteral = mapOf(
-        "units" to "METRIC", "unitsAuto" to false, "voiceOn" to false, "chimeOn" to false, "overspeedPct" to 0.123, "alertLeadSeconds" to 42,
-        "announceLimitChanges" to false, "speedSource" to "PHONE_GPS", "speedPanelOn" to false, "satelliteMap" to true,
-        "evEfficientRoutes" to true, "avoidTolls" to false, "routeOptions" to "FERRIES,LANES_2", "osmLimitsOn" to false, "osmWifiOnly" to false,
+        "units" to "METRIC", "unitsAuto" to false, "voiceOn" to false, "overspeedPct" to 0.123, "finalAlertSeconds" to 12,
+        "announceLimitChanges" to false, "limitLeadSeconds" to 28, "diagnosticsOn" to false, "speedSource" to "PHONE_GPS", "speedPanelOn" to false,
+        "evEfficientRoutes" to true, "avoidTolls" to false, "routeOptions" to "FERRIES,LANES_2",
         "pgwAutoSync" to false, "pgwWifiOnly" to true, "cameraIcons" to "DOWNLOAD",
         "vehicleHeightCm" to 396, "bridgeMarginCm" to 30, "fuelType" to "ELECTRIC", "heightUnits" to "METRES",
     )
@@ -55,33 +55,35 @@ class SettingsBackupJsonTest {
     @Test fun settingsRoundTripRestoresEveryBackedUpField() {
         val restored = SettingsBackup.applySettings(AppSettings(), SettingsBackup.settingsJson(all))
         // The fields outside the backup keep the current (default) values.
-        assertEquals(all.copy(mutedUntilMs = 0, simulationSpeed = 1f, driveRecordingOn = false, evSetAuto = false, vehicles = Vehicles()), restored)
+        assertEquals(all.copy(mutedUntilMs = 0, simulationSpeed = 1f, driveRecordingOn = false, evSetAuto = false, shareWithMapbox = false, vehicles = Vehicles()), restored)
     }
 
     @Test fun restoreKeepsCurrentValuesForMissingOrBadOnesAndClamps() {
         val cur = all
-        val j = JSONObject("""{"units":"FURLONGS","voiceOn":null,"chimeOn":"maybe","overspeedPct":0.5,"alertLeadSeconds":30.7,
+        val j = JSONObject("""{"units":"FURLONGS","voiceOn":null,"announceLimitChanges":"maybe","overspeedPct":0.5,"finalAlertSeconds":20.7,
             "speedSource":7,"pgwDownload":"IGO","mutedUntilMs":5,"simulationSpeed":2,"driveRecordingOn":false}""")
         val r = SettingsBackup.applySettings(cur, j)
-        assertEquals(cur.copy(overspeedPct = 0.20, alertLeadSeconds = 30), r)
-        assertEquals(60, SettingsBackup.applySettings(cur, JSONObject("""{"alertLeadSeconds":99}""")).alertLeadSeconds)
-        assertEquals(15, SettingsBackup.applySettings(cur, JSONObject("""{"alertLeadSeconds":1}""")).alertLeadSeconds)
+        assertEquals(cur.copy(overspeedPct = 0.20, finalAlertSeconds = 20), r)
+        assertEquals(30, SettingsBackup.applySettings(cur, JSONObject("""{"finalAlertSeconds":99}""")).finalAlertSeconds)
+        assertEquals(5, SettingsBackup.applySettings(cur, JSONObject("""{"finalAlertSeconds":1}""")).finalAlertSeconds)
         assertEquals(-0.05, SettingsBackup.applySettings(cur, JSONObject("""{"overspeedPct":-1}""")).overspeedPct, 0.0)
         assertEquals(Units.IMPERIAL, SettingsBackup.applySettings(cur, JSONObject("""{"units":"IMPERIAL"}""")).units)
         assertEquals(cur, SettingsBackup.applySettings(cur, JSONObject("{}")))
+        // Settings that have gone (the speed-limit download's, DESIGN.md §19.6c; satellite, §8; the chime, §12.3; the 1st alert's own seconds, §11.1; the unpaved roads choice, §19.6e) are passed over in an old backup.
+        assertEquals(cur, SettingsBackup.applySettings(cur, JSONObject("""{"osmLimitsOn":false,"osmWifiOnly":true,"routeOptions":"UNPAVED,FERRIES,LANES_2","satelliteMap":true,"chimeOn":false,"alertLeadSeconds":15}""")))
     }
 
     @Test fun dataStoreKeysAndValuesAreUnchanged() {
         val p = mutablePreferencesOf()
         SettingsCodec.write(p, all)
         val expected = mapOf<String, Any>(
-            "units" to "METRIC", "units_auto" to false, "voice" to false, "chime" to false, "overspeed_pct" to 0.123, "alert_lead_seconds" to 42,
-            "announce_limit_changes" to false, "pgw_auto" to false, "pgw_wifi_only" to true, "speed_panel" to false,
-            "satellite_map" to true, "osm_limits" to false, "osm_wifi_only" to false, "ev_efficient_routes" to true,
+            "units" to "METRIC", "units_auto" to false, "voice" to false, "overspeed_pct" to 0.123, "final_alert_seconds" to 12,
+            "announce_limit_changes" to false, "limit_lead_seconds" to 28, "diagnostics" to false, "pgw_auto" to false, "pgw_wifi_only" to true, "speed_panel" to false,
+            "ev_efficient_routes" to true,
             "avoid_tolls" to false, "route_options" to "FERRIES,LANES_2", "muted_until" to 123_456_789L, "speed_source" to "PHONE_GPS", "ev_set_auto" to true,
-            "sim_speed" to 4f, "drive_recording" to true, "camera_icons" to "DOWNLOAD",
+            "sim_speed" to 4f, "share_with_mapbox" to true, "drive_recording" to true, "camera_icons" to "DOWNLOAD",
             "vehicle_height_cm" to 396, "bridge_margin_cm" to 30, "fuel_type" to "ELECTRIC", "height_units" to "METRES",
-            "vehicles" to JSONObject().put("heights", JSONObject(mapOf("Example Wagon" to 396))).put("current", "Example Wagon").toString(),
+            "vehicles" to JSONObject().put("heights", JSONObject(mapOf("Example Wagon" to 396))).put("zooms", JSONObject(mapOf("Example Wagon|800x400@160" to 15.5))).put("current", "Example Wagon").toString(),
         )
         assertEquals(expected, p.asMap().mapKeys { it.key.name })
         assertEquals(all, SettingsCodec.read(p))
@@ -90,10 +92,10 @@ class SettingsBackupJsonTest {
 
     @Test fun dataStoreReadClampsAndDefaultsBadValues() {
         val p = mutablePreferencesOf()
-        SettingsCodec.write(p, all.copy(overspeedPct = 9.0, alertLeadSeconds = 1))
+        SettingsCodec.write(p, all.copy(overspeedPct = 9.0, finalAlertSeconds = 1))
         val r = SettingsCodec.read(p)
         assertEquals(0.20, r.overspeedPct, 0.0)
-        assertEquals(15, r.alertLeadSeconds)
+        assertEquals(5, r.finalAlertSeconds)
         p[androidx.datastore.preferences.core.stringPreferencesKey("units")] = "FURLONGS"
         p[androidx.datastore.preferences.core.stringPreferencesKey("speed_source")] = "BIKE"
         assertEquals(Units.IMPERIAL, SettingsCodec.read(p).units)
@@ -104,7 +106,7 @@ class SettingsBackupJsonTest {
         val full = PgwState(
             installedVersion = "24.101", installedLayout = 3, latestVersion = "24.102", latestSummary = "New mobiles",
             pendingVersion = "24.102", lastFeedCheckMs = 1_000L, lastSyncMs = 2_000L, lastResult = "Updated", feedEtag = "W/\"x\"", feedLastModified = "Mon",
-            bridgeInstalled = "Low Bridges {2026-11-01 : 30}", bridgeSite = "Low Bridges {2026-11-01 : 30}", bridgeLastMs = 3_000L, bridgeResult = "Updated",
+            bridges = PoiDownloadState("Low Bridges {2026-11-01 : 30}", "Low Bridges {2026-11-01 : 30}", 3_000L, "Updated"),
         )
         val p = mutablePreferencesOf()
         SettingsCodec.writePgw(p, full)

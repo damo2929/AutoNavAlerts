@@ -260,11 +260,14 @@ class CarDataSource @Inject constructor(
             }
         }
 
+        /** The fuel to go by: the [car]'s own answer, else the setting (§10.6b). */
+        fun fuel(s: AppSettings, car: FuelType?): FuelType = car ?: s.fuelType
+
         /**
          * [s] with EV mode as the [car]'s fuel asks, or the setting's when the car gives none (§10.6b). Electric turns
          * it on once, so a driver who turns it off keeps it off; another fuel turns off only what this turned on.
          */
-        fun evMode(s: AppSettings, car: FuelType?): AppSettings = when (car ?: s.fuelType) {
+        fun evMode(s: AppSettings, car: FuelType?): AppSettings = when (fuel(s, car)) {
             FuelType.NOT_SET -> s
             FuelType.ELECTRIC -> if (s.evSetAuto || s.evEfficientRoutes) s else s.copy(evEfficientRoutes = true, evSetAuto = true)
             else -> if (s.evSetAuto && s.evEfficientRoutes) s.copy(evEfficientRoutes = false, evSetAuto = false) else s

@@ -3,6 +3,8 @@
 
 package io.autonav.alerts.alerts
 
+import io.autonav.alerts.core.alerts.AlertTemplateRenderer
+import io.autonav.alerts.core.alerts.Units
 import io.autonav.alerts.core.alerts.DistanceMode
 import io.autonav.alerts.core.alerts.Fix
 import io.autonav.alerts.core.geo.Geo
@@ -84,8 +86,6 @@ class AlertWordsTest {
         // Voice off silences speech whatever the timer says.
         assertTrue(AppSettings(voiceOn = false).muted(now))
         assertTrue(AppSettings(voiceOn = false, mutedUntilMs = now + 1).muted(now))
-        // Sound (chime) has nothing to do with it.
-        assertFalse(AppSettings(chimeOn = false).muted(now))
     }
 
     @Test fun mobileSitesByCodeStemNameOrPendingSource() {
@@ -110,6 +110,12 @@ class AlertWordsTest {
     @Test fun aLowBridgeAlertsOnlyWhenTheVehiclePlusTheSafetyHeightReachesIt() {
         // DESIGN.md §6.5: the one bridge condition in resolve; everything after it is the camera path.
         val bridge = set(PoiSourceType.PGW_BRIDGE, "OV2:bridge:Bridge - 13ft 6in.ov2").copy(name = "Bridge - 13ft 6in")
+        fun shown(units: Units) = AlertCoordinator.resolve(poiAt(0.0, speed = null), bridge.copy(defaultIconId = "bridge:Bridge - 13ft 6in"), null, vehicle = Vehicle(200, 0, heightIn = units))
+        assertEquals("Bridge - 4.1m", shown(Units.METRIC).categoryName)
+        assertEquals("the sign too", "bridge:Bridge - 4.1m", shown(Units.METRIC).iconId)
+        assertEquals("Bridge - 13ft 6in", shown(Units.IMPERIAL).categoryName)
+        // Judged on the source's height, 411 cm, not the 4.1 m shown.
+        assertFalse(AlertCoordinator.resolve(poiAt(0.0, speed = null), bridge, null, vehicle = Vehicle(410, 0, heightIn = Units.METRIC)).alertsOn)
         fun alerts(vehicle: Vehicle?) = AlertCoordinator.resolve(poiAt(0.0, speed = null), bridge, null, vehicle = vehicle).alertsOn
         assertFalse("no vehicle height, no bridge alerts", alerts(null))
         assertFalse(alerts(Vehicle(null, 8)))
@@ -175,17 +181,17 @@ class AlertWordsTest {
 
     @Test fun testSpeakSaysWhatTheLiveAlertSaysAtEachStagesRealDistance() {
         // DESIGN.md §13 item 7 (owner 2026-10-25): Test speak renders through the live alerts' alertText.
-        val r = AlertCoordinator.resolve(poiAt(0.0, speed = 30), set(), cat(), leadSeconds = 30)
+        val r = AlertCoordinator.resolve(poiAt(0.0, speed = 30), set(), cat())
         val renderer = io.autonav.alerts.core.alerts.AlertTemplateRenderer(io.autonav.alerts.core.alerts.Units.METRIC)
         val v = r.alert.speedLimitMps!!
-        val first = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.FIRST, r, v)
-        val second = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.SECOND, r, v)
-        val passing = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, v)
-        // 30 mph is 13.4 m/s: the passing alert's 5 s is 67.1 m; the stages count
-        // out from it (§11.1, 2026-11-01): 67.1 + 402.3 = 469.4 m, and 67.1 + 201.2 = 268.2 m, inside the 1st by over 100 m.
+        val first = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.FIRST, r, v, 20)
+        val second = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.SECOND, r, v, 20)
+        val passing = AlertCoordinator.stageDistanceM(io.autonav.alerts.core.alerts.AlertKind.PASSING, r, v, 20)
+        // 30 mph is 13.4 m/s: a 20 s lead time is 268.2 m; the stages count
+        // out from it (§11.1, 2026-11-01): 268.2 + 201.2 = 469.4 m, and 268.2 + 100.6 = 368.8 m, inside the 1st by over 100 m.
         assertEquals(469.4, first, 0.5)
-        assertEquals(268.2, second, 0.5)
-        assertEquals(67.06, passing, 0.01)
+        assertEquals(368.8, second, 0.5)
+        assertEquals(268.22, passing, 0.01)
         assertTrue(first > second && second > passing)
         val text = AlertCoordinator.alertText(renderer, "{category} ahead, {speed} {units}, {distance}", r, first, "ahead")
         // Metric display units, as a live alert: the 30 mph limit in km/h, and 469 m said to the nearest 10 m.
@@ -199,5 +205,19 @@ class AlertWordsTest {
         val over = AlertCoordinator.alertText(renderer, "{category}", r, first, "ahead", overspeed = true)
         assertEquals("Fixed camera", over.display)
         assertTrue(over.spoken.endsWith(io.autonav.alerts.core.alerts.AlertTemplateRenderer.OVERSPEED_SUFFIX))
+    }
+
+    /** OpenStreetMap's cameras (DESIGN.md §6.8): with no direction, both ways (owner, 2026-12-31); with one, that way only (hard rule 1). */
+    @Test fun anOpenStreetMapCameraKeepsItsDirectionAndIsSaidPlainly() {
+        val osm = set().copy(source = io.autonav.alerts.data.PoiSourceType.OSM_CAMERA)
+        val any = AlertCoordinator.resolve(poiAt(0.0).copy(directionType = io.autonav.alerts.core.poi.DirectionType.ANY, bearing = null), osm, null)
+        assertTrue(any.alertsOn)
+        assertEquals(io.autonav.alerts.core.poi.DirectionType.ANY, any.alert.directionType)
+        val one = AlertCoordinator.resolve(poiAt(0.0).copy(directionType = io.autonav.alerts.core.poi.DirectionType.ONE_WAY, bearing = 90f), osm, null)
+        assertEquals(io.autonav.alerts.core.poi.DirectionType.ONE_WAY to 90f, one.alert.directionType to one.alert.bearing)
+        assertEquals("Camera ahead", AlertTemplateRenderer.heightsInWords("OSM Camera (direction not known) ahead"))
+        assertEquals("Red light camera ahead", AlertTemplateRenderer.heightsInWords("Lufop Red light camera ahead"))
+        assertEquals("Average speed camera ahead", AlertTemplateRenderer.heightsInWords("OSM Average speed camera ahead"))
+        assertEquals("Fixed camera ahead", AlertTemplateRenderer.heightsInWords("OSM Fixed camera ahead"))
     }
 }

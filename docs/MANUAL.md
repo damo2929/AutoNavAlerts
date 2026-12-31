@@ -31,7 +31,7 @@ PocketGPSWorld is the UK speed camera database you subscribe to yourself.
 
 10. [POIs](#10-pois)
 11. [Cameras](#11-cameras)
-12. [Bridges](#12-bridges)
+12. [Safety](#12-safety), and 12a. [Zones](#12a-zones)
 13. [Reports](#13-reports)
 14. [Settings](#14-settings)
 
@@ -50,7 +50,7 @@ The map shows the UK until the phone knows where it is. Then it goes straight to
 
 Your car is the arrow. The map turns so that the way you are going is up.
 
-![The map while driving, with the speed limit and speed at the top and two cameras ahead](images/manual/car-02-map.jpg)
+![The map while driving, with the speed limit and speed at the bottom right and two cameras ahead](images/manual/car-02-map.jpg)
 
 - **At the top:** the road's speed limit in a red ring, and your speed beside it. A dash means the limit isn't known.
 - **On the roads:** live traffic. Green is clear, orange is slow and red is a jam.
@@ -70,11 +70,11 @@ All the buttons are on the right.
 | Camera with a plus | Save a camera you have seen |
 | Three dots | More |
 | Loudspeaker | Turn the voice off or on. Alerts still show |
-| Speech bubble | Tell Mapbox about the road |
+| Speech bubble | Tell Mapbox about the road. Shown only when **Settings → Mapbox account → Share usage statistics with Mapbox** is on; it is off to begin with |
 
-**Tap the map** and three more buttons show for a few seconds: satellite, zoom in and zoom out.
+**+** and **−**, under the loudspeaker, zoom the map in and out. To start every drive at the zoom you see, tap the three dots, then **Save current zoom as default**. Each car keeps its own.
 
-![The map with the extra buttons for satellite, zoom in and zoom out](images/manual/car-04-map-buttons.jpg)
+![The map with its buttons, zoom in and zoom out among them](images/manual/car-04-map-buttons.jpg)
 
 With a route running there is one more button, which shows the whole route.
 
@@ -84,7 +84,7 @@ Each camera on your road can alert three times.
 
 1. **The 1st alert** gives you time to look at your speed. A slider in Settings sets how early it comes.
 2. **The 2nd alert** comes about half way between the first and the last.
-3. **The passing alert** comes 5 seconds before the camera, and never less than 50 yards before it. It always plays while sound is on.
+3. **The final alert** comes 5 seconds before the camera (you can choose up to 30), and never less than 50 yards before it. It always plays while sound is on.
 
 ![A camera alert at the bottom of the map: Demo fixed cameras ahead, 30 mph limit, 280 yards](images/manual/car-03-camera-ahead.jpg)
 
@@ -110,6 +110,9 @@ Each camera on your road can alert three times.
 - **Top left:** the next turn and how far it is.
 - **Bottom left:** the time left, the distance and when you arrive.
 - **To stop,** tap the cross at the end of that box.
+
+**No signal?** The drive goes on. The app keeps the map and roads around you and along your route on the phone while there is signal.
+The directions, a new route if you go wrong, and your camera alerts all still work. Search and live traffic don't.
 
 After dark the whole screen goes dark with the car.
 
@@ -140,7 +143,8 @@ Nothing is sent from the car. You check it and send it later on the phone (secti
 
 ### 8. Telling Mapbox about the road
 
-Tap the speech bubble, then what you see. Mapbox uses these reports to keep its traffic and speed limits right.
+First turn on **Share usage statistics with Mapbox** on the phone, in Settings → Mapbox account. The speech bubble then shows on the map.
+Tap it, then what you see. Mapbox uses these reports to keep its traffic and speed limits right.
 
 ![Tell Mapbox about this road: traffic jam, slow traffic, no traffic, road closed, wrong speed limit or accident](images/manual/car-12-tell-mapbox.jpg)
 
@@ -148,20 +152,19 @@ It sends the place and what you picked. It never sends a camera.
 
 ### 9. More
 
-![The More list: satellite view, POI layers, Route options, Alerts and GPS](images/manual/car-13-more.jpg)
+![The More list: POI layers, Route options, Alerts and GPS](images/manual/car-13-more.jpg)
 
-- **Change to satellite view** swaps the drawn map for photos from above, and back.
 - **POI layers** picks which sets show on the map. It only opens while you are parked.
 - **Route options** picks what to avoid.
 - **Alerts** and **GPS** show what the app is doing, for finding faults.
 
-![Route options: avoid tolls, motorways, ferries, tunnels and unpaved roads](images/manual/car-14-route-options.jpg)
+![Route options: avoid tolls, motorways, ferries and tunnels](images/manual/car-14-route-options.jpg)
 
 ---
 
 ## On the phone
 
-The phone app has five tabs along the bottom: **POIs**, **Cameras**, **Bridges**, **Reports** and **Settings**.
+The phone app has six tabs along the bottom: **POIs**, **Cameras**, **Safety**, **Zones**, **Reports** and **Settings**.
 
 ### 10. POIs
 
@@ -179,18 +182,35 @@ These are files you have added yourself. Tap **Import file** to add one: KML, GP
 
 This tab is for your PocketGPSWorld subscription. It has no picture here, because it shows PocketGPSWorld's own text.
 
-1. Type your PocketGPSWorld login and press **Save and test**.
-2. Press **Sync now** to download the cameras.
+1. On the **Settings** tab, type your PocketGPSWorld login and press **Save and test**.
+2. Here, press **Sync now** to download the cameras.
 
 After that the app looks for a new release once a day. It never changes the cameras while you are navigating.
 
-### 12. Bridges
+### 12. Safety
 
-Press **Download low bridges** to get them with the same PocketGPSWorld login. There is one set for each height.
+Low bridges from Network Rail, London, Northern Ireland, Highland and Perth & Kinross come with the app; each name starts with whose it is. Always go by the sign at the bridge.
 
-<img src="images/manual/phone-04-bridges.jpg" alt="The Bridges tab with two made-up bridge heights, each with a switch" width="320">
+Press **Download low bridges** to add PocketGPSWorld's with the same PocketGPSWorld login. There is one set for each height.
+
+<img src="images/manual/phone-04-bridges.jpg" alt="The Safety tab with two made-up bridge heights, each with a switch" width="320">
 
 The top of this tab says how many of the heights are too low for your vehicle. The rest show on the map only.
+
+Everything is grouped by whose list it is: tap a group to see what is in it, or switch all of it off.
+
+At the top are the **level crossings** on public roads, from Network Rail, and those of heritage railways, from OpenStreetMap. They come with the app. Each kind has a switch. Below them are the **road tunnels** with a height limit, such as Blackwall and Dartford.
+
+### 12a. Zones
+
+The zones come with the app, with nothing to download: London's Congestion Charge, Birmingham, Bradford, Bristol, Sheffield, Edinburgh and Glasgow.
+
+- Each zone has a switch.
+- Each route on the preview says which zones it goes through.
+- You are warned once as you come up to a zone, such as "Birmingham Clean Air Zone ahead".
+- An electric car is only warned of a congestion charge. The app can't tell whether another car has to pay.
+- **There is no warning** for London's ULEZ, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth.
+- The zones were built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data. In full: [where the charging zones came from](../README.md#where-the-charging-zones-came-from).
 
 ### 13. Reports
 
@@ -208,9 +228,10 @@ Only report a mobile camera when a unit was really there.
 
 The first card says whether the app is set up. The rest are on one long page. [SETTINGS.md](SETTINGS.md) explains each one.
 
-<img src="images/manual/phone-06-settings.jpg" alt="Settings: setup, units, speed on the map, satellite and camera icons" width="320"> <img src="images/manual/phone-07-alerts.jpg" alt="Alerts: voice, chime, over-limit warning, lead time and speed limit changes" width="320">
+<img src="images/manual/phone-06-settings.jpg" alt="Settings: setup, units, speed on the map and camera icons" width="320"> <img src="images/manual/phone-07-alerts.jpg" alt="Alerts: voice, over-limit warning, lead time and speed limit changes" width="320">
 
-- **Alert lead time** sets how early the 1st alert comes. The text under it gives the distance at 30, 50 and 70 mph.
+- **Alert lead time** sets how long before the camera the final alert comes, from 5 to 30 seconds. The other two come 7.5 and 15 seconds before that.
+- **Speed limit lead time** sets how long before a new speed limit you are told.
 - **Over-limit warning** sets how far over the limit you can be before the alert says so.
 
 <img src="images/manual/phone-08-vehicle.jpg" alt="Vehicle fuel type and the vehicle height for low bridges" width="320"> <img src="images/manual/phone-09-routing.jpg" alt="Routing: everything a route can avoid" width="320">

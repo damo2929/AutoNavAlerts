@@ -79,6 +79,9 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         session.surface.onReportTap = ::reportTraffic
         // The map is under every screen: its buttons are Home's only while Home is on top.
         session.surface.onSearchTap = { if (screenManager.top === this) openSearch() }
+        session.surface.onMoreTap = { if (screenManager.top === this) openMore() }
+        // The host's button is sent another way on a narrow map ([actionStrip]).
+        session.surface.onNarrow = { invalidateThrottled() }
         session.surface.onCameraReportTap = { if (screenManager.top === this) openReport() }
     }
 
@@ -109,7 +112,7 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
             .setActionStrip(actionStrip())
             .setMapActionStrip(
                 // From car API 5 the map gets taps (onClick), so zoom and recenter are our own buttons
-                // down the right under the satellite toggle (DESIGN.md §8); Pan stays for rotary cars.
+                // down the right (DESIGN.md §8); Pan stays for rotary cars.
                 ActionStrip.Builder()
                     .addAction(Action.PAN)
                     .apply {
@@ -153,26 +156,28 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
      * (§19.5a); below car API 5, where the map takes no taps, it is here while a route is set.
      */
     private fun actionStrip(): ActionStrip {
-        val more = { screenManager.push(MoreScreen(carContext, session)) }
         // Search and Report are our own buttons beside it: the host colours only one of its own (§8 "Action strip").
-        if (surfaceTaps) return ActionStrip.Builder().addAction(CarUi.dayNightAction(carContext, R.drawable.ic_action_more, more)).build()
+        // On a narrow map the host puts a primary one over the bottom row and shows another nowhere, so ours is on the map (§8).
+        if (surfaceTaps) return ActionStrip.Builder().addAction(
+            if (session.surface.narrow) CarUi.action(carContext, R.drawable.ic_action_more, persistent = true, onClick = ::openMore)
+            else CarUi.dayNightAction(carContext, R.drawable.ic_action_more, ::openMore),
+        ).build()
         val buttons = listOfNotNull(
             R.drawable.ic_action_search to ::openSearch,
             R.drawable.ic_action_add_camera to ::openReport,
             (R.drawable.ic_action_close to ::stop).takeIf { guiding },
-            R.drawable.ic_action_more to more,
+            R.drawable.ic_action_more to ::openMore,
         )
         return ActionStrip.Builder().apply { buttons.forEach { (res, onClick) -> addAction(CarUi.action(carContext, res, persistent = true, onClick = onClick)) } }.build()
     }
 
+    private fun openMore() = screenManager.push(MoreScreen(carContext, session))
+
     private fun openSearch() = screenManager.push(SearchScreen(carContext, session))
 
-    /** Traffic and road reports to Mapbox (§19.5b); nothing goes to it once the driver has turned its statistics off. */
+    /** Traffic and road reports to Mapbox (§19.5b); the button is there only while sharing with Mapbox is on. */
     private fun reportTraffic() {
         if (screenManager.top !== this) return
-        if (!com.mapbox.common.TelemetryUtils.getEventsCollectionState()) {
-            return CarToast.makeText(carContext, "To report, turn on sharing with Mapbox in the phone app's Settings.", CarToast.LENGTH_LONG).show()
-        }
         screenManager.push(TrafficReportScreen(carContext, session))
     }
 
@@ -185,10 +190,11 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         // Everything is captured at the moment of the tap (§8.5 step 1), before any screen or coroutine.
         val snap = fix.toSnapshot()
         val (limit, source) = session.currentLimit()
-        val candidates = deps.alerts().nearby.value.map { it.poi.id to (it.poi.lat to it.poi.lon) }
+        // Only cameras a report can be about: never a crossing, a bridge or OpenStreetMap's, which PocketGPSWorld doesn't have (§6.8).
+        val candidates = deps.alerts().nearby.value.filter { it.set.source.isOwnCamera }.map { it.poi.id to (it.poi.lat to it.poi.lon) }
         // The camera this report is about, for "not there" or "seen again": the one being alerted
         // (last 20 s), else one just passed; none for a new site.
-        val related = deps.alerts().active.value?.takeIf { System.currentTimeMillis() - it.timeMs < 20_000 }?.poiId?.takeIf { it >= 0 }
+        val related = deps.alerts().active.value?.takeIf { System.currentTimeMillis() - it.timeMs < 20_000 }?.poiId?.takeIf { id -> candidates.any { it.first == id } }
             ?: deps.reports().justPassed(fix, candidates)
         screenManager.push(CameraTypeScreen(carContext, session, CameraCapture(snap, limit, source, related)))
     }

@@ -17,22 +17,14 @@ class SettingsLabelsTest {
         assertEquals("12.5%", pctLabel(0.125))
     }
 
-    @Test fun halfLeadTimeLabels() {
-        assertEquals("7.5 s", halfSecondsLabel(15))
-        assertEquals("8 s", halfSecondsLabel(16))
-    }
-
-    @Test fun firstAlertDistanceAtEachSpeed() {
-        // Counted out from the passing alert (§11.1, 2026-11-01): 30 mph, 67 m + 201 m = 268 m, just over the
-        // 242 m floor; 70 mph, 156 m + 469 m = 626 m; 20 mph, 45.7 m + 134 m = 180 m, lifted to the floor.
-        assertEquals("293 yd", leadDistanceText(30, 15, Units.IMPERIAL))
-        assertEquals("268 m", leadDistanceText(30, 15, Units.METRIC))
-        assertEquals("685 yd", leadDistanceText(70, 15, Units.IMPERIAL))
-        assertEquals("626 m", leadDistanceText(70, 15, Units.METRIC))
-        assertEquals("1.17 mi", leadDistanceText(70, 55, Units.IMPERIAL))
-        assertEquals("265 yd (minimum)", leadDistanceText(20, 15, Units.IMPERIAL))
-        assertEquals("242 m (minimum)", leadDistanceText(20, 15, Units.METRIC))
-        // The km/h examples: 50 km/h is 13.9 m/s, so 5 s + 15 s is 278 m.
-        assertEquals("278 m", leadDistanceText(50 / 3.6, 15, Units.METRIC))
+    @Test fun leadTimeDistanceAtEachSpeed() {
+        // §11.1: speed × seconds, never under 50 yd. 30 mph is 13.4 m/s: 5 s is 67 m, 20 s is 268 m.
+        fun mph(v: Int, s: Int, u: Units) = leadDistanceText(v * io.autonav.alerts.core.geo.Geo.MPS_PER_MPH, s, u)
+        assertEquals("73 yd", mph(30, 5, Units.IMPERIAL))
+        assertEquals("67 m", mph(30, 5, Units.METRIC))
+        assertEquals("293 yd", mph(30, 20, Units.IMPERIAL))
+        assertEquals("1.17 mi", mph(70, 60, Units.IMPERIAL))
+        assertEquals("50 yd", mph(10, 5, Units.IMPERIAL))
+        assertEquals("278 m", leadDistanceText(50 / 3.6, 20, Units.METRIC))
     }
 }

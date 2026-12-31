@@ -4,7 +4,7 @@
 package io.autonav.alerts.nav
 
 import io.autonav.alerts.core.geo.LatLngPoint
-import io.autonav.alerts.core.osm.RoadAheadMatcher
+import io.autonav.alerts.core.alerts.RoadAheadMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +30,34 @@ class RoadAheadFeedTest {
         assertEquals("once on it", 0.0, side.distanceToRouteM(camera.lat, camera.lon)!!, 1.0)
     }
 
+    // A road south to a junction at [b], then one on to the south and one to the east.
+    private val east = LatLngPoint(52.995, -1.39)
+    private fun named(name: String?, vararg p: LatLngPoint) = RoadAheadFeed.Piece(p.toList(), null, setOfNotNull(name))
+    private fun kept(vararg p: RoadAheadFeed.Piece) = RoadAheadFeed.ourRoad(p.toList()).size
+
+    /** Seen on the bench, 2026-12-31: a crossing on Sharps Lane told from the track before it. */
+    @Test fun theRoadAheadStopsAtATurnOntoAnotherRoad() {
+        assertEquals("a track onto a lane", 1, kept(named(null, a, b), named("sharps lane", b, east)))
+        assertEquals("a lane onto another", 1, kept(named("winter lane", a, b), named("sharps lane", b, east), named("sharps lane", east, LatLngPoint(52.995, -1.38))))
+        assertEquals("straight on under another name", 2, kept(named("high street", a, b), named("london road", b, c)))
+        assertEquals("a bend in the same road", 2, kept(named("a591", a, b), named("a591", b, east)))
+        assertEquals("neither has a name", 2, kept(named(null, a, b), named(null, b, east)))
+    }
+
+    @Test fun aRoundaboutOnOurRoadIsNotATurnOffIt() {
+        val r1 = LatLngPoint(52.9949, -1.3996); val r2 = LatLngPoint(52.9945, -1.4)
+        assertEquals("over it", 4, kept(named("a47", a, b), named(null, b, r1), named(null, r1, r2), named("a47", r2, c)))
+        assertEquals("off at another road", 1, kept(named("a47", a, b), named(null, b, r1), named("b4114", r1, east)))
+    }
+
+    @Test fun pastTheTurnNothingIsOnOurRoadUntilWeHaveTurned() {
+        val crossing = LatLngPoint(52.995, -1.397)
+        assertTrue(RoadAheadMatcher(listOf(a, b), endsAtTurn = true).distanceToRouteM(crossing.lat, crossing.lon)!! > 150)
+        val straightOn = LatLngPoint(52.990, -1.4)
+        assertTrue("nor straight past the end of it", RoadAheadMatcher(listOf(a, b), endsAtTurn = true).distanceToRouteM(straightOn.lat, straightOn.lon)!! > 150)
+        assertEquals("only not known", null, RoadAheadMatcher(listOf(a, b)).distanceToRouteM(straightOn.lat, straightOn.lon))
+    }
+
     private fun piece(limit: Int?, vararg p: LatLngPoint) = RoadAheadFeed.Piece(p.toList(), limit)
     private val near = LatLngPoint(52.997, -1.4)
 
@@ -39,6 +67,17 @@ class RoadAheadFeedTest {
         assertEquals(60, change.newMph)
         assertEquals("where it starts", d.lat, change.lat, 0.0)
         assertEquals(334.0, change.distanceM, 5.0)
+    }
+
+    /** Heard late on the bench, 2026-12-30: 40, 50 for a few metres, then 60. */
+    @Test fun aShortStepOnTheWayToAnotherLimitIsPassedOver() {
+        val step = LatLngPoint(b.lat - 0.0004, b.lon)
+        fun ahead(first: Int, short: Int, then: Int) = RoadAheadFeed.changeAhead(listOf(piece(first, a, b), piece(short, b, step), piece(then, step, c)), near.lat, near.lon)!!
+        assertEquals(60, ahead(40, 50, 60).newMph)
+        assertEquals("from where it starts", b.lat, ahead(40, 50, 60).lat, 0.0)
+        assertEquals(30, ahead(60, 40, 30).newMph)
+        assertEquals("a lower one is said", 30, ahead(40, 30, 60).newMph)
+        assertEquals("a long one is said", 50, RoadAheadFeed.changeAhead(listOf(piece(40, a, b), piece(50, b, c), piece(60, c, LatLngPoint(52.97, -1.4))), near.lat, near.lon)!!.newMph)
     }
 
     @Test fun noChangeWithoutBothSidesKnownOrTooFarOff() {

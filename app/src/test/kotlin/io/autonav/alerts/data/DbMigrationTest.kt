@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * `poi.db`'s migrations (DESIGN.md §4.1 "DB v9", §5.2 the pending-mobile switch, §8.2a Home/Work removal,
+ * `poi.db`'s migrations (DESIGN.md §4.1 "DB v12", §5.2 the pending-mobile switch, §8.2a Home/Work removal,
  * §8.4a the dropped Overpass tables, §11.1 the stage defaults). The schemas aren't exported
  * (`exportSchema = false`), so MigrationTestHelper has nothing to read: instead a file at an old version is
  * written with raw SQL and opened through the production `DatabaseModule.db` chain, whose Room validation
@@ -93,13 +93,13 @@ class DbMigrationTest {
         db.contactGeocodes().put(ContactGeocodeEntity("k", null, 1.0, 2.0, null, 3))
         assertEquals(mapOf("k" to 3L), db.contactGeocodes().usedAt())
 
-        // Same tables, columns and indices as a database created fresh at v9.
+        // Same tables, columns and indices as a database created fresh at v12.
         val fresh = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
         assertEquals(fresh.schema().keys, db.schema().keys)
         for (table in listOf("poi_set", "poi_category", "poi", "place", "camera_report", "contact_geocode")) {
             assertEquals(table, fresh.columns(table), db.columns(table))
         }
-        assertEquals(9, db.openHelper.readableDatabase.version)
+        assertEquals(12, db.openHelper.readableDatabase.version)
         fresh.close()
         db.close()
     }
@@ -115,13 +115,39 @@ class DbMigrationTest {
         fromV5.close()
     }
 
+    /** The Google version's traces go, and only those (DESIGN.md §19.2). */
+    @Test fun version10HasNothingOfGooglesLeft() = runBlocking<Unit> {
+        val db = migrate(4, V4_SCHEMA + listOf(
+            "INSERT INTO place (placeId, name, address, lat, lon, kind, lastUsedAt, useCount) VALUES ('ChIJmadeup', 'Old', NULL, 52, -1, 'RECENT', 1, 1)",
+            "INSERT INTO place (placeId, name, address, lat, lon, kind, lastUsedAt, useCount) VALUES ('dXJuOm1hZGV1cA', 'New', NULL, 53, -1, 'RECENT', 2, 1)",
+            "INSERT INTO contact_geocode (`key`, placeId, lat, lon, formattedAddress, updatedAt) VALUES ('k', 'ChIJmadeup', 1, 2, NULL, 3)",
+            "INSERT INTO camera_report (kind, lat, lon, speedLimit, directionType, createdAt, status, limitSource) VALUES ('MOBILE_SEEN', 52, -1, 30, 'ANY', 5, 'DRAFT', 'GOOGLE')",
+        ), name = "from-google.db")
+        assertEquals(listOf("New" to "dXJuOm1hZGV1cA", "Old" to null), db.places().list().map { it.name to it.placeId })
+        assertEquals(listOf(listOf<String?>(null)), db.rows("SELECT placeId FROM contact_geocode"))
+        val report = db.reports().withStatus(ReportStatus.DRAFT).single()
+        assertEquals(30 to LimitSource.NONE, report.speedLimit to report.limitSource)
+        db.close()
+    }
+
+    /** §6.6: PocketGPSWorld's charging zones go with their points and categories, and nothing else of theirs does. */
+    @Test fun version11HasNoPocketGpsWorldZones() = runBlocking<Unit> {
+        fun poi(set: Int) = "INSERT INTO poi (setId, categoryId, lat, lon, name, speedLimit, speedUnit, directionType, bearing, gridCell, hiddenByReport) VALUES ($set, NULL, 52.0, -1.0, 'x', 30, 'MPH', 'ANY', NULL, 1, 0)"
+        val db = migrate(1, V1_SCHEMA + listOf(set(1, "Made-up zone", "PGW_ZONE"), set(2, "Bridge - 10ft", "PGW_BRIDGE"), set(3, "PGW Gatso", "PGW"), poi(1), poi(1), poi(2), poi(3)), name = "from-zones.db")
+        // v12 (§6.5): the bridges say whose they are, once.
+        assertEquals(setOf("PGW Bridge - 10ft", "PGW Gatso"), db.poiSets().active().map { it.name }.toSet())
+        assertEquals("bridge:PGW Bridge - 10ft", db.poiSets().active().single { it.source == PoiSourceType.PGW_BRIDGE }.defaultIconId)
+        assertEquals(listOf(listOf<String?>("2"), listOf("3")), db.rows("SELECT setId FROM poi ORDER BY setId"))
+        db.close()
+    }
+
     @Test fun eachMigrationStepIsOneVersionAndTheChainHasNoGap() {
         val steps = ALL.map { it.startVersion to it.endVersion }
-        assertEquals((1..8).map { it to it + 1 }, steps)
+        assertEquals((1..11).map { it to it + 1 }, steps)
     }
 
     private companion object {
-        val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
 
         const val POI_SET = "CREATE TABLE IF NOT EXISTS `poi_set` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
             "`source` TEXT NOT NULL, `format` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `showOnMap` INTEGER NOT NULL, `alertsEnabled` INTEGER NOT NULL, " +

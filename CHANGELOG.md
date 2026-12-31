@@ -2,8 +2,64 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
-## 2026-12-30 (not released yet)
+## 0.2.1-2026-12-31 (versionCode 10)
 
+On GitHub Releases, **without Network Rail's low bridges**: they wait for its permission. The Google Play internal test has them.
+
+- **Charging zones**: a new **Zones** tab, with nothing to download: London's Congestion Charge, Birmingham, Bradford, Bristol, Sheffield, Edinburgh and Glasgow, each with its official road sign and a switch. You are warned once as you come up to one. They are built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data; any zones downloaded from there are removed. There is no warning for London's ULEZ, nor in Aberdeen, Bath, Dundee, Newcastle or Portsmouth (DESIGN §6.6).
+- **Low bridges say whose they are**: PocketGPSWorld's are now "PGW Bridge - 13ft 6in" on the map and in the lists, those already on your phone too. The spoken alert is unchanged. Every bridge has the same icon, the Highway Code's height limit sign with its own height on it (DESIGN §6.5, §6.5b).
+- **Nothing on a side road alerts before you turn onto it.** With no route set, the app could take Mapbox's guess at a turn for your road (DESIGN §19.6a).
+- **The Bridges tab is now called Safety**, grouped by whose list each thing is from, with a switch for each list (DESIGN §6.5, §6.5b).
+- **Official low bridges come with the app**, with no PocketGPSWorld login needed: 4,017 from Network Rail, and 1,020 from London, Northern Ireland, Highland and Perth & Kinross. Where they and PocketGPSWorld have a bridge, the official height is used; bridges side by side show as one, the lowest (DESIGN §6.5b).
+- **Road tunnels with a height limit**: Rotherhithe, Blackwall, Silvertown, Dartford, Mersey and Tyne, each at its published height and told only on the way in (DESIGN §6.5c).
+- **Every height is in your unit**, feet and inches or metres, by Settings → Show heights in: bridge and tunnel names, signs and alerts too (DESIGN §6.5a).
+- **Before a camera round a bend, the final alert comes at its proper time**: it was up to 25 m early (DESIGN §11.1).
+- **More fits on a big car screen**: the panels there are smaller, a camera alert no longer gives the distance or limit twice, and the road's name moves up a line for an alert instead of going (DESIGN §12.1).
+- **OpenStreetMap's cameras**, a group of their own on the Cameras tab, switched on from the start, with **Update now** to fetch the latest. Your own cameras come first where both have one (DESIGN §6.8).
+- **More cameras if you want them**: **Get cameras** under Lufop on the Cameras tab fetches a second free list, used where OpenStreetMap and your own have none. It has no directions, so they alert both ways (DESIGN §6.8a).
+- **Level crossings**: 1,418 on public roads from Network Rail, and 152 on heritage railways from OpenStreetMap, on the map and told like cameras, with the road sign for their kind. They come with the app; switch any kind off on the Safety tab. Not tramways or Northern Ireland's main railway (DESIGN §6.7).
+- **Each route on the preview says which charging zones it goes through**, and how far off, so you can take one that goes round. A congestion charge is in red. Low bridges are on every route now too. A reroute into another one is said too (DESIGN §6.6).
+- **Electric cars aren't warned of clean air or low emission zones**, which don't charge them. A congestion charge is told whatever the fuel (DESIGN §6.6).
+- **"This route has an unpaved road" is now said of the route that has it**: it was the first route's, shown on whichever you picked (DESIGN §19.6e).
+- **The PocketGPSWorld login is on the Settings tab**, since the cameras and the bridges both use it (DESIGN §13 item 8).
+- **Third-party software and data**: Settings lists every library in the app, the data and artwork that come with it (the charging zones, Northern Ireland's border, the road signs, Google's Material Icons), and the PocketGPSWorld data on your phone, with versions and licences (DESIGN §13 item 13).
+- **"Navigate to" links from other apps now work in the car.** A `google.navigation:` link did nothing, and a `geo:0,0?q=` link lost its position (DESIGN §9.1).
+- **Downloading the low bridges twice within 4 hours could give you the old ones** under the new date. The app now always gets the file made for it, and refuses one that isn't what it asked for (DESIGN §6.5).
+- **PocketGPSWorld's copyright mark is no longer a low bridge**: each height had one extra, far from any bridge. Press **Force re-download low bridges** once to be rid of them (DESIGN §6.6).
+- **No POIs change while you are navigating**, even if the route starts during a download. Importing a file by hand waits too (DESIGN §6.2).
+
+## 0.2.0-2026-12-31 (versionCode 9)
+
+- **Settings no longer has "Connecting to a car"**, nor the developer-mode steps. They are in [docs/INSTALLATION.md](docs/INSTALLATION.md) (DESIGN §13 item 12).
+- **Satellite view is gone**, because its pictures often didn't load. Its buttons and switch are gone and the car always shows the road map (DESIGN §8).
+- **Nothing of Google's navigation is left**, old place IDs and limit sources on an updated phone included. Your recents and reports stay (DESIGN §19.2).
+- **Alert lead time now sets the final alert**: 5 to 30 seconds before the camera. The 2nd and 1st come 7.5 and 15 seconds before it. It starts at 5, which is what it was (DESIGN §11.1).
+- **You choose how many seconds ahead a new speed limit is said**: Settings → Alerts → Speed limit lead time, 5 to 30, starting at 20 (DESIGN §8.4a).
+- **The chime before the passing alert is gone**; it never worked (DESIGN §12.3).
+- **The small screen with music open is laid out again**: all the buttons, the 3 dots included, are smaller and together at the top right, so the trip, the camera alert and the road's name have the whole bottom row (DESIGN §8).
+- **The recentre button shows when the map isn't following the car, and only then**, on a route too. The button for the whole route, which looked like it, is gone (DESIGN §19.5a).
+- **+ and − are at the right-hand edge under the sound button** (DESIGN §19.5a).
+- **The limit and your speed are at the bottom right, over the road's name**, on every screen (DESIGN §19.5a).
+- **The turn at the top left is 12% bigger** (DESIGN §19.5a).
+- **The trip card, the road's name, the limit with your speed and the camera alert are bigger**, the same with music open or closed and on every screen (DESIGN §19.5a).
+- **Only Mapbox's logo stays on the car map**: the copyright text is in the phone's About (DESIGN §19.5).
+- **Save current zoom as default**, in the 3-dots menu: that car's map starts at that zoom from then on; each car keeps its own (DESIGN §19.5a).
+- **Zoom in and zoom out stay on the car's map**. They used to show only for a few seconds after a tap (DESIGN §19.5a).
+- **Unpaved roads are always avoided**, with no setting; the preview says so when there is no other way (DESIGN §19.6e).
+- **Diagnostics can be switched off** in Settings (DESIGN §15.5).
+- **The Alerts settings are shorter and clearer** (DESIGN §13).
+- **A new speed limit is said sooner**: about 20 seconds ahead; sooner after a turn; and in time when two changes come close together or you pass the same place twice (DESIGN §8.4a).
+- **The speed-limit download is gone.** Limits come from Mapbox and the cameras; where neither has one, the sign shows "–". An older version's file is deleted from the phone (DESIGN §19.6c).
+- **Location "While using the app" is enough.** The app no longer asks for location all the time; alerts and the map carry on with the phone locked and its screen off (DESIGN §9.3).
+- **Nothing is shared with Mapbox for its statistics unless you turn it on.** Updating turns it off too. The traffic report button on the car's map is hidden while it is off, and Settings says so (DESIGN §19.5, §19.5b).
+- **Settings → About links to the privacy policy** (DESIGN §13.3).
+
+## 2026-12-30
+
+- **Version 0.1.0-2026-12-30.2 (versionCode 8)**, the first release of the Mapbox version, with everything below, on GitHub Releases.
+- **The map no longer goes blank without signal.** The map and roads around you, along your route and around its end are kept on the phone (DESIGN §19.5c).
+- **A route worked out without signal no longer says "light traffic"** (DESIGN §19.5c).
+- **There is a privacy policy**: [docs/PRIVACY.md](docs/PRIVACY.md).
 - **There is a manual** with pictures of every main screen: [docs/MANUAL.md](docs/MANUAL.md).
 - **Mapbox's logo stays in view** when the music card opens beside the map, and when you come back from a list (DESIGN §19.5).
 - **Bridge heights are spoken properly**: "12 foot 9 inches" or "3.9 metres", not "12 ft 9 in" or "3.9 m" (DESIGN §7.2).

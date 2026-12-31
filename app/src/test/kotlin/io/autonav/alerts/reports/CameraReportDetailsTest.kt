@@ -59,7 +59,7 @@ class CameraReportDetailsTest {
         )
 
     @Test fun commentTrailerCases() {
-        // A blank comment is left out; the heading is rounded; the road comes last; no "limit from Google" unless it was.
+        // A blank comment is left out; the heading is rounded; the road comes last.
         assertEquals("Reported via AutoNavAlerts; heading 90°; road A61",
             CameraReportRepository.toSubmission(report(ReportKind.NEW_FIXED, comment = "   ", road = "A61")).comments)
         assertEquals("Reported via AutoNavAlerts; heading 90°",
@@ -68,8 +68,8 @@ class CameraReportDetailsTest {
         assertEquals("van seen... wait. Reported via AutoNavAlerts; heading 90°",
             CameraReportRepository.toSubmission(report(ReportKind.MOBILE_SEEN, comment = "van seen... wait...")).comments)
         // A mobile seen with no known site isn't called "seen again".
-        assertEquals("Reported via AutoNavAlerts; heading 90°; limit from Google",
-            CameraReportRepository.toSubmission(report(ReportKind.MOBILE_SEEN, source = LimitSource.GOOGLE)).comments)
+        assertEquals("Reported via AutoNavAlerts; heading 90°",
+            CameraReportRepository.toSubmission(report(ReportKind.MOBILE_SEEN, source = LimitSource.CAMERA)).comments)
         // Every WRONG_* kind names itself.
         assertEquals("wrong direction. Reported via AutoNavAlerts; heading 90°",
             CameraReportRepository.toSubmission(report(ReportKind.WRONG_DIRECTION)).comments)
