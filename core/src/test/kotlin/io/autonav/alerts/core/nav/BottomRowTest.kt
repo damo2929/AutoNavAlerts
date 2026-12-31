@@ -15,13 +15,19 @@ class BottomRowTest {
     @Test fun itMovesOffTheCarsMiddleBeforeAnythingGoes() =
         assertEquals(BottomRow(410, 480, false, false), row(480, leftEnd = 400))
 
-    @Test fun theRoadsNameGoesBeforeTheTrip() = assertEquals(BottomRow(310, 700, false, true), row(700))
+    @Test fun theRoadsNameGoesBeforeTheTrip() = assertEquals(BottomRow(310, 700, false, true, roadUp = true), row(700))
 
     @Test fun onlyARowTooNarrowForBothLosesTheTrip() {
-        assertEquals(BottomRow(100, 1_000, true, true), row(1_000))
-        assertEquals("never wider than the row", BottomRow(0, 1_200, true, true), row(2_000))
+        assertEquals(BottomRow(100, 1_000, true, true, roadUp = true), row(1_000))
+        assertEquals("never wider than the row", BottomRow(0, 1_200, true, true, roadUp = true), row(2_000))
     }
 
     @Test fun withNothingBesideItNothingIsCovered() =
         assertEquals(BottomRow(100, 1_000, false, false), row(1_000, leftEnd = 0, roadStart = 1_200))
+
+    @Test fun theRoadsNameGoesOnlyWhereALineUpItWouldReachTheCar() {
+        fun long(roadStart: Int) = BottomRow.of(700, centre = 600, start = 0, leftEnd = 300, roadStart = roadStart, end = 1_200, gap = 10, car = 60)
+        assertEquals(true, long(670).roadUp)
+        assertEquals(false, long(669).roadUp)
+    }
 }

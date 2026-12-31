@@ -43,6 +43,7 @@ class PhoneHelpersTest {
     @Test fun pendingSitesComeAfterPgwThenHandImportedCamerasAndMyReportsLastAndPoiFilesAreLeftOut() {
         val groups = cameraGroups(listOf(
             *listOf("OSM Fixed camera · 40 mph" to "fixed-40", "OSM Red light camera · 30 mph" to "redlight-30", "OSM Fixed camera · 30 mph" to "fixed-30").map { (n, k) -> set(n, PoiSourceType.OSM_CAMERA).copy(format = "SUPPLIED:OSM_CAMERAS:$k") }.toTypedArray(),
+            set("Lufop Red light camera · limit not known", PoiSourceType.LUFOP_CAMERA), set("Lufop Fixed camera · 30 mph", PoiSourceType.LUFOP_CAMERA),
             set("OSM Camera (direction not known) · 30 mph", PoiSourceType.OSM_CAMERA).copy(format = "SUPPLIED:OSM_CAMERAS:unknown-30"),
             set("My reports", PoiSourceType.REPORT), set("Speed bumps", PoiSourceType.FILE),
             set("Council cameras", PoiSourceType.CAMERA_FILE),
@@ -50,7 +51,7 @@ class PhoneHelpersTest {
         ))
         // Cameras imported by hand on the Cameras tab are camera sets; POI files stay on the POIs tab (DESIGN.md §13 item 8).
         assertEquals(
-            listOf("PGW mobile camera sites", "PGW red light cameras", "PGW pending mobile sites (unverified)", "Council cameras", "My reports", "OpenStreetMap cameras", "OpenStreetMap cameras, direction not known"),
+            listOf("PGW mobile camera sites", "PGW red light cameras", "PGW pending mobile sites (unverified)", "Council cameras", "My reports", "OpenStreetMap cameras", "OpenStreetMap cameras, direction not known", "Lufop cameras"),
             groups.map { it.name },
         )
         assertEquals("by type, then limit", listOf("OSM Fixed camera · 30 mph", "OSM Fixed camera · 40 mph", "OSM Red light camera · 30 mph"), groups.single { it.name == "OpenStreetMap cameras" }.sets.map { it.name })

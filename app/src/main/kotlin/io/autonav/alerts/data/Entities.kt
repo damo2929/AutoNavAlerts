@@ -22,14 +22,17 @@ import io.autonav.alerts.core.poi.ZoneRole
  * is a camera file picked by hand on the Cameras tab, through the same import as FILE (§13 item 8).
  * The phone's Cameras tab lists PGW, PGW_PENDING, CAMERA_FILE and REPORT sets; its POIs tab lists FILE sets only;
  * its Safety tab lists PGW_BRIDGE sets, the low bridges from PocketGPSWorld's POI database (§6.5), OFFICIAL_BRIDGE sets, Network Rail's (§6.5b), and
- * OSM_CAMERA sets, OpenStreetMap's cameras (§6.8);
+ * OSM_CAMERA sets, OpenStreetMap's cameras (§6.8); LUFOP_CAMERA sets, Lufop's, once the user has fetched them (§6.8a);
  * LEVEL_CROSSING sets, the level crossings of Network Rail and of heritage railways (§6.7);
  * and its Zones tab OFFICIAL_ZONE sets, the charging zones (§6.6), which have no POIs: their outlines are `ZoneOutlines`'. Stored as text.
  */
-enum class PoiSourceType { PGW, PGW_PENDING, FILE, REPORT, CAMERA_FILE, PGW_BRIDGE, OFFICIAL_ZONE, LEVEL_CROSSING, OFFICIAL_BRIDGE, OSM_CAMERA;
+enum class PoiSourceType { PGW, PGW_PENDING, FILE, REPORT, CAMERA_FILE, PGW_BRIDGE, OFFICIAL_ZONE, LEVEL_CROSSING, OFFICIAL_BRIDGE, OSM_CAMERA, LUFOP_CAMERA;
 
-    /** Part of the app: switched off, not deleted (§6.6, §6.7). */
-    val comesWithApp get() = this == OFFICIAL_ZONE || this == LEVEL_CROSSING || this == OFFICIAL_BRIDGE || this == OSM_CAMERA
+    /** Part of the app, or fetched as one of its lists: switched off, not deleted (§6.6, §6.7, §6.8a). */
+    val comesWithApp get() = this == OFFICIAL_ZONE || this == LEVEL_CROSSING || this == OFFICIAL_BRIDGE || isListCamera
+
+    /** A camera of a list anyone can have: OpenStreetMap's (§6.8) or Lufop's (§6.8a). */
+    val isListCamera get() = this == OSM_CAMERA || this == LUFOP_CAMERA
 
     /** A camera of the user's own: PocketGPSWorld's, a file's or a report (§6.8). */
     val isOwnCamera get() = this == PGW || this == PGW_PENDING || this == CAMERA_FILE || this == REPORT

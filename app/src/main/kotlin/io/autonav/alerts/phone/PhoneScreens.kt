@@ -92,7 +92,7 @@ import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.CameraReportEntity
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import io.autonav.alerts.data.OsmCameraWorker
+import io.autonav.alerts.data.CameraListWorker
 import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.shownIn
 import io.autonav.alerts.data.PoiSourceType
@@ -733,7 +733,7 @@ private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDe
         IconRowCard(
             { px -> deps.icons.bitmap(shown.defaultIconId, px).asImageBitmap() }, shown.name,
             if (official != null) "Official outline · ${official.publisher}" + (official.edited?.let { " · $it" } ?: "")
-            else if (supplied != null) "${set.poiCount} ${if (set.source == PoiSourceType.OSM_CAMERA) "cameras" else if (supplied.bridges) "bridges" else "crossings"} · ${supplied.publisher}, ${set.version?.substringBefore(" · ")}"
+            else if (supplied != null) "${set.poiCount} ${if (set.source.isListCamera) "cameras" else if (supplied.bridges) "bridges" else "crossings"} · ${supplied.publisher}, ${set.version?.substringBefore(" · ")}"
             else "${set.poiCount} POIs · ${set.source.name.lowercase().replace('_', ' ')}" + (set.version?.let { " · v$it" } ?: ""),
             Modifier.fillMaxWidth(), onClick = onEdit,
         ) {
@@ -1047,16 +1047,17 @@ internal data class SetGroup(val name: String, val sets: List<PoiSetEntity>) {
 /**
  * Camera sets (PGW, pending and My reports) grouped by type: the part of the name before " · ",
  * so the OV2 download's per-speed sets share one group. Pending sites come last, then My reports, then
- * OpenStreetMap's by type and limit in a group of their own, and those with no direction in another (§6.8). Internal for `PhoneHelpersTest`.
+ * OpenStreetMap's by type and limit in a group of their own, and those with no direction in another (§6.8), then Lufop's (§6.8a). Internal for `PhoneHelpersTest`.
  */
 internal fun cameraGroups(sets: List<PoiSetEntity>): List<SetGroup> {
-    val order = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.OSM_CAMERA)
+    val order = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.OSM_CAMERA, PoiSourceType.LUFOP_CAMERA)
     return sets.filter { it.source in order }
         .groupBy {
-            if (it.source != PoiSourceType.OSM_CAMERA) it.name.substringBefore(" · ")
+            if (it.source == PoiSourceType.LUFOP_CAMERA) io.autonav.alerts.core.poi.SuppliedPoints.LUFOP_CAMERAS.card("")
+            else if (it.source != PoiSourceType.OSM_CAMERA) it.name.substringBefore(" · ")
             else if (io.autonav.alerts.core.poi.OsmCameras.isUnknown(it.format.substringAfterLast(':'))) OSM_UNKNOWN else io.autonav.alerts.core.poi.SuppliedPoints.OSM_CAMERAS.card("")
         }
-        .map { (name, members) -> SetGroup(name, members.sortedWith(compareBy({ if (it.source == PoiSourceType.OSM_CAMERA) it.name.substringBefore(" · ") else "" }, { speedOrder(it.name) }, { it.name }))) }
+        .map { (name, members) -> SetGroup(name, members.sortedWith(compareBy({ if (it.source.isListCamera) it.name.substringBefore(" · ") else "" }, { speedOrder(it.name) }, { it.name }))) }
         .sortedWith(compareBy({ order.indexOf(it.sets.first().source) }, { it.name }))
 }
 
@@ -1091,7 +1092,7 @@ private fun CameraSets(
     onEdit: (PoiSetEntity) -> Unit, onDelete: (PoiSetEntity) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(setOf<String>()) }
-    val own = groups.filterNot { it.sets.first().source == PoiSourceType.OSM_CAMERA }
+    val own = groups.filterNot { it.sets.first().source.isListCamera }
     val total = own.sumOf { it.points }
     val setCount = own.sumOf { it.sets.size }
     Text("Camera sets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
@@ -1101,8 +1102,10 @@ private fun CameraSets(
         Modifier.padding(horizontal = 16.dp),
     )
     message?.let { Ok(it, Modifier.padding(horizontal = 16.dp)) }
+    val lufop = groups.find { it.sets.first().source == PoiSourceType.LUFOP_CAMERA }
     groups.forEach { g ->
         val open = g.name in expanded
+        if (g === lufop) LufopCameraRows(g.sets.first().version)
         if (g.sets.first().source == PoiSourceType.OSM_CAMERA && g.name != OSM_UNKNOWN) OsmCameraRows(g.sets.first().version)
         GroupCard(
             deps, g, g.sets.first().defaultIconId, "%,d cameras · %d %s".format(g.points, g.sets.size, if (g.sets.size == 1) "set" else "sets"), open,
@@ -1111,28 +1114,48 @@ private fun CameraSets(
             g.sets.forEach { set -> key(set.id) { SetCard(deps, set, onEdit = { onEdit(set) }, onDelete = { onDelete(set) }) } }
         }
     }
+    if (lufop == null) LufopCameraRows(null)
     if (own.isNotEmpty()) Help("Tip: swipe a set of your own left to delete it.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 }
 
 /** What OpenStreetMap's cameras are, how old they are ([version]) and **Update now** (DESIGN.md §6.8; docs/SETTINGS.md §4.1). */
 @Composable
 private fun OsmCameraRows(version: String?) {
-    val ctx = LocalContext.current
-    val jobs by remember { WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(OsmCameraWorker.WORK) }.collectAsState(initial = emptyList())
-    val job = jobs.lastOrNull()
     Section("OpenStreetMap") {
         Help("Part of the app. Volunteers make them, so some are missing, gone or wrong. " +
             "Where you have a camera of your own there, yours is used.")
         Help("Those whose direction isn't known alert both ways. They have a switch of their own, so you can turn them off alone.")
-        version?.let { Text("Cameras as of ${it.take(10)}") }
-        when (job?.state) {
-            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> Help("Waiting for a connection…")
-            WorkInfo.State.RUNNING -> Help("Updating. This can take a minute or two.")
-            else -> job?.outputData?.getString(OsmCameraWorker.KEY_RESULT)?.let { Help(it) }
-        }
-        Button(enabled = job == null || job.state.isFinished, onClick = { OsmCameraWorker.enqueue(ctx) }) { Text("Update now") }
+        CameraUpdate(io.autonav.alerts.core.poi.SuppliedPoints.OSM_CAMERAS, version)
         Help("About 2 MB, from OpenStreetMap. No login. Not while navigating.")
     }
+}
+
+/** What Lufop's cameras are, before they are fetched as well as after, and the button that fetches them (DESIGN.md §6.8a; docs/SETTINGS.md §4.1). */
+@Composable
+private fun LufopCameraRows(version: String?) {
+    val activity = LocalContext.current as? Activity
+    Section("Lufop") {
+        Help("Not part of the app: fetched from free-speed-cam-updates.web2diz.net, which says they are Lufop.net's. The file gives no licence, so they are for your own use.")
+        Help("They fill in where OpenStreetMap and your own cameras have none. None has a direction, so all alert both ways, and some may be gone or wrong.")
+        CameraUpdate(io.autonav.alerts.core.poi.SuppliedPoints.LUFOP_CAMERAS, version)
+        Help("Under 1 MB. No login. Not while navigating. The site is free and asks for a contribution.")
+        activity?.let { a -> TextButton(onClick = { a.openUrl(io.autonav.alerts.core.poi.LufopCameras.PAGE) }) { Text("Open the site") } }
+    }
+}
+
+/** How old the cameras of [list] on the phone are ([version], null for none), how the last fetch went, and the button for another (`CameraListWorker`). */
+@Composable
+private fun CameraUpdate(list: io.autonav.alerts.core.poi.SuppliedPoints, version: String?) {
+    val ctx = LocalContext.current
+    val jobs by remember { WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(CameraListWorker.work(list)) }.collectAsState(initial = emptyList())
+    val job = jobs.lastOrNull()
+    version?.let { Text("Cameras as of ${it.take(10)}") }
+    when (job?.state) {
+        WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> Help("Waiting for a connection…")
+        WorkInfo.State.RUNNING -> Help("Updating. This can take a minute or two.")
+        else -> job?.outputData?.getString(CameraListWorker.KEY_RESULT)?.let { Help(it) }
+    }
+    Button(enabled = job == null || job.state.isFinished, onClick = { CameraListWorker.enqueue(ctx, list) }) { Text(if (version == null) "Get cameras" else "Update now") }
 }
 
 // --- Reports (final review and submission happen only here, never on the car screen) ----------

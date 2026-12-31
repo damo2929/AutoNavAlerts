@@ -264,7 +264,7 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
         fun isPgwIcon(id: String) = id.startsWith("user:pgw_")
 
         /**
-         * The icon of a set of OpenStreetMap's by its key, "fixed-30" (§6.8; owner, 2026-12-31: the same icon set as PocketGPSWorld's):
+         * The icon of a set of OpenStreetMap's or Lufop's by its key, "fixed-30" (§6.8, §6.8a; owner, 2026-12-31: the same icon set as PocketGPSWorld's):
          * the id a download's set of that type and limit has, so the two look the same whichever pictures are chosen.
          */
         fun cameraIconFor(key: String): String {

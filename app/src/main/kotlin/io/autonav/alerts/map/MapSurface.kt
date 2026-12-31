@@ -352,7 +352,7 @@ class MapSurface(
         pres.setContentView(root)
         // Drawing order (§8 step 4): the map, Mapbox's views, then the alert banner. Anchored at the start only so a left
         // margin can place it; layoutOverlays centres it (§12.1).
-        alertBanner = CameraAlertView(scaled).also { root.addView(it, lp(Gravity.BOTTOM or Gravity.START)); it.onChanged = ::showAlertRow }
+        alertBanner = CameraAlertView(MapboxPanels.context(pres.context, panelScale, dark = false)).also { root.addView(it, lp(Gravity.BOTTOM or Gravity.START)); it.onChanged = ::showAlertRow }
         dark = carContext.isDarkMode
         // Before the panels: their layout also places Mapbox's logo on the map, and isn't done twice for the same areas (§19.5).
         mapView = view
@@ -409,9 +409,9 @@ class MapSurface(
         val root = overlayRoot ?: return
         panels?.removeFrom(root)
         // Below car API 5 there's no onClick, so the host's own strips have the buttons.
-        alertBanner?.recolour(MapboxPanels.context(root.context, overlayScale, dark))
+        alertBanner?.recolour(MapboxPanels.context(root.context, panelScale, dark))
         alertBanner?.grow(ALERT_SCALE)
-        val made = MapboxPanels(root.context, overlayScale, dark, imperial, CarUi.surfaceTakesTaps(carContext), narrow, actions)
+        val made = MapboxPanels(root.context, panelScale, dark, imperial, CarUi.surfaceTakesTaps(carContext), narrow, actions)
         made.addTo(root)
         alertBanner?.bringToFront()
         panels = made
@@ -489,7 +489,7 @@ class MapSurface(
     private var rowStart = 0
     private var rowCentre = 0
     private var rowBottom = 0
-    /** The alert is where the road's name is. */
+    /** The alert is where the road's name is, and there is no line for it above. */
     private var alertOnRoad = false
 
     /** An alert came, changed or went, or the row did: it stands beside the trip and the road's name where they all fit (§19.5a). */
@@ -501,7 +501,8 @@ class MapSurface(
             a.updateLayoutParams<FrameLayout.LayoutParams> { width = at.width; leftMargin = at.left; bottomMargin = rowBottom }
         }
         panels?.coverTrip(at?.coversLeft == true)
-        alertOnRoad = at?.coversRoad == true
+        panels?.raiseRoad(at?.roadUp == true)
+        alertOnRoad = at?.coversRoad == true && !at.roadUp
         showRoad()
     }
 
@@ -578,6 +579,8 @@ class MapSurface(
     }
 
     /** How much bigger the alert and the speed panel are drawn on this surface (§12.1). */
+    /** Our panels' and the alert's, smaller on a big screen so that more fits (§12.1). */
+    private val panelScale: Float get() = OverlayScale.panels(surfaceWidth, surfaceHeight, density)
     private val overlayScale: Float get() = OverlayScale.of(surfaceWidth, surfaceHeight, density)
     /** The surface's pixels per dp. */
     private val density: Float get() = (container?.dpi ?: 160) / 160f
@@ -896,7 +899,7 @@ class MapSurface(
         val (w, h) = surfaceSize ?: return null
         val (left, right) = sideInsets(w)
         // From the visible area's bottom, like the banner itself: the host's bar can be along the bottom of the screen.
-        val banner = overlayBottom(w, h) + (CameraAlertView.HEIGHT_DP * density * overlayScale * ALERT_SCALE).toInt() + (CAR_GAP_DP * density).toInt()
+        val banner = overlayBottom(w, h) + (CameraAlertView.HEIGHT_DP * density * panelScale * ALERT_SCALE).toInt() + (CAR_GAP_DP * density).toInt()
         return CarPlace.of(w, h, left, right, (ACTION_STRIP_CLEAR_DP * density).toInt(), banner, density)
     }
 
@@ -949,7 +952,7 @@ class MapSurface(
         val hostRight = if (button.aside) map.right else v.right
         fun dp(small: Int, large: Int) = ((if (button.big) large else small) * density).toInt()
         // On a narrow map ours stand where they like, smaller; else they match the host's one beside them.
-        val small = minOf((NARROW_BUTTON_DP * density * overlayScale).toInt(), dp(64, 68))
+        val small = minOf((NARROW_BUTTON_DP * density * panelScale).toInt(), dp(64, 68))
         val host = (if (narrow) small else dp(64, 68)).let { Rect(hostRight - it, dp(12, 16), hostRight, dp(12, 16) + it) }
         val gap = if (narrow) dp(8, 8) else dp(12, 20)
         val buttonsWidth = if (previewShowing) (STRIP_PREVIEW_DP * density).toInt() else (if (button.below || narrow) 2 else 3) * host.width() + (if (button.below || narrow) 1 else 2) * gap + host.top

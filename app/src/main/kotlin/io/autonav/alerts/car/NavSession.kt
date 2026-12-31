@@ -515,7 +515,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         }
         surface.alertBanner?.let { banner ->
             banner.onDismissed = { alertCards?.onDismissed(alert.cardId) }
-            banner.show(alert.poiId, bitmap, alert.display, subtitle, durationMs)
+            banner.show(alert.poiId, bitmap, if (subtitle.isEmpty()) alert.display else io.autonav.alerts.core.alerts.AlertTemplateRenderer.cardTitle(alert.display), subtitle, durationMs)
             return
         }
         if (carContext.carAppApiLevel < CarAppApiLevels.LEVEL_5) return

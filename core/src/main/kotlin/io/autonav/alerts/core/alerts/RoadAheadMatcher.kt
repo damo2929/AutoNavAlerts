@@ -36,4 +36,6 @@ class RoadAheadMatcher(private val road: List<LatLngLike>, private val endsAtTur
         val kx = Geo.metresPerDegLon(lat)
         return (0 until road.size - 1).minOf { Geo.flatDistanceToSegmentM(lat, lon, road[it].lat, road[it].lon, road[it + 1].lat, road[it + 1].lon, kx) }
     }
+
+    override fun alongRoadM(carLat: Double, carLon: Double, lat: Double, lon: Double, withinM: Double): Double? = Geo.alongPathM(ahead(carLat, carLon), lat, lon, withinM)
 }

@@ -45,7 +45,7 @@ way(around.e:25)["highway"~"^((motorway|trunk|primary|secondary|tertiary)(_link)
         Triple("unknown", "OSM Camera (direction not known)", "camera_fixed"),
     )
 
-    /** The sets, and the [date] OpenStreetMap's data is of, "2026-12-31". [notes]: what was left out and why, for the tool. */
+    /** The sets, `LufopCameras`' too, and the [date] the data is of, "2026-12-31". [notes]: what was left out and why, for the tool. */
     class Answer(val date: String, val kinds: List<SuppliedPoints.Kind>, val notes: String) {
         val count get() = kinds.sumOf { it.points.size }
         val known get() = kinds.filterNot { isUnknown(it.key) }.sumOf { it.points.size }

@@ -162,6 +162,8 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
      - `--record out.csv`: writes every fix sent, in the app's drive-recording layout.
      - `--replay file (at X× the reported speed is scaled by X too, so motion and the time-based alert distances agree).csv [--speed X]`: drives the emulator from a phone **drive recording** (Settings → Diagnostics, docs/SETTINGS.md §1.8) at real time or X×. Only position and speed can be injected; bearing and accuracy are covered by the JVM replay (G10).
      - `--bearing` (**experimental**): tries to send a heading through the emulator's gRPC `setGps`; falls back to `geo fix` (no heading) if the image doesn't take it.
+   - **All the scenarios at once, without an emulator:** `./gradlew :core:test --tests "*ScenarioDrivesTest*"`, a few seconds. Run it after any change to the alerts; the scripts below are for the car screen, the voice and Mapbox's road ahead (DESIGN.md §15.1).
+   - **Several scenarios in one drive** (owner, 2026-12-31): `tools/scenario.sh one-drive`, about 4 minutes, for A16–A19, A22 and A27 together; it prints PASS or FAIL for each, and takes pictures by day and at night. The single scenarios are for looking into one that failed.
    - **Scenarios:** `tools/scenario.sh <name>` imports the scenario's test cameras through the bench hook (`--es import`, step 5a), runs a scripted drive with the options above and says what to look for in the logs (§7):
      | Scenario | What it does | Pass when |
      |---|---|---|
@@ -360,7 +362,7 @@ Work through these and tick off each expected result. "DHU" means the car screen
 | # | Steps | Expected |
 |---|---|---|
 | A1 | Drive towards a camera facing your direction | **Passing alert** 5 to 6 s before the camera at your current speed, at least 50 yd (67 m at 30 mph, 156 m at 70 mph, and up to one fix more; owner 2026-12-26, it was 3 s), its words finished before the camera; **2nd alert** passing + 7.5 s (at least 142 m / 155 yd; ~391 m at 70 mph), **1st alert** passing + 15 s (at least 242 m / 265 yd; ~626 m at 70 mph). An average-speed zone still opens and closes at its cameras. `alert-debug`: `stage FIRST poi=… d=… spd=… expectedD=…` with `d` matching speed × seconds, then `Tts … spoken`. Each is a card on the DHU and a spoken alert. |
-| A2 | Look at the alert | At the **bottom** of the map, on the car's middle where it fits beside the trip and the road's name: the POI icon, the text from the set's template and, under it, the distance and the limit. It comes in place, with no slide |
+| A2 | Look at the alert | At the **bottom** of the map, on the car's middle where it fits beside the trip and the road's name, which moves up a line, with the limit and speed, when it doesn't: the POI icon, the text from the set's template and, under it, the distance and the limit. It comes in place, with no slide |
 | A2a | Let the 2nd and passing alerts fire for the same camera | The same alert changes in place; it goes after 8 s (7 s for passing) |
 | A2b | Tap the alert | It's dismissed |
 | A3 | Set editor: change the 1st alert to "Distance 800 yd", save, drive again | The 1st alert now fires at about 800 yd |
@@ -527,8 +529,9 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | LB10 | `tools/update-lists.sh` | Every list "no change", or how many lines are new and gone; "All fetched." |
 | TN1 | Vehicle height 4.9 m. Drive into the Dartford west tunnel, then out past the entrance southbound; Safety tab | "Dartford west Tunnel 4.8 metres …" going in, nothing the other way; under "Tunnels", four cards by source with eight tunnels and London's ranges. Unit-tested; not driven yet |
 | LB11 | Settings → Show heights in → Metres, then Feet and inches, with a bridge and a tunnel on the car map | Every sign, card, alert and route warning in that unit: 13ft 6in is 4.1 m, 3.9 m is 12ft 9in |
-| OC1 | Cameras tab, **OpenStreetMap cameras** on, as they start, PocketGPSWorld's off; drive past one with a direction both ways, and one in "(direction not known)" both ways | The first alerts one way only; the second both ways; "Fixed camera ahead", with no "OSM" said. Not driven yet |
-| OC3 | **Update now** on the Cameras tab, then again with a route running | "Updated: … cameras, was …" and the switches kept; "Not while navigating" the second time |
+| OC1 | Cameras tab, **OpenStreetMap cameras** on, as they start, PocketGPSWorld's off; drive past one with a direction both ways, and one in "(direction not known)" both ways | The first alerts one way only; the second both ways; "Fixed camera ahead", with no "OSM" said. Passed 2026-12-31 on the Google emulator |
+| OC3 | **Update now** on the Cameras tab, then again with a route running | "Updated: … cameras, was …" and the switches kept; "Not while navigating" the second time. The first half passed 2026-12-31 |
+| OC4 | **Get cameras** under Lufop on the Cameras tab, then restart the app | "Updated: … cameras, was 0"; the card stays; one is drawn only where OpenStreetMap's and your own have none |
 | OC2 | The same with PocketGPSWorld's on, at a camera both have | One marker and one alert |
 | LC1 | Safety tab, at the top; then drive over a crossing with barriers and one without | Two groups, Network Rail's and heritage railways', closed until tapped; seven cards in them with their road signs and counts, 1,418 from Network Rail and 152 from OpenStreetMap, none deletable. Three alerts each, "Level crossing with barriers …", without "NR" or "OSM"; the sign on the map. Data, storage and speech are unit-tested (DESIGN.md §6.7); not driven yet |
 

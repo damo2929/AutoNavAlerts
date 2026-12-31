@@ -216,6 +216,7 @@ class AlertWordsTest {
         val one = AlertCoordinator.resolve(poiAt(0.0).copy(directionType = io.autonav.alerts.core.poi.DirectionType.ONE_WAY, bearing = 90f), osm, null)
         assertEquals(io.autonav.alerts.core.poi.DirectionType.ONE_WAY to 90f, one.alert.directionType to one.alert.bearing)
         assertEquals("Camera ahead", AlertTemplateRenderer.heightsInWords("OSM Camera (direction not known) ahead"))
+        assertEquals("Red light camera ahead", AlertTemplateRenderer.heightsInWords("Lufop Red light camera ahead"))
         assertEquals("Average speed camera ahead", AlertTemplateRenderer.heightsInWords("OSM Average speed camera ahead"))
         assertEquals("Fixed camera ahead", AlertTemplateRenderer.heightsInWords("OSM Fixed camera ahead"))
     }

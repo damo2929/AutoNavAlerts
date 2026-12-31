@@ -204,11 +204,12 @@ class GuidanceController @Inject constructor(
      * cross-track distance to the route ahead of the car, never to segments behind. Called by the
      * engine once per POI, after [locateCar] for the fix; null with no route or the car off it.
      */
-    val routeMatcher = RouteMatcher { lat, lon ->
-        val p = polyline ?: return@RouteMatcher null
-        if (!_route.value.guiding || carOffRoute) return@RouteMatcher null
+    val routeMatcher = object : RouteMatcher {
+        private fun onRoute() = polyline?.takeIf { _route.value.guiding && !carOffRoute }
+
         // Capped at 10 km: a POI far from any route segment only needs to fail the 50 m / 100 m test.
-        p.distanceToRouteM(lat, lon).coerceAtMost(10_000.0)
+        override fun distanceToRouteM(lat: Double, lon: Double): Double? = onRoute()?.distanceToRouteM(lat, lon)?.coerceAtMost(10_000.0)
+        override fun alongRoadM(carLat: Double, carLon: Double, lat: Double, lon: Double, withinM: Double): Double? = onRoute()?.alongRoadM(carLat, carLon, lat, lon, withinM)
     }
 
     /** The guided route from the car on, for the zones ahead (§6.6); null when not guiding or off the route, as [routeMatcher]. */

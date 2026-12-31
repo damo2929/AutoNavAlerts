@@ -109,6 +109,8 @@ class RoutePolyline(points: List<LatLngLike>, private val aheadM: Double = 3_000
     /** The engine's view (§11 step 4): the POI's distance to the route ahead of the car's last located segment. */
     override fun distanceToRouteM(lat: Double, lon: Double): Double = distanceAheadM(lat, lon, carIndex)
 
+    override fun alongRoadM(carLat: Double, carLon: Double, lat: Double, lon: Double, withinM: Double): Double? = Geo.alongPathM(ahead(carLat, carLon), lat, lon, withinM)
+
     /** How far the car is from the segment it was last located on: over ~50 m the car isn't on this route. */
     fun carDistanceM(carLat: Double, carLon: Double): Double =
         if (segments == 0) Double.MAX_VALUE else segDistance(carIndex.coerceIn(0, segments - 1), carLat, carLon)

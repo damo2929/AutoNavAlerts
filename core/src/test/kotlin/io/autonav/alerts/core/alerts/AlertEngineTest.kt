@@ -661,4 +661,30 @@ class AlertEngineTest {
         assertEquals(2, trace.cleared.size)
         assertTrue(engine.classify().isEmpty() || engine.classify()[1L] == null)
     }
+
+    /** The last alert is as long before the camera by road as on a straight one (DESIGN.md §11.1). */
+    @Test
+    fun roundABendTheLastAlertIsMeasuredAlongTheRoad() {
+        fun left(radiusM: Double?, road: Boolean = true, wrong: Boolean = false): Double {
+            val t = NoisyTrack(radiusM = radiusM) { NoisyTrack.mph(30.0) }
+            fun at(s: Double) = t.road(s).let { io.autonav.alerts.core.geo.LatLngPoint(NoisyTrack.latOf(it.north), NoisyTrack.lonOf(it.east)) }
+            val cam = t.camera(1, 200.0, dir = DirectionType.ANY, bearing = null)
+            // [wrong]: a matcher that says the camera is far off along the road when it isn't.
+            val matcher = RoadAheadMatcher((0..60).map { at(it * 5.0) }).let { m ->
+                if (!wrong) m else object : RouteMatcher by m { override fun alongRoadM(carLat: Double, carLon: Double, lat: Double, lon: Double, withinM: Double) = 9_999.0 }
+            }
+            var s = 60.0
+            var fired = Double.NaN
+            t.drive(AlertEngine(), listOf(cam), s, 260.0, if (road) matcher else null) { fix, events ->
+                if (events.any { it.kind == AlertKind.PASSING }) fired = 200.0 - s
+                s += fix.speedMps * 0.2
+            }
+            return fired
+        }
+        assertEquals(67.0, left(null), 3.5)
+        assertEquals("a 100 m bend", 67.0, left(100.0), 3.5)
+        assertEquals("an 80 m one", 67.0, left(-80.0), 3.5)
+        assertTrue("with no road known, the way the car points, early not late", left(80.0, road = false) >= 67.0)
+        assertTrue("a wrong road can't make it later than two thirds of the way", left(null, wrong = true) in 44.0..67.0)
+    }
 }

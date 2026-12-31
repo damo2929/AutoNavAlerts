@@ -107,7 +107,7 @@ class AlertTemplateRenderer(private val units: Units = Units.IMPERIAL) {
         private val METRES = Regex("""(?:\s+-\s+)?\b(\d+(?:\.\d+)?)\s?m\b""")
 
         /** "PGW Bridge" is for the eye: whose data it is isn't said (§6.5). */
-        private val LIST_SOURCE = Regex("""\b(?:(?:PGW|NR|TfL|NI|Highland|Perth) (?=Bridge\b|Tunnel\b|Unknown Height\b)|(?:NR|OSM) (?=(?:Heritage )?level crossing\b)|OSM (?=(?:Fixed |Average speed |Red light (?:and speed )?)?camera\b)|(?<=camera) \(direction not known\))""", RegexOption.IGNORE_CASE)
+        private val LIST_SOURCE = Regex("""\b(?:(?:PGW|NR|TfL|NI|Highland|Perth) (?=Bridge\b|Tunnel\b|Unknown Height\b)|(?:NR|OSM) (?=(?:Heritage )?level crossing\b)|(?:OSM|Lufop) (?=(?:Fixed |Average speed |Red light (?:and speed )?)?camera\b)|(?<=camera) \(direction not known\))""", RegexOption.IGNORE_CASE)
 
         /** Heights in [text] as they are said (§7.2, owner 2026-12-30): "Bridge - 12ft 9in" is "Bridge 12 foot 9 inches", "3.9m" is "3.9 metres". */
         fun heightsInWords(text: String): String = HEIGHT.replace(LIST_SOURCE.replace(text, "")) { m ->
@@ -117,6 +117,14 @@ class AlertTemplateRenderer(private val units: Units = Units.IMPERIAL) {
                 val n = m.groupValues[1]
                 (if (m.value.first().isDigit()) "" else " ") + "$n metre" + if (n == "1") "" else "s"
             }
+        }
+
+        private val FIGURE = Regex("""\d+(?:\.\d+)? (?:yd|mi|m|km|mph|km/h)(?: limit)?""")
+
+        /** [display] for a card with the distance and the limit on a line of their own: without the clauses that say only those (§12.1). */
+        fun cardTitle(display: String): String {
+            val clauses = display.split(", ")
+            return clauses.filterNot(FIGURE::matches).ifEmpty { clauses }.joinToString(", ")
         }
 
         /** "12 foot 9 inches", "6 foot 1 inch", "13 foot": how a height is said in Britain. */

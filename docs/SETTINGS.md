@@ -350,7 +350,7 @@ All camera sets are listed here rather than on the POIs tab, grouped by camera t
 | Summary line | The total, for example "19,826 cameras in 33 sets" |
 | Group row (for example **PGW fixed cameras**) | One row per camera type: its icon, the cameras and sets in it, and an expand arrow. The per-speed sets ("· 20 mph", "· 30 mph" …) are grouped under their type. Pending mobile sites come last, then **My reports** |
 | **Group switch** | Turns every set in the group on or off. It shows on while any set in the group is on |
-| Group order | The PocketGPSWorld groups in alphabetical order (average speed cameras, fixed cameras, mobile camera sites, red light cameras), then pending mobile sites, then **My reports**, then the two **OpenStreetMap** cards. Inside a group, sets are sorted by speed (20, 30 … 70 mph), then the ones without a number by name |
+| Group order | The PocketGPSWorld groups in alphabetical order (average speed cameras, fixed cameras, mobile camera sites, red light cameras), then pending mobile sites, then **My reports**, then the two **OpenStreetMap** cards, then **Lufop cameras** if you have fetched them. Inside a group, sets are sorted by speed (20, 30 … 70 mph), then the ones without a number by name |
 | Expanded group | Lists its sets, each with its own switch. Tap a set to edit it (section 3.3), or swipe it left to delete it. Deleting a PocketGPSWorld set only removes the phone's copy. The next sync downloads it again unless automatic updates are off |
 
 **OpenStreetMap cameras** are part of the app: 3,421 in the United Kingdom, with no login. They start switched on: a card's switch turns them off. Each type has a set for each limit, as PocketGPSWorld's do. Volunteers make them, so some are missing, gone or wrong.
@@ -361,7 +361,13 @@ All camera sets are listed here rather than on the POIs tab, grouped by camera t
 
 **Update now** fetches the latest from OpenStreetMap, about 2 MB, and says how many came. It keeps your switches. It doesn't run while you are navigating, and nothing is fetched unless you press it. If the answer looks wrong, the cameras on the phone stay as they are.
 
-Technical detail: DESIGN.md §6.8.
+**Lufop cameras** are not part of the app. **Get cameras** fetches about 6,600 for Great Britain from free-speed-cam-updates.web2diz.net, which says they are Lufop.net's. The file gives no licence, so they are for your own use. The site is free and asks for a contribution; **Open the site** takes you there.
+
+- None has a direction, so **all of them alert both ways**. Some may be gone or wrong. The card's switch turns them all off.
+- One is used only where neither a camera of your own nor one of OpenStreetMap's is within 75 m and switched on.
+- **Update now** fetches the latest and keeps your switches. The site says it updates monthly.
+
+Technical detail: DESIGN.md §6.8, §6.8a.
 
 ---
 

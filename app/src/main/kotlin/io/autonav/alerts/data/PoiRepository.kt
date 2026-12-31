@@ -94,7 +94,7 @@ class PoiRepository @Inject constructor(
      * hidden by a report, not expired. Chunked at 900 cells because SQLite allows 999 bound variables per statement.
      */
     suspend fun poisInCells(cells: List<Long>): List<PoiEntity> =
-        if (cells.isEmpty()) emptyList() else ownCamerasFirst(oneBridgePerPlace(cells.chunked(900).flatMap { db.pois().inCells(it, System.currentTimeMillis()) }))
+        if (cells.isEmpty()) emptyList() else bestCameras(oneBridgePerPlace(cells.chunked(900).flatMap { db.pois().inCells(it, System.currentTimeMillis()) }))
 
     /** ACTIVE sets by id, for the icon and template resolution of §4.2 and for the backup. */
     suspend fun sets(): Map<Long, PoiSetEntity> = db.poiSets().active().associateBy { it.id }
@@ -130,7 +130,7 @@ class PoiRepository @Inject constructor(
      * A list this version no longer has, its [date] null, goes from the phone.
      */
     suspend fun addSuppliedPoints(date: (SuppliedPoints) -> String? = { it.date() }) = withContext(Dispatchers.IO) {
-        for (list in SuppliedPoints.entries) {
+        for (list in SuppliedPoints.entries.filterNot { it.onPhoneOnly }) {
             val source = if (list == SuppliedPoints.OSM_CAMERAS) PoiSourceType.OSM_CAMERA else if (list.bridges) PoiSourceType.OFFICIAL_BRIDGE else PoiSourceType.LEVEL_CROSSING
             val key = "$SUPPLIED_KEY${list.name}:"
             val stored = db.poiSets().allBySource(source).filter { it.format.startsWith(key) }.associateBy { it.format }
@@ -148,15 +148,15 @@ class PoiRepository @Inject constructor(
         val key = "$SUPPLIED_KEY${list.name}:"
         for (k in kinds) {
             val old = stored[key + k.key]
-            val icon = if (list == SuppliedPoints.OSM_CAMERAS) IconRepository.cameraIconFor(k.key) else if (list.bridges) IconRepository.BRIDGE + k.name else "builtin:${k.sign}"
+            val icon = if (source.isListCamera) IconRepository.cameraIconFor(k.key) else if (list.bridges) IconRepository.BRIDGE + k.name else "builtin:${k.sign}"
             // A set for one limit is said by its type alone (§6.8), as PocketGPSWorld's are.
             val type = k.name.substringBefore(" · ")
             val points = if (type == k.name) k.points else k.points.map { it.copy(categoryCode = k.key.substringBefore('-')) }
             storeImport(
                 ImportResult(points, emptyList(), 0), k.name, source, key + k.key, old?.id,
-                categoryNamer = { type }, version = version, defaultIcon = icon.takeIf { old == null || list == SuppliedPoints.OSM_CAMERAS },
+                categoryNamer = { type }, version = version, defaultIcon = icon.takeIf { old == null || source.isListCamera },
                 // A limit that is new in an update follows its card (§6.8): off only when the user has switched all of that card off.
-                enabledDefault = source != PoiSourceType.OSM_CAMERA || stored.values.filter { isUnknownWay(it) == OsmCameras.isUnknown(k.key) }.let { card -> card.isEmpty() || card.any { it.enabled } },
+                enabledDefault = !source.isListCamera || stored.values.filter { isUnknownWay(it) == OsmCameras.isUnknown(k.key) }.let { card -> card.isEmpty() || card.any { it.enabled } },
             )
         }
         val kept = kinds.mapTo(HashSet()) { key + it.key }
@@ -165,32 +165,33 @@ class PoiRepository @Inject constructor(
     }
 
     /**
-     * OpenStreetMap's cameras as just downloaded (§6.8), in place of those on the phone. Returns what to tell the user. Refused when
-     * far fewer than before came, or far fewer with a direction: that is a fault in the answer, not on the roads.
+     * The cameras of [list], OpenStreetMap's (§6.8) or Lufop's (§6.8a), as just downloaded, in place of those on the phone. Returns
+     * what to tell the user. Refused when far fewer than before came, or far fewer with a direction: a fault in the answer, not on the roads.
      */
-    suspend fun updateOsmCameras(new: OsmCameras.Answer): String = withContext(Dispatchers.IO) {
-        val list = SuppliedPoints.OSM_CAMERAS
-        val stored = db.poiSets().allBySource(PoiSourceType.OSM_CAMERA).associateBy { it.format }
+    suspend fun updateCameras(list: SuppliedPoints, new: OsmCameras.Answer): String = withContext(Dispatchers.IO) {
+        val source = if (list == SuppliedPoints.LUFOP_CAMERAS) PoiSourceType.LUFOP_CAMERA else PoiSourceType.OSM_CAMERA
+        val stored = db.poiSets().allBySource(source).associateBy { it.format }
         val before = stored.values.sumOf { it.poiCount }
         val beforeKnown = stored.values.filterNot(::isUnknownWay).sumOf { it.poiCount }
         val known = new.known
         if (new.count < before * LEAST_KEPT || known < beforeKnown * LEAST_KEPT) {
             return@withContext "Not updated: only ${new.count} cameras came, $known with a direction, where there were $before and $beforeKnown. Try again later."
         }
-        storeSupplied(list, PoiSourceType.OSM_CAMERA, stored, new.kinds, "${new.date}, fetched ${java.time.LocalDate.now()}$ON_PHONE")
+        storeSupplied(list, source, stored, new.kinds, "${new.date}, fetched ${java.time.LocalDate.now()}$ON_PHONE")
         "Updated: ${new.count} cameras, was $before."
     }
 
     /**
-     * [pois] without OpenStreetMap's cameras near one of the user's own that is switched on (§6.8): one camera is told once, and
-     * the user's list's is the one used, as it is. Nothing stored is changed.
+     * [pois] with one list's camera for each place: the user's own first, as it is, then OpenStreetMap's (§6.8), then Lufop's
+     * (§6.8a), so that none is told twice. Only sets switched on are in [pois]. Nothing stored is changed.
      */
-    private suspend fun ownCamerasFirst(pois: List<PoiEntity>): List<PoiEntity> {
-        val sources = db.poiSets().active().associate { it.id to it.source }
-        if (pois.none { sources[it.setId] == PoiSourceType.OSM_CAMERA }) return pois
-        val own = pois.filter { sources[it.setId]?.isOwnCamera == true }
+    private suspend fun bestCameras(pois: List<PoiEntity>): List<PoiEntity> {
+        val ranks = db.poiSets().active().mapNotNull { s -> (if (s.source.isOwnCamera) 0 else if (s.source == PoiSourceType.OSM_CAMERA) 1 else if (s.source == PoiSourceType.LUFOP_CAMERA) 2 else null)?.let { s.id to it } }.toMap()
+        val cameras = pois.filter { it.setId in ranks }
+        if (cameras.none { ranks.getValue(it.setId) > 0 }) return pois
         return pois.filter { p ->
-            sources[p.setId] != PoiSourceType.OSM_CAMERA || own.none { kotlin.math.abs(it.lat - p.lat) < 0.001 && Geo.distanceM(it.lat, it.lon, p.lat, p.lon) < SAME_CAMERA_M }
+            val rank = ranks[p.setId] ?: 0
+            rank == 0 || cameras.none { ranks.getValue(it.setId) < rank && kotlin.math.abs(it.lat - p.lat) < 0.001 && Geo.distanceM(it.lat, it.lon, p.lat, p.lon) < SAME_CAMERA_M }
         }
     }
 

@@ -67,4 +67,14 @@ class AlertTemplateRendererTest {
         assertEquals("Bridge 4 metres, M1 at 30 mph", AlertTemplateRenderer.heightsInWords("Bridge - 4 m, M1 at 30 mph"))
         assertEquals("Lift 20 in 5 miles", AlertTemplateRenderer.heightsInWords("Lift 20 in 5 miles"))
     }
+
+    /** The card has the distance and the limit under its title (DESIGN.md §12.1). */
+    @Test fun theCardsTitleDoesNotRepeatTheLineUnderIt() {
+        assertEquals("Fixed camera ahead", AlertTemplateRenderer.cardTitle("Fixed camera ahead, 30 mph limit"))
+        assertEquals("Fixed camera", AlertTemplateRenderer.cardTitle("Fixed camera, 180 yd"))
+        assertEquals("Fixed camera", AlertTemplateRenderer.cardTitle("Fixed camera, 1.2 km, 50 km/h limit"))
+        assertEquals("PGW Bridge - 13ft 6in ahead", AlertTemplateRenderer.cardTitle("PGW Bridge - 13ft 6in ahead"))
+        assertEquals("Average speed zone, you are over the limit", AlertTemplateRenderer.cardTitle("Average speed zone, 50 mph limit, you are over the limit"))
+        assertEquals("a title is never left empty", "180 yd", AlertTemplateRenderer.cardTitle("180 yd"))
+    }
 }

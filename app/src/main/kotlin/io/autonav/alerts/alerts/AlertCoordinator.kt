@@ -497,8 +497,10 @@ class AlertCoordinator @Inject constructor(
         val ahead = mapbox.roadAhead?.matcher(fix.lat, fix.lon)
         val from = if (ahead != null) "mapbox" else "none"
         eventLog.onChange("alerts.roadAhead", from, EventLog.Channel.ALERT, "Alerts") { "roadAhead $from" }
-        return RouteMatcher { lat, lon ->
-            guidance.routeMatcher.distanceToRouteM(lat, lon) ?: ahead?.distanceToRouteM(lat, lon)
+        return object : RouteMatcher {
+            override fun distanceToRouteM(lat: Double, lon: Double) = guidance.routeMatcher.distanceToRouteM(lat, lon) ?: ahead?.distanceToRouteM(lat, lon)
+            override fun alongRoadM(carLat: Double, carLon: Double, lat: Double, lon: Double, withinM: Double) =
+                guidance.routeMatcher.alongRoadM(carLat, carLon, lat, lon, withinM) ?: ahead?.alongRoadM(carLat, carLon, lat, lon, withinM)
         }
     }
 

@@ -211,7 +211,7 @@ Use Android Auto's **Desktop Head Unit** on a computer.
 
 - `tools/bench.sh` starts the emulator and the head unit.
 - `tools/drive.py` moves the emulator's GPS along real roads.
-- `tools/scenario.sh` runs scripted camera drives. For example, `tools/scenario.sh turn-in` checks that a camera down a side road is silent until you turn in, and prints PASS or FAIL.
+- `tools/scenario.sh` runs scripted camera drives. `tools/scenario.sh one-drive` does several in one. For another example, `tools/scenario.sh turn-in` checks that a camera down a side road is silent until you turn in, and prints PASS or FAIL.
 
 ## 9. How the code is laid out
 
@@ -271,6 +271,8 @@ Traffic signs are Crown copyright.
 **Road tunnels with a height limit:** eight, each at the height the law or its operator gives, and 11 more points from Transport for London's list. Entrances are from OpenStreetMap, © OpenStreetMap contributors, Open Database Licence (DESIGN §6.5c).
 
 **OpenStreetMap's cameras:** 3,421, © OpenStreetMap contributors, in a [file of their own](core/src/main/resources/io/autonav/alerts/core/poi/osm-cameras.txt) under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). They start switched on, and are never mixed with PocketGPSWorld's (DESIGN §6.8).
+
+**Lufop's cameras** are not in this repository or the app: the user can fetch them from a public site that says they are Lufop.net's, with no licence given (DESIGN §6.8a).
 
 **Level crossings:** 1,418 on public roads, from [Network Rail's own list](https://www.data.gov.uk/dataset/level-crossings-data) of 2025-07-20, under the Open Government Licence, fetched by `tools/level-crossings.py` with nothing changed. Another 152 on heritage and narrow gauge railways are from OpenStreetMap, © OpenStreetMap contributors, in a [file of their own](core/src/main/resources/io/autonav/alerts/core/poi/heritage-crossings.txt) under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). No PocketGPSWorld data was used. The icons are the Highway Code's two level crossing signs. Tramways and Northern Ireland's main railway are not in it (DESIGN §6.7).
 

@@ -218,11 +218,12 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
             topMargin = top
         }
         // Always over the road's name, on every screen (owner, 2026-12-31), and clear of an alert beside it.
-        speed.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = surfaceWidth - rowRight + edge; bottomMargin = bottom + tripPx(ROW_DP) + edge / 2 }
+        speed.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = surfaceWidth - rowRight + edge }
         info.updateLayoutParams<FrameLayout.LayoutParams> { leftMargin = left; bottomMargin = bottom }
         rowLeft = left
         // The road's name has what the trip or Mapbox's logo leaves of the row. No room to read it, no name.
         rowEnd = rowRight - edge
+        rowBottom = bottom
         // The trip as it is now, or as long as it gets before it has anything in it.
         val before = if (!routeShown) px(LOGO_DP) else tripWidth.takeIf { it > 0 } ?: px(INFO_DP * TRIP_SCALE)
         val room = rowEnd - (left + before) - edge
@@ -231,8 +232,8 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         roadBox.updateLayoutParams<FrameLayout.LayoutParams> {
             width = room.coerceAtLeast(px(ROAD_MIN_DP * ROAD_SCALE))
             leftMargin = rowEnd - width
-            bottomMargin = bottom
         }
+        lift()
         column.updateLayoutParams<FrameLayout.LayoutParams> { rightMargin = surfaceWidth - host.right; topMargin = columnTop }
         val inStrip = beside && !narrow
         if (strip.isVisible != inStrip) strip.isVisible = inStrip
@@ -247,6 +248,21 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
     private var roadFits = true
     private var rowLeft = 0
     private var rowEnd = 0
+    private var rowBottom = 0
+    private var roadUp = false
+
+    /** The road's name on the row or, for an alert that needs its place, a line [up], the limit and speed always over it (§12.1). */
+    fun raiseRoad(up: Boolean) {
+        if (roadUp == up) return
+        roadUp = up
+        lift()
+    }
+
+    private fun lift() {
+        val line = if (roadUp) tripPx(ROW_DP) + px(EDGE_DP) / 2 else 0
+        speed.updateLayoutParams<FrameLayout.LayoutParams> { bottomMargin = rowBottom + tripPx(ROW_DP) + px(EDGE_DP) / 2 + line }
+        roadBox.updateLayoutParams<FrameLayout.LayoutParams> { bottomMargin = rowBottom + line }
+    }
 
     /** An alert [want] wide by the car at [carX]: beside what is in the bottom row now, from [start] with no trip there. */
     fun rowFor(want: Int, carX: Int, start: Int): BottomRow {
@@ -254,7 +270,7 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         val tripEnd = if (routeShown) { info.measure(any, any); rowLeft + info.measuredWidth } else 0
         val roadStart = if (roadFits && roadShown != null) { roadName.measure(View.MeasureSpec.makeMeasureSpec(roadName.maxWidth, View.MeasureSpec.AT_MOST), any); rowEnd - roadName.measuredWidth } else rowEnd
         val from = if (routeShown) rowLeft else start
-        return BottomRow.of(want, carX, from, maxOf(tripEnd, from), roadStart, rowEnd, px(EDGE_DP))
+        return BottomRow.of(want, carX, from, maxOf(tripEnd, from), roadStart, rowEnd, px(EDGE_DP), px(CAR_DP))
     }
 
     /** The bottom row's height with a gap over it. */
@@ -380,6 +396,8 @@ class MapboxPanels(base: Context, scale: Float, dark: Boolean, imperial: Boolean
         /** Every button's corner as a share of its size: the host's own. */
         private const val CORNER = 0.3f
         private const val ROW_DP = 48
+        /** How far the car's marker reaches from its middle. */
+        private const val CAR_DP = 44
         /** The trip card, the road's name and the speed with its limit, over their first size: owner, 2026-12-31, "15% bigger". */
         private const val ROW_SCALE = 1.15f
         /** The trip and the road's name also take the 16 dp that was kept under the row (owner, 2026-12-31): each that much higher. */

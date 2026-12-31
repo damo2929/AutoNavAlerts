@@ -307,6 +307,14 @@ class PhoneScreensTest {
         runBlocking { rig.db.pois().insert(unknown.copy(id = 0, setId = pgw, categoryId = null, directionType = io.autonav.alerts.core.poi.DirectionType.ONE_WAY, bearing = 90f)) }
         assertFalse(unknown.id in near().map { it.id })
         assertEquals(90f, near().single { it.setId == pgw }.bearing)
+        // Lufop's (§6.8a) is last: only where neither has one switched on.
+        val lufop = set("Lufop Fixed camera · 30 mph", PoiSourceType.LUFOP_CAMERA)
+        runBlocking { rig.db.pois().insert(unknown.copy(id = 0, setId = lufop, categoryId = null)) }
+        assertTrue(near().none { it.setId == lufop })
+        runBlocking { repo.updateSet(repo.sets().getValue(pgw).copy(enabled = false)) }
+        assertTrue("OpenStreetMap's comes before it", near().any { it.id == unknown.id } && near().none { it.setId == lufop })
+        runBlocking { repo.updateSets(osm().map { it.copy(enabled = false) }) }
+        assertEquals("nothing else is at that place", listOf(lufop), near().filter { it.lat == unknown.lat && it.lon == unknown.lon }.map { it.setId })
     }
 
     @Test fun theLevelCrossingsComeWithTheAppAndKeepTheirSwitch() {

@@ -39,6 +39,7 @@ It does not ask for location "all the time".
 - **Mapbox** supplies maps, search, routes and traffic. Its SDK can also send usage statistics, which can include positions, crash and fault reports, and an ID made for your installation. The app has these **turned off** unless you turn them on in **Settings → Mapbox account → Share usage statistics with Mapbox**. See [Mapbox's privacy policy](https://www.mapbox.com/legal/privacy).
 - **PocketGPSWorld** supplies cameras and bridges, if you subscribe. See its own site, [pocketgpsworld.com](https://www.pocketgpsworld.com/).
 - **OpenStreetMap**'s query server, overpass-api.de, supplies its speed cameras, only when you press **Update now** on the Cameras tab. It is asked for the whole of the United Kingdom, never for where you are.
+- **free-speed-cam-updates.web2diz.net** supplies Lufop's speed cameras, only when you press **Get cameras** or **Update now** under Lufop on the Cameras tab. It is asked for one file, the same for everyone.
 - **Android Auto**, made by Google, shows the app in your car. See [Google's privacy policy](https://policies.google.com/privacy).
 
 Each of these also sees your internet address, as any site you connect to does.

@@ -13,10 +13,12 @@ package io.autonav.alerts.core.poi
  * **A list can be missing**: Network Rail's bridges are not in the repository, for want of permission. Take a file out and the
  * next version of the app takes its sets off the phone.
  *
+ * **One is never part of the app**, its file null: the user fetches Lufop's cameras on the phone (§6.8a).
+ *
  * [bridges]: told by the vehicle's height, read from the set's name (§6.5), as the tunnels are. On the Safety tab each
  * list is under its publisher's card, or its [group]'s.
  */
-enum class SuppliedPoints(private val file: String, val publisher: String, val bridges: Boolean = false, val tunnels: Boolean = false, private val group: String = publisher) {
+enum class SuppliedPoints(private val file: String?, val publisher: String, val bridges: Boolean = false, val tunnels: Boolean = false, private val group: String = publisher) {
     NETWORK_RAIL_BRIDGES("network-rail-bridges.txt", "Network Rail", bridges = true),
     HIGHLAND_BRIDGES("highland-bridges.txt", "Highland Council", bridges = true),
     PERTH_BRIDGES("perth-and-kinross-bridges.txt", "Perth & Kinross Council", bridges = true),
@@ -26,10 +28,14 @@ enum class SuppliedPoints(private val file: String, val publisher: String, val b
     LONDON_TUNNELS("london-tunnels.txt", "Transport for London", bridges = true, tunnels = true),
     NETWORK_RAIL("level-crossings.txt", "Network Rail", group = "Network Rail level crossings"),
     HERITAGE("heritage-crossings.txt", "OpenStreetMap", group = "Heritage railways (OpenStreetMap)"),
-    OSM_CAMERAS("osm-cameras.txt", "OpenStreetMap", group = "OpenStreetMap cameras");
+    OSM_CAMERAS("osm-cameras.txt", "OpenStreetMap", group = "OpenStreetMap cameras"),
+    LUFOP_CAMERAS(null, "Lufop.net, says the site", group = "Lufop cameras");
 
     /** The Safety tab's card for the kind with this [key]: a key of "whose/what" says whose itself, as the tunnels come from several. */
     fun card(key: String): String = if ('/' in key) key.substringBefore('/') else group
+
+    /** Fetched on the phone only, so none in the app is not a reason to take it off. */
+    val onPhoneOnly get() = file == null
 
     /** One kind of point: its [key], the set's [name], its road [sign] (an icon of the app's) and where they are. */
     class Kind(val key: String, val name: String, val sign: String, val points: List<ImportRow>)
@@ -52,5 +58,5 @@ enum class SuppliedPoints(private val file: String, val publisher: String, val b
     }.orEmpty()
 
     private fun <T> lines(use: (Sequence<String>) -> T): T? =
-        SuppliedPoints::class.java.getResourceAsStream("/io/autonav/alerts/core/poi/$file")?.bufferedReader()?.useLines(use)
+        file?.let { SuppliedPoints::class.java.getResourceAsStream("/io/autonav/alerts/core/poi/$it") }?.bufferedReader()?.useLines(use)
 }
