@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-31, the Mapbox version, 0.2
+# Checkpoint: 2026-12-31, evening, the Mapbox version, 0.2.1
 
 > Read this first when resuming. It says where the work stands; [DESIGN.md](DESIGN.md) says what the app must do, [TESTING.md](TESTING.md) how to test it, [ISSUES.md](ISSUES.md) what is open.
 > Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.** The code is AI-assisted (Claude).
@@ -6,27 +6,30 @@
 
 ## 1. Where things stand
 
-- **`main` is the Mapbox version.** The owner merged pull request #6 from `mapbox-navigation` on 2026-12-30 (`16a2937`). The Google version it replaced is at `a844f27`; the branch `Old_Googlemaps_SDK_version_runs` (`a844f27`) keeps it.
-- **After that merge**, on `mapbox-navigation`: the logo fix, the map coming back in the live or last direction instead of turning from north (traced, fixed and filmed on `eos-a16`), all the md files brought in line with this version (§3), the md check for the git hooks (AGENTS §3.4), the UK as the map's opening view, bridge heights spoken in words, and `docs/MANUAL.md` with its pictures. It goes to `main` by a new pull request, which is the owner's to merge.
-- **Tests:** 495 in `:core` (4 skipped, they need real files) and 673 in `:app`, all passing.
-- **Released:** 0.2.1-2026-12-31, versionCode 10, on GitHub Releases (owner, 2026-12-31), built from a clean clone at `0c768a9`, so without Network Rail's bridges (ISSUES V17). The APK is 50.48 MB, over the 50 MB rule. The release file was started on the Google emulator, phone and car screen, not driven. It holds everything built after 0.2 (§2 items 6 and 7). Not on Play.
-- **The Play bundle has Network Rail's bridges in it, the GitHub release doesn't** (owner, 2026-12-31: "for the google build include network rail as its a close group of testers"). For internal testing only: a wider Play track needs the permission, or a bundle without them. Both are built from a clean clone at the release's commit; for Play the bridges' file is copied in first.
-- **Before that:** 0.2.0-2026-12-31, versionCode 9, on GitHub Releases; the owner uploads its Play bundle by hand. The release APK is 49.96 MB, right at the 50 MB rule. CHANGELOG has what is new: the car screen laid out again, the final alert's lead time, limits said in good time, no Google left, no location all the time.
+- **0.2.1-2026-12-31, versionCode 10, is out** (owner, 2026-12-31), both builds from a clean clone at `0c768a9`:
+  - **GitHub Releases:** the APK, without Network Rail's bridges. 50.48 MB, over the 50 MB rule (ISSUES V13).
+  - **Google Play, internal testing:** live since that evening, with Network Rail's bridges in it (owner: "for the google build include network rail as its a close group of testers"). A wider Play track needs the permission (ISSUES V17), or a bundle without them. For the next one: clean clone at the release's commit, copy the bridges' file in, `:app:bundleRelease`. The bundle is too big for Claude's Chrome tool (10 MB), so the owner picks the file; Claude can do the rest of the page.
+- **`main` has it all:** the owner merged pull request #8 (`01bd602`). Work goes on in `mapbox-navigation`. The Google version is at `a844f27`, kept by the branch `Old_Googlemaps_SDK_version_runs`.
+- **Don't delete `mapbox-navigation` yet:** Google Play's privacy link points at the copy there. It can be moved to the one on `main` now; the owner does that in the Console.
+- **What is in 0.2.1:** CHANGELOG. §2 items 7 and 8 say how it was checked.
+- **Tests:** 495 in `:core` (4 skipped, they need real files) and 673 in `:app`, all passing at `f8b96bd`; only the version number and md files have changed since.
+- **The release file itself** was started on the Google emulator, phone and car screen, with no crash. All the drives were on the debug build.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
-- **Google Play, in hand:** the internal testing release takes the versionCode 9 bundle. The saved form for location all the time is no longer true: the app stopped asking for it, so never send that form; it should go once versionCode 9 replaces the older bundles. DESIGN §13.3 has what a public test still needs.
+- **Google Play's saved form for location all the time** is no longer true: the app stopped asking for it, so never send that form. DESIGN §13.3 has what a public test still needs.
 - **Never tried:** a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
 
 ## 2. In hand, in this order
 
-1. **The owner's test drive with 0.2**, Diagnostics left on; then its two logs.
-2. **Not run on 0.2, the owner stopped the testing to get the builds (2026-12-31):** the release build itself; `two-cameras` with the final alert at 20 s; `parked-then-go`; `handover`; the 30-to-60 junction where a limit was said twice (fixed, unit-tested only); saved zoom on two head units; the no-shake burst; the last fixes to the car screen (the alert's picture by night, no road name in the narrowest view, bigger buttons on a big screen). Seen before that at 800×480, the MG's size and 1080p: the new layout, day and night, with and without the music card.
+1. **The owner's first run of 0.2.1 on a real phone, then in the car**, Diagnostics left on; then its two logs.
+2. **Still not run:** `handover`; `two-cameras` with the final alert at 20 s, and muted; a camera both PocketGPSWorld and OpenStreetMap have (TESTING OC2); an update asked for with a route running (OC3); the 30-to-60 junction where a limit was said twice (unit-tested only); saved zoom on two head units; the no-shake burst. `parked-then-go` ran only in `ScenarioDrivesTest`.
 3. **The manual's pictures** of the car's map, the More menu, route options and the Alerts settings show the screens before 0.2: take them again.
-4. **More unit tests**: `GuidanceController`, `RoadAheadFeed`, `MapboxLocationFeed` and `MainActivity` have few or none. The phone screens and `NavSession` have theirs since 2026-12-31.
-5. **Carry on testing on /e/OS 16** (§4).
-6. **Built after 0.2, not released** (2026-12-31): charging zones with their own tab, the PocketGPSWorld login on Settings, and the bridge download taken from the form's reply (DESIGN §6.5 step 3, §6.6). A zone has not been driven past in a car yet (ISSUES V15). The manual's phone pictures show five tabs: take them again with item 3. Since then: each route on the preview names the charging zones it goes through (DESIGN §6.6), seen on the head unit for Bath, Birmingham, Edinburgh and Sheffield; the reroute's own words only unit-tested. Seven zones are our own, built only from government data (`tools/zone-outlines.py`), and with their official signs; PocketGPSWorld's zones are no longer downloaded and are removed from phones that had them; an electric car is told only of a congestion charge, and that charge is red on the card. Later the same day: every bridge has the height limit sign (§6.5b), the Bridges tab is Safety, and the level crossings of Network Rail and heritage railways are on it (§6.7), with five official low bridge lists, used over PocketGPSWorld's (§6.5b; Network Rail's: **their file is git-ignored, no permission yet: ask the owner before a push or release with it**), seen on the emulator. With no route, nothing on another road alerts before the turn onto it (§19.6a), driven at Burneside.
-7. **Built the same day, after that, not released:** road tunnels with a height limit, grouped by source (DESIGN §6.5c); every height in the driver's unit (§6.5a); OpenStreetMap's cameras, on from the start, with **Update now** (§6.8). Ten scripted drives past bridges and tunnels alerted as they should. Then Lufop's cameras, which the user fetches (§6.8a); the bottom row on one line on big screens (§12.1); and the final alert measured along the road (§11.1). Driven past OpenStreetMap's and Lufop's cameras both ways, and both lists fetched for real. **Not done:** the same with PocketGPSWorld's on (TESTING OC2), and an update asked for with a route running (OC3). Two official camera lists were tried and taken out again, and other UK-wide lists were looked at (§6.9).
-8. **Network Rail's bridges go to the Play internal testers, and nowhere public**, until there is permission (owner, 2026-12-31; ISSUES V17). Their file is ignored by git, so a build from a fresh clone is without them.
+4. **The size of the app** (ISSUES V13): find what to trim, or ask the owner to change the rule.
+5. **More unit tests**: `GuidanceController`, `RoadAheadFeed`, `MapboxLocationFeed` and `MainActivity` have few or none. The phone screens and `NavSession` have theirs since 2026-12-31.
+6. **Carry on testing on /e/OS 16** (§4).
+7. **In 0.2.1, how it was checked:** charging zones with their own tab, the PocketGPSWorld login on Settings, and the bridge download taken from the form's reply (DESIGN §6.5 step 3, §6.6). A zone has not been driven past in a car yet (ISSUES V15). The manual's phone pictures show five tabs: take them again with item 3. Since then: each route on the preview names the charging zones it goes through (DESIGN §6.6), seen on the head unit for Bath, Birmingham, Edinburgh and Sheffield; the reroute's own words only unit-tested. Seven zones are our own, built only from government data (`tools/zone-outlines.py`), and with their official signs; PocketGPSWorld's zones are no longer downloaded and are removed from phones that had them; an electric car is told only of a congestion charge, and that charge is red on the card. Later the same day: every bridge has the height limit sign (§6.5b), the Bridges tab is Safety, and the level crossings of Network Rail and heritage railways are on it (§6.7), with five official low bridge lists, used over PocketGPSWorld's (§6.5b; Network Rail's: their file is git-ignored, item 9), seen on the emulator. With no route, nothing on another road alerts before the turn onto it (§19.6a), driven at Burneside.
+8. **In 0.2.1, built later that day:** road tunnels with a height limit, grouped by source (DESIGN §6.5c); every height in the driver's unit (§6.5a); OpenStreetMap's cameras, on from the start, with **Update now** (§6.8). Ten scripted drives past bridges and tunnels alerted as they should. Then Lufop's cameras, which the user fetches (§6.8a); the bottom row on one line on big screens (§12.1); and the final alert measured along the road (§11.1). Driven past OpenStreetMap's and Lufop's cameras both ways, and both lists fetched for real. **Not done:** the same with PocketGPSWorld's on (TESTING OC2), and an update asked for with a route running (OC3). Two official camera lists were tried and taken out again, and other UK-wide lists were looked at (§6.9).
+9. **Network Rail's bridges go to the Play internal testers, and nowhere public**, until there is permission (owner, 2026-12-31; ISSUES V17). Their file is ignored by git, so a build from a fresh clone is without them.
 
 ## 3. The documents: what is true and what isn't
 
@@ -112,11 +115,11 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 
 ## 6. The bench
 
-| Emulator | Port | State on 2026-12-30 |
+| Emulator | Port | State on 2026-12-31 |
 |---|---|---|
-| `eos-a16` | 5562 | **Running, the one in use.** /e/OS 16 with Android Auto 18.3 and the car screen (TESTING §3.2). Both logins saved, real cameras downloaded. Root debugging on |
+| `eos-a16` | 5562 | Stopped. /e/OS 16 with Android Auto 18.3 and the car screen (TESTING §3.2). Both logins saved, real cameras downloaded. Root debugging on |
 | `eos-a15`, `eos-a14` | 5560, 5556 | Stopped. /e/OS, phone app only: no car screen, no logins |
-| `auto-bench` | 5554 | Stopped. Google Android 16 with Android Auto. Both logins saved, real cameras downloaded |
+| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the public release build on it: no bench hooks, no `run-as`.** Before any scripted drive put the debug build back: build it, then `BENCH_SERIAL=emulator-5554 tools/bench.sh reload bench`. OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
 
 - **`eos-a16` must be started with `-writable-system`**, or Android Auto's translator is not there:
   `emulator -avd eos-a16 -port 5562 -cores 3 -gpu host -feature -Vulkan -no-snapshot -writable-system -timezone Europe/London`
@@ -125,7 +128,8 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 - The copy from before Android Auto went on is `~/.android/avd/eos-a16-backup-2026-12-30.avd.saved`.
 - **Name the emulator when several run:** `BENCH_SERIAL=emulator-5562 tools/bench.sh …`, `ANDROID_SERIAL=…` for `tools/scenario.sh`, `--serial` for `tools/drive.py`.
 - **Builds:** /e/OS needs `-PbenchX86`; `auto-bench` takes the ordinary build. `bench.sh reload` and `install` put on whatever was built last.
-- **Scripted drives need an empty camera database.** Move `databases/poi.db*` aside in the app's own folder first and back afterwards, or the real cameras alert too.
+- **Several scenarios in one drive:** `tools/scenario.sh one-drive`, about 4 minutes, marks itself; the alert rules alone, in a second: `./gradlew :core:test --tests "*ScenarioDrivesTest*"`. Try these before the single scenarios (owner, 2026-12-31).
+- **Scripted drives need an empty camera database.** Switch the other camera sets off on the phone's Cameras tab and back on afterwards, or move `databases/poi.db*` aside in the app's own folder first and back afterwards, or the real cameras alert too.
 - **Left over:** one or two test camera reports may still be in Reports on `eos-a16`: discard them, never send. About 2.2 GB of temporary images on `eos-a14` and 2 GB on `eos-a16`, in `/data/local/tmp`. Harmless.
 - `events.mapbox.com` is blocked on the bench's network, so no traffic report can leave it.
 - **The PC:** JDK 21 in `~/.local/jdk` (not on the path), Android SDK in `~/Android/Sdk`. 3 cores an emulator. `-gpu host` needs `-feature -Vulkan`: with Vulkan it crashes in AMD's Mesa driver.
@@ -138,7 +142,7 @@ export JAVA_HOME=~/.local/jdk/jdk-21.0.12.1+1
 ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug -PbenchX86
 ```
 1. Read §2 and carry on from the first item not done.
-2. Start `eos-a16` (§6), then `BENCH_SERIAL=emulator-5562 tools/bench.sh car bench`.
+2. Use `auto-bench` (§6): `BENCH_SERIAL=emulator-5554 tools/bench.sh reload bench`, or `car bench` when the head unit is down. For /e/OS, start `eos-a16` as §6 says.
 3. **A new clone needs the git hooks again:** `pre-commit`, `commit-msg` and `pre-push` in `.git/hooks` refuse a Mapbox token. They are not in the repo. The first two also call the md check: `python3 tools/check-docs.py --staged` and `python3 tools/check-docs.py --message "$1"`.
 4. A new PC needs the signing key: DESIGN §13.3.
 
@@ -154,7 +158,7 @@ export JAVA_HOME=~/.local/jdk/jdk-21.0.12.1+1
 | Our map as the small half | Android Auto keeps the first tap to enlarge it (ISSUES L9) |
 | Mapbox views | The logo takes new margins without asking for a layout; `coordinateBoundsForRect` is wrong on a turned map (DESIGN §19.5) |
 | Contracts between parts of the code | `AlertCoordinator`'s public members, `PoiMarkerLayer`'s constructor and `NavTts.speak(…)`: add, don't rename |
-| Forum | Thread t=100497 on PocketGPSWorld. Its pictures are `docs/images/mapbox-1…8` on the branch **`mapbox-navigation`**: don't delete that branch or rename them, or the post loses them. They show the dark buttons from before 2026-12-30's change |
+| Forum | Thread t=100497 on PocketGPSWorld. Its pictures are `docs/images/mapbox-1…8` on the branch **`mapbox-navigation`**: don't delete that branch or rename them, or the post loses them. They show the dark buttons from before 2026-12-30's change. **Pictures of 0.2.1** are `docs/images/release-0.2.1-1…4`, for post 651825, under the same rule: made-up cameras on the A170, OpenStreetMap's on the Sheffield preview, none of PocketGPSWorld's data or Network Rail's bridges |
 
 ## 9. Commits of this version
 
