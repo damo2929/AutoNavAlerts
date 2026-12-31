@@ -85,12 +85,16 @@ import io.autonav.alerts.core.alerts.Units
 import io.autonav.alerts.core.poi.BridgeHeight
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.pgw.PgwConfig
-import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.poi.SpeedUnit
 import io.autonav.alerts.core.poi.importers.CsvImporter
 import io.autonav.alerts.core.poi.importers.CsvProfile
+import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.CameraReportEntity
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import io.autonav.alerts.data.OsmCameraWorker
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.shownIn
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.ReportKind
 import io.autonav.alerts.data.ReportStatus
@@ -118,6 +122,7 @@ import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.settings.AppSettings
 import io.autonav.alerts.settings.CameraIconStyle
 import io.autonav.alerts.settings.PgwState
+import io.autonav.alerts.settings.PoiDownloadState
 import io.autonav.alerts.settings.SettingsBackup
 import io.autonav.alerts.settings.SpeedSource
 import io.autonav.alerts.nav.routeChoices
@@ -134,10 +139,10 @@ import io.autonav.alerts.nav.withRoute
 //                  → SetEditor (StageEditor, TemplateField; validate)
 //                                                      DESIGN.md §13 items 3 to 7; docs/SETTINGS.md §3
 //   Cameras tab    CameraDbScreen: database, CameraSets
-//                  (CameraGroup, cameraGroups, speedOrder) → SetCard / SetEditor, manual import
+//                  (SetGroup, cameraGroups, speedOrder) → SetCard / SetEditor, manual import
 //                                                      DESIGN.md §13 item 8; docs/SETTINGS.md §4
-//   Bridges tab    BridgesScreen → PoiDownloadRows, SetCard   DESIGN.md §6.5; docs/SETTINGS.md §4a
-//   Zones tab      ZonesScreen → PoiDownloadRows, SetCard     DESIGN.md §6.6; docs/SETTINGS.md §4b
+//   Safety tab     SafetyScreen → PoiDownloadRows, SetCard   DESIGN.md §6.5; docs/SETTINGS.md §4a
+//   Zones tab      ZonesScreen → SetCard                      DESIGN.md §6.6; docs/SETTINGS.md §4b
 //   Reports tab    ReportsScreen → ReportCard (compass)   DESIGN.md §8.5, §13 item 2; docs/SETTINGS.md §5
 //   Settings tab   SettingsScreen:
 //                    SetupSections (MapboxAccountSection; PermState, PermLine,
@@ -323,8 +328,8 @@ private fun MapboxAccountSection(activity: Activity, deps: PhoneDeps, onChanged:
 }
 
 /**
- * The user's own PocketGPSWorld login (DESIGN.md §6.1, §13 item 8; docs/SETTINGS.md §2), for the cameras, the low bridges
- * and the charging zones; on the Settings tab since 2026-12-31 (owner). Hard rule 6: no built-in account, and what is
+ * The user's own PocketGPSWorld login (DESIGN.md §6.1, §13 item 8; docs/SETTINGS.md §2), for the cameras and the low
+ * bridges; on the Settings tab since 2026-12-31 (owner). Hard rule 6: no built-in account, and what is
  * downloaded with it stays on this phone.
  */
 @Composable
@@ -336,7 +341,7 @@ private fun PgwLoginSection(deps: PhoneDeps) {
     // What the last login press did, and whether it worked: a refused login is an error, never a "✓" line.
     var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     Section("PocketGPSWorld login") {
-        Help("For the cameras, low bridges and charging zones. Uses your own subscription. The data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
+        Help("For the cameras and low bridges. Uses your own subscription. The data stays on this phone and is never shared or backed up; the login is included if you save a settings backup.")
         if (hasLogin) Text("Login saved.") else {
             OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true,
@@ -458,15 +463,15 @@ fun PoiSetsScreen(deps: PhoneDeps) {
 }
 
 /**
- * The Bridges tab (DESIGN.md §6.5; docs/SETTINGS.md §4a): PocketGPSWorld's low bridges, one set per
+ * The Safety tab (Bridges until 2026-12-31, owner; DESIGN.md §6.5; docs/SETTINGS.md §4a): PocketGPSWorld's low bridges, one set per
  * signed height. Shows
  * the vehicle the alerts are judged against (set in Settings → Low bridges), the installed and site
  * versions with the last result, the **Download low bridges** button (skips when already up to date; refused while
- * navigating, by `PgwPoiWorker`) and the bridge sets lowest first, each a [SetCard] like the other tabs. Uses the
+ * navigating, by `PgwBridgeWorker`) the bridge sets, official ones first, each lowest first, and above them the level crossings (§6.7), each a [SetCard] like the other tabs. Uses the
  * PocketGPSWorld login from the Settings tab (hard rule 6: the member's own; the data stays on this phone).
  */
 @Composable
-fun BridgesScreen(deps: PhoneDeps) {
+fun SafetyScreen(deps: PhoneDeps) {
     val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
     val state by deps.settings.pgwState.collectAsState(initial = PgwState())
     val settings by deps.settings.settings.collectAsState(initial = AppSettings())
@@ -476,8 +481,43 @@ fun BridgesScreen(deps: PhoneDeps) {
     val vehicle = settings.vehicleHeightCm.takeIf { it > 0 }
     val alerting = bridges.count { BridgeHeight.alerts(BridgeHeight.parseCm(it.name), vehicle, settings.bridgeMarginCm) }
 
+    var expanded by remember { mutableStateOf(setOf<String>()) }
+    val (tunnels, low) = bridges.partition { deps.pois.suppliedList(it)?.tunnels == true }.let { (t, b) -> safetyGroups(t, deps.pois::suppliedList) to safetyGroups(b, deps.pois::suppliedList) }
+
     SetListHost(deps) { list ->
+        // One card for each list, its sets under it once tapped (owner, 2026-12-31: "group them in the safety page").
+        fun androidx.compose.foundation.lazy.LazyListScope.groups(all: List<SetGroup>, what: String, kinds: String) = all.forEach { g ->
+            // One publisher can have a card under two headings.
+            val id = "$what ${g.name}"
+            val open = id in expanded
+            item(key = id) {
+                val first = g.sets.first()
+                val icon = if (first.source.isBridge) IconRepository.BRIDGE else first.defaultIconId
+                val date = if (first.source.comesWithApp) first.version?.let { "\n${it.substringBefore(" · ")}" }.orEmpty() else ""
+                GroupCard(deps, g, icon, "%,d %s · %d %s%s".format(g.points, what, g.sets.size, if (g.sets.size == 1) kinds.dropLast(1) else kinds, date), open) { expanded = if (open) expanded - id else expanded + id }
+            }
+            if (open) items(g.sets, key = { it.id }) { set ->
+                Column(Modifier.padding(start = 16.dp)) { SetCard(deps, set, onEdit = { list.editing = set }, onDelete = { if (!set.source.comesWithApp) list.confirmDelete = set }) }
+            }
+        }
         LazyColumn {
+            // The level crossings, part of the app (§6.7); first, as the bridges can be over a hundred cards.
+            item {
+                Text("Level crossings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                Section("On public roads") {
+                    Help("NR: Network Rail's own list. OSM: heritage railways, from OpenStreetMap, which volunteers make, so some may be missing or wrong. Part of the app: nothing to download.")
+                    Help(NO_CROSSINGS, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            groups(safetyGroups(sets.filter { it.source == PoiSourceType.LEVEL_CROSSING }.sortedBy { it.name }, deps.pois::suppliedList), "crossings", "kinds")
+            item {
+                Text("Tunnels", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
+                Section("Road tunnels with a height limit") {
+                    Help("Each at the height the law or its operator gives, for the way you are going. TfL Tunnel: London's others, which have a range. They alert by your vehicle's height, as low bridges do. Part of the app: nothing to download.")
+                    Help("The Clyde Tunnel isn't here, as no official height was found. Always go by the sign.", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            groups(tunnels, "entrances", "heights")
             item {
                 Text("Low bridges", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
                 if (!hasLogin) LoginNeeded()
@@ -485,72 +525,77 @@ fun BridgesScreen(deps: PhoneDeps) {
                     if (vehicle == null) Help("No vehicle height set, so no bridge alerts. Set it in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
                     else Text("${heightText(vehicle, settings.heightIn)} + ${marginText(settings.bridgeMarginCm, settings.heightIn)} safety height")
                     if (vehicle != null && settings.vehicles.needsHeight) Help("Your last vehicle is new. Check its height in Settings → Low bridges.", color = MaterialTheme.colorScheme.primary)
-                    if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge heights alert for your vehicle; the rest show on the map only.")
+                    if (bridges.isNotEmpty()) Help("$alerting of ${bridges.size} bridge and tunnel heights alert for your vehicle; the rest show on the map only.")
+                }
+                if (bridges.any { it.source.comesWithApp }) Section("Official lists") {
+                    Help("Part of the app: nothing to download. NR is Network Rail, TfL Transport for London, NI Northern Ireland's Department for Infrastructure, and Highland and Perth their councils. They are used instead of PocketGPSWorld's where they give a bridge's height.")
+                    Help("They may be out of date. Always go by the sign at the bridge.", color = MaterialTheme.colorScheme.primary)
                 }
                 Section("PocketGPSWorld") {
                     Help("One set per signed height.")
-                    PoiDownloadRows(deps, PgwPois.LOW_BRIDGES, state, hasLogin, df)
+                    BridgeDownloadRows(deps, state.bridges, hasLogin, df)
                 }
                 list.message?.let { Ok(it, Modifier.padding(16.dp)) }
                 if (bridges.isEmpty()) Text("No low bridges yet. Use Download low bridges.", Modifier.padding(16.dp))
             }
-            items(bridges, key = { it.id }) { set ->
-                SetCard(deps, set, onEdit = { list.editing = set }, onDelete = { list.confirmDelete = set })
-            }
+            groups(low, "bridges", "heights")
         }
     }
 }
 
 /**
- * The Zones tab (DESIGN.md §6.6; docs/SETTINGS.md §4b; owner, 2026-12-31: "on there own tab"): PocketGPSWorld's clean air
- * zones, low emission zones and London Congestion Charge, one [SetCard] each with its switch, and their **Download
- * charging zones** button (as the bridges', [PoiDownloadRows]).
+ * The Zones tab (DESIGN.md §6.6; docs/SETTINGS.md §4b; owner, 2026-12-31: "on there own tab"): the charging zones that come
+ * with the app, one [SetCard] each with who published it and its switch. Nothing to download, and no PocketGPSWorld data.
  */
 @Composable
 fun ZonesScreen(deps: PhoneDeps) {
     val sets by deps.pois.activeSets.collectAsState(initial = emptyList())
-    val state by deps.settings.pgwState.collectAsState(initial = PgwState())
-    val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
-    val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    val zones = sets.filter { it.source == PoiSourceType.PGW_ZONE }.sortedBy { it.name }
+    val settings by deps.settings.settings.collectAsState(initial = AppSettings())
+    val carFuel by deps.carData.fuel.collectAsState()
+    val zones = sets.filter { it.source == PoiSourceType.OFFICIAL_ZONE }.sortedBy { it.name }
     SetListHost(deps) { list ->
         LazyColumn {
             item {
                 Text("Charging zones", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(16.dp))
-                if (!hasLogin) LoginNeeded()
-                Section("PocketGPSWorld") {
-                    Help("Clean air zones, low emission zones and the London Congestion Charge. One warning as you come up to each.")
+                Section("Official outlines") {
+                    Help("Published by Transport for London and the councils, and part of the app: nothing to download. One warning as you come up to each.")
+                    if (CarDataSource.fuel(settings, carFuel) == FuelType.ELECTRIC) Help("Your car is electric, so only a congestion charge alerts.", color = MaterialTheme.colorScheme.primary)
                     Help(NO_ULEZ, color = MaterialTheme.colorScheme.primary)
-                    PoiDownloadRows(deps, PgwPois.CHARGING_ZONES, state, hasLogin, df)
                 }
                 list.message?.let { Ok(it, Modifier.padding(16.dp)) }
-                if (zones.isEmpty()) Text("No charging zones yet. Use Download charging zones.", Modifier.padding(16.dp))
             }
             items(zones, key = { it.id }) { set ->
-                SetCard(deps, set, onEdit = { list.editing = set }, onDelete = { list.confirmDelete = set })
+                SetCard(deps, set, onEdit = { list.editing = set }, onDelete = {})
             }
         }
     }
 }
 
-/** Said wherever the charging zones are offered (DESIGN.md §6.6): no warning in London must not read as no charge. */
-private const val NO_ULEZ = "PocketGPSWorld has no file for London's ULEZ or its Low Emission Zone, so there is no warning for those."
+/** Said where the charging zones are listed (DESIGN.md §6.6): no warning must not read as no charge. */
+private const val NO_ULEZ = "There is no warning for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth."
 
-/** One POI-database download on the Bridges or Zones tab (DESIGN.md §6.5, §6.6): the versions, the last result and the **Download** button. */
+/** Said where the level crossings are listed (DESIGN.md §6.7): no warning must not read as no crossing. */
+private const val NO_CROSSINGS = "There is no warning for tramways, nor for Northern Ireland's main railway."
+
+/** The POI-database download on the Safety tab (DESIGN.md §6.5): the versions, the last result and the **Download** button. */
 @Composable
-private fun PoiDownloadRows(deps: PhoneDeps, pois: PgwPois, all: PgwState, hasLogin: Boolean, df: DateFormat) {
-    val state = all.of(pois)
+private fun BridgeDownloadRows(deps: PhoneDeps, state: PoiDownloadState, hasLogin: Boolean, df: DateFormat) {
     Text("Installed: ${state.installed ?: "none"}")
     state.site?.let { Help("On the site when last checked: $it") }
     if (state.lastMs > 0) Help("Last download: ${df.format(Date(state.lastMs))}")
     state.result?.let { Help(it) }
-    Button(enabled = hasLogin, onClick = { deps.scheduler.poisNow(pois, force = false) }) { Text("Download ${pois.noun}") }
+    Button(enabled = hasLogin, onClick = { deps.scheduler.bridgesNow(force = false) }) { Text("Download low bridges") }
     Help("From PocketGPSWorld, with your login. It stays on this phone. Not while navigating. Force re-download is in Settings.")
 }
 
-/** The low-bridge sets, lowest height first and "Unknown Height" last (DESIGN.md §6.5). Internal for `PhoneHelpersTest`. */
+/** [sets] by whose list they are from, in the order they come: Network Rail's before the smaller official ones, PocketGPSWorld's last. Internal for `PhoneHelpersTest`. */
+internal fun safetyGroups(sets: List<PoiSetEntity>, listOf: (PoiSetEntity) -> io.autonav.alerts.core.poi.SuppliedPoints?): List<SetGroup> =
+    sets.sortedBy { listOf(it)?.ordinal ?: Int.MAX_VALUE }.groupBy { listOf(it)?.card(it.format.substringAfterLast(':')) ?: "PocketGPSWorld" }
+        .map { (name, members) -> SetGroup(name, members) }
+
+/** The low-bridge sets, the official ones (§6.5b) before PocketGPSWorld's, each lowest height first and "Unknown Height" last (DESIGN.md §6.5). Internal for `PhoneHelpersTest`. */
 internal fun bridgeSets(sets: List<PoiSetEntity>): List<PoiSetEntity> =
-    sets.filter { it.source == PoiSourceType.PGW_BRIDGE }.sortedWith(compareBy({ BridgeHeight.parseCm(it.name) ?: Int.MAX_VALUE }, { it.name }))
+    sets.filter { it.source.isBridge }.sortedWith(compareBy({ !it.source.comesWithApp }, { if (it.source.comesWithApp) it.format.split(':').getOrNull(1) else null }, { BridgeHeight.parseCm(it.name) ?: Int.MAX_VALUE }, { it.name }))
 
 /** A height in the user's units: "3.96 m", or "13ft 0in" (DESIGN.md §6.5). */
 internal fun heightText(cm: Int, units: Units): String =
@@ -576,7 +621,7 @@ internal fun heightCmFromMetres(metres: String): Int? =
 /**
  * Settings → Low bridges (DESIGN.md §6.5; docs/SETTINGS.md): the vehicle height in the user's units
  * (feet and inches, or metres; Clear sets none, so no bridge alerts), the safety height slider (0 to 1 m), and
- * **Force re-download low bridges** (whatever the site's version; refused while navigating by `PgwPoiWorker`).
+ * **Force re-download low bridges** (whatever the site's version; refused while navigating by `PgwBridgeWorker`).
  */
 @Composable
 private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
@@ -630,7 +675,7 @@ private fun VehicleSection(deps: PhoneDeps, s: AppSettings, set: ((AppSettings) 
         valueRange = BridgeHeight.MARGIN_RANGE_CM.first.toFloat()..BridgeHeight.MARGIN_RANGE_CM.last.toFloat(),
     )
     Help("Low bridges alert when they are no higher than your vehicle plus this. 0 to 1 m.")
-    OutlinedButton(enabled = hasLogin, onClick = { deps.scheduler.poisNow(PgwPois.LOW_BRIDGES, force = true) }) { Text("Force re-download low bridges") }
+    OutlinedButton(enabled = hasLogin, onClick = { deps.scheduler.bridgesNow(force = true) }) { Text("Force re-download low bridges") }
     Help("Downloads the low bridges again whatever the version. Not while navigating.")
 }
 
@@ -657,6 +702,10 @@ private fun SetListHost(deps: PhoneDeps, content: @Composable (SetListState) -> 
 /** A set's card: tap to edit, switch to turn it on or off, swipe left to delete (springs back until confirmed). */
 @Composable
 private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val official = deps.pois.officialZone(set)
+    val supplied = deps.pois.suppliedList(set)
+    val settings by deps.settings.settings.collectAsState(initial = AppSettings())
+    val shown = set.shownIn(settings.heightIn)
     val scope = rememberCoroutineScope()
     val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState()
     LaunchedEffect(swipe.currentValue) {
@@ -667,6 +716,8 @@ private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDe
     androidx.compose.material3.SwipeToDismissBox(
         state = swipe,
         enableDismissFromStartToEnd = false,
+        // An official zone or crossing comes with the app (§6.6, §6.7): it can be switched off, not deleted.
+        enableDismissFromEndToStart = !set.source.comesWithApp,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         backgroundContent = {
             Row(
@@ -680,8 +731,10 @@ private fun SetCard(deps: PhoneDeps, set: PoiSetEntity, onEdit: () -> Unit, onDe
         },
     ) {
         IconRowCard(
-            { px -> deps.icons.bitmap(set.defaultIconId, px).asImageBitmap() }, set.name,
-            "${set.poiCount} POIs · ${set.source.name.lowercase().replace('_', ' ')}" + (set.version?.let { " · v$it" } ?: ""),
+            { px -> deps.icons.bitmap(shown.defaultIconId, px).asImageBitmap() }, shown.name,
+            if (official != null) "Official outline · ${official.publisher}" + (official.edited?.let { " · $it" } ?: "")
+            else if (supplied != null) "${set.poiCount} ${if (set.source == PoiSourceType.OSM_CAMERA) "cameras" else if (supplied.bridges) "bridges" else "crossings"} · ${supplied.publisher}, ${set.version?.substringBefore(" · ")}"
+            else "${set.poiCount} POIs · ${set.source.name.lowercase().replace('_', ' ')}" + (set.version?.let { " · v$it" } ?: ""),
             Modifier.fillMaxWidth(), onClick = onEdit,
         ) {
             Switch(checked = set.enabled, onCheckedChange = { on -> scope.launch { deps.pois.updateSet(set.copy(enabled = on)) } })
@@ -863,7 +916,7 @@ private fun SetEditor(deps: PhoneDeps, initial: PoiSetEntity, onDone: () -> Unit
             Button(enabled = error == null && set.name.isNotBlank(), onClick = {
                 scope.launch { deps.pois.updateSet(set); onDone() }
             }) { Text("Save") }
-            OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete set") }
+            if (!set.source.comesWithApp) OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete set") }
         }
         Spacer(Modifier.height(32.dp))
     }
@@ -985,27 +1038,47 @@ fun CameraDbScreen(deps: PhoneDeps) {
     }
 }
 
-/** One camera type's sets, batched together on the Cameras tab (DESIGN.md §13). */
-internal data class CameraGroup(val name: String, val sets: List<PoiSetEntity>) {
-    val cameras get() = sets.sumOf { it.poiCount }
+/** Sets shown under one card: a camera type's on the Cameras tab (DESIGN.md §13), a list's on the Safety tab (§6.5b). */
+internal data class SetGroup(val name: String, val sets: List<PoiSetEntity>) {
+    val points get() = sets.sumOf { it.poiCount }
     val anyOn get() = sets.any { it.enabled }
 }
 
 /**
  * Camera sets (PGW, pending and My reports) grouped by type: the part of the name before " · ",
- * so the OV2 download's per-speed sets share one group. Pending sites come last, then My reports. Internal for `PhoneHelpersTest`.
+ * so the OV2 download's per-speed sets share one group. Pending sites come last, then My reports, then
+ * OpenStreetMap's by type and limit in a group of their own, and those with no direction in another (§6.8). Internal for `PhoneHelpersTest`.
  */
-internal fun cameraGroups(sets: List<PoiSetEntity>): List<CameraGroup> {
-    val order = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT)
+internal fun cameraGroups(sets: List<PoiSetEntity>): List<SetGroup> {
+    val order = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.OSM_CAMERA)
     return sets.filter { it.source in order }
-        .groupBy { it.name.substringBefore(" · ") }
-        .map { (name, members) -> CameraGroup(name, members.sortedWith(compareBy({ speedOrder(it.name) }, { it.name }))) }
+        .groupBy {
+            if (it.source != PoiSourceType.OSM_CAMERA) it.name.substringBefore(" · ")
+            else if (io.autonav.alerts.core.poi.OsmCameras.isUnknown(it.format.substringAfterLast(':'))) OSM_UNKNOWN else io.autonav.alerts.core.poi.SuppliedPoints.OSM_CAMERAS.card("")
+        }
+        .map { (name, members) -> SetGroup(name, members.sortedWith(compareBy({ if (it.source == PoiSourceType.OSM_CAMERA) it.name.substringBefore(" · ") else "" }, { speedOrder(it.name) }, { it.name }))) }
         .sortedWith(compareBy({ order.indexOf(it.sets.first().source) }, { it.name }))
 }
+
+/** The card of OpenStreetMap's cameras that alert both ways for want of a direction (DESIGN.md §6.8), so that one switch is for them all. */
+private const val OSM_UNKNOWN = "OpenStreetMap cameras, direction not known"
 
 /** Sorts "· 20 mph" before "· 100 mph"; sets without a number keep name order after them. */
 internal fun speedOrder(name: String): Int =
     Regex("""· (\d+)""").find(name)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+
+/** A group's card: its icon, name and [about], an arrow, and a switch that is on while any set in it is, and turns them all. Tapped, it opens or closes. */
+@Composable
+private fun GroupCard(deps: PhoneDeps, g: SetGroup, icon: String, about: String, open: Boolean, onToggle: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    IconRowCard(
+        { px -> deps.icons.bitmap(icon, px).asImageBitmap() }, g.name, about,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), onClick = onToggle,
+    ) {
+        Text(if (open) "▲" else "▼", Modifier.padding(end = 8.dp))
+        Switch(checked = g.anyOn, onCheckedChange = { on -> scope.launch { deps.pois.updateSets(g.sets.map { it.copy(enabled = on) }) } })
+    }
+}
 
 /**
  * The camera-set groups on the Cameras tab (DESIGN.md §13 item 8; docs/SETTINGS.md §4.1): a
@@ -1014,38 +1087,52 @@ internal fun speedOrder(name: String): Int =
  */
 @Composable
 private fun CameraSets(
-    deps: PhoneDeps, groups: List<CameraGroup>, message: String?,
+    deps: PhoneDeps, groups: List<SetGroup>, message: String?,
     onEdit: (PoiSetEntity) -> Unit, onDelete: (PoiSetEntity) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(setOf<String>()) }
-    val total = groups.sumOf { it.cameras }
-    val setCount = groups.sumOf { it.sets.size }
+    val own = groups.filterNot { it.sets.first().source == PoiSourceType.OSM_CAMERA }
+    val total = own.sumOf { it.points }
+    val setCount = own.sumOf { it.sets.size }
     Text("Camera sets", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
     Help(
-        if (groups.isEmpty()) "None yet. Log in and press Sync now, or use Import file below."
+        if (own.isEmpty()) "None of your own yet. Log in and press Sync now, use Import file below, or switch on OpenStreetMap's."
         else "%,d cameras in %d %s. Tap a type to see its sets.".format(total, setCount, if (setCount == 1) "set" else "sets"),
         Modifier.padding(horizontal = 16.dp),
     )
     message?.let { Ok(it, Modifier.padding(horizontal = 16.dp)) }
     groups.forEach { g ->
         val open = g.name in expanded
-        IconRowCard(
-            { px -> deps.icons.bitmap(g.sets.first().defaultIconId, px).asImageBitmap() }, g.name,
-            "%,d cameras · %d %s".format(g.cameras, g.sets.size, if (g.sets.size == 1) "set" else "sets"),
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            onClick = { expanded = if (open) expanded - g.name else expanded + g.name },
-        ) {
-            Text(if (open) "▲" else "▼", Modifier.padding(end = 8.dp))
-            Switch(checked = g.anyOn, onCheckedChange = { on ->
-                scope.launch { deps.pois.updateSets(g.sets.map { it.copy(enabled = on) }) }
-            })
-        }
+        if (g.sets.first().source == PoiSourceType.OSM_CAMERA && g.name != OSM_UNKNOWN) OsmCameraRows(g.sets.first().version)
+        GroupCard(
+            deps, g, g.sets.first().defaultIconId, "%,d cameras · %d %s".format(g.points, g.sets.size, if (g.sets.size == 1) "set" else "sets"), open,
+        ) { expanded = if (open) expanded - g.name else expanded + g.name }
         if (open) Column(Modifier.padding(start = 16.dp)) {
             g.sets.forEach { set -> key(set.id) { SetCard(deps, set, onEdit = { onEdit(set) }, onDelete = { onDelete(set) }) } }
         }
     }
-    if (groups.isNotEmpty()) Help("Tip: swipe a set left to delete it.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    if (own.isNotEmpty()) Help("Tip: swipe a set of your own left to delete it.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+/** What OpenStreetMap's cameras are, how old they are ([version]) and **Update now** (DESIGN.md §6.8; docs/SETTINGS.md §4.1). */
+@Composable
+private fun OsmCameraRows(version: String?) {
+    val ctx = LocalContext.current
+    val jobs by remember { WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(OsmCameraWorker.WORK) }.collectAsState(initial = emptyList())
+    val job = jobs.lastOrNull()
+    Section("OpenStreetMap") {
+        Help("Part of the app. Volunteers make them, so some are missing, gone or wrong. " +
+            "Where you have a camera of your own there, yours is used.")
+        Help("Those whose direction isn't known alert both ways. They have a switch of their own, so you can turn them off alone.")
+        version?.let { Text("Cameras as of ${it.take(10)}") }
+        when (job?.state) {
+            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> Help("Waiting for a connection…")
+            WorkInfo.State.RUNNING -> Help("Updating. This can take a minute or two.")
+            else -> job?.outputData?.getString(OsmCameraWorker.KEY_RESULT)?.let { Help(it) }
+        }
+        Button(enabled = job == null || job.state.isFinished, onClick = { OsmCameraWorker.enqueue(ctx) }) { Text("Update now") }
+        Help("About 2 MB, from OpenStreetMap. No login. Not while navigating.")
+    }
 }
 
 // --- Reports (final review and submission happen only here, never on the car screen) ----------
@@ -1238,16 +1325,10 @@ fun SettingsScreen(activity: Activity, deps: PhoneDeps) {
             ChoiceChips(FuelType.entries.map { it to it.label }, s.fuelType) { f -> set { CarDataSource.chooseFuel(it, f, deps.carData.fuel.value) } }
             Help(carFuel?.let { "Your car says ${it.label}, so that is used." }
                 ?: "Used when your car doesn't say. Energy-efficient routes aren't offered yet.")
+            Help("Electric: clean air and low emission zones don't alert. A congestion charge always does.")
         }
         // DESIGN.md §6.5; docs/SETTINGS.md §1.2a.
         Section("Low bridges") { VehicleSection(deps, s) { b -> set(b) } }
-        // DESIGN.md §6.6; docs/SETTINGS.md §1.2a.
-        Section("Charging zones") {
-            val hasLogin by deps.settings.hasPgwLogin.collectAsState(initial = false)
-            OutlinedButton(enabled = hasLogin, onClick = { deps.scheduler.poisNow(PgwPois.CHARGING_ZONES, force = true) }) { Text("Force re-download charging zones") }
-            Help("Downloads the zones again whatever the version. Not while navigating. Each zone's switch is on the Zones tab.")
-            Help(NO_ULEZ)
-        }
         // docs/SETTINGS.md §1.3; DESIGN.md §10.6, §10.7.
         Section("Speed and location source") {
             ChoiceChips(listOf(SpeedSource.CAR_WHEN_AVAILABLE to "Car when available", SpeedSource.PHONE_GPS to "Phone only"), s.speedSource) { v ->

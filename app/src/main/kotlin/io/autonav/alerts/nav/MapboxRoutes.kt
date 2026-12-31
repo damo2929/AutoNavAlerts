@@ -85,6 +85,13 @@ object RouteRequest {
     fun notAvoided(r: DirectionsRoute): List<String> = r.legs().orEmpty().flatMap { it.notifications().orEmpty() }
         .filter { it.type() == "violation" }.map { it.subtype().orEmpty() }.filterNot { it.startsWith("max", ignoreCase = true) }.distinct()
 
+    /** [used], from [notAvoided], in words; null for none (§19.6e). */
+    fun notAvoidedText(used: List<String>): String? = when {
+        used.isEmpty() -> null
+        used == listOf(RouteOption.ALWAYS_AVOID) -> "This route has an unpaved road"
+        else -> "Can't avoid everything you chose"
+    }
+
     /** Mapbox takes no vehicle height above this. */
     private const val MAX_HEIGHT_M = 10.0
     /** The car's heading may be this far from the road's, degrees. */

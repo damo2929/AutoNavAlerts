@@ -112,24 +112,27 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
      * returns the first screen. A navigate [intent] (§9.1) puts the preview or search over Home so
      * Back still lands on the map.
      */
-    /** The low bridges (count, lowest) last shown for this guidance (DESIGN.md §6.5): a reroute speaks only when they change. */
-    private var lastBridges: Pair<Int, Int?>? = null
+    /** The low bridges and charging zones last told for this guidance (DESIGN.md §6.5, §6.6): a reroute speaks only of what is new. */
+    private var told: List<Any> = emptyList()
+    private suspend fun warningsNow() = RoutePreviewScreen.routeWarnings(deps, listOf(deps.guidance().routePointsNow())).single()
 
     /**
-     * A reroute while guiding (DESIGN.md §6.5 "A reroute is checked too"): the new route's low bridges, by the
-     * preview's check; when they differ from what was last shown and there are some, a car toast and one spoken
+     * A reroute while guiding (DESIGN.md §6.5 "A reroute is checked too", §6.6): the new route's low bridges and charging zones, by the
+     * preview's check; for those that differ from what was last told, a car toast and one spoken
      * line (voice on and not muted), at the speech queue's ordinary priority so camera alerts go first.
      */
-    private suspend fun checkRerouteBridges() {
-        val w = RoutePreviewScreen.routeBridges(deps)
-        if (w != null && w.same != lastBridges) {
-            deps.eventLog().record(io.autonav.alerts.diag.EventLog.Channel.NAV, "Guidance", "bridges on the new route: ${w.text}")
-            androidx.car.app.CarToast.makeText(carContext, "Rerouted. ${w.text}", androidx.car.app.CarToast.LENGTH_LONG).show()
+    private suspend fun checkReroute() {
+        val now = warningsNow()
+        val new = now.filter { it.same !in told }
+        if (new.isNotEmpty()) {
+            val text = new.joinToString(". ") { it.text }
+            deps.eventLog().record(io.autonav.alerts.diag.EventLog.Channel.NAV, "Guidance", "on the new route: $text")
+            androidx.car.app.CarToast.makeText(carContext, "Rerouted. $text", androidx.car.app.CarToast.LENGTH_LONG).show()
             val st = deps.settings().current()
             // The same mute as the camera alerts: the car's Mute or Voice off (§12.3).
-            if (!with(AlertCoordinator) { st.muted(System.currentTimeMillis()) }) deps.tts().speak("Rerouted. ${w.spoken}", 10, BRIDGE_SPEECH_ID)
+            if (!with(AlertCoordinator) { st.muted(System.currentTimeMillis()) }) deps.tts().speak("Rerouted. " + new.joinToString(". ") { it.spoken }, 10, REROUTE_SPEECH_ID)
         }
-        lastBridges = w?.same
+        told = now.map { it.same }
     }
 
     override fun onCreateScreen(intent: Intent): Screen {
@@ -344,9 +347,9 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         deps.guidance().progress.onEach { p -> p?.let(surface::onProgress) }.launchIn(lifecycleScope)
         deps.guidance().guiding.onEach { g ->
             // The route at Go was shown on the preview: taken as already shown, so only a change speaks (§6.5).
-            lastBridges = if (g) RoutePreviewScreen.routeBridges(deps)?.same else null
+            told = if (g) warningsNow().map { it.same } else emptyList()
         }.launchIn(lifecycleScope)
-        deps.guidance().routeChanges.onEach { if (deps.guidance().guiding.value) checkRerouteBridges() }.launchIn(lifecycleScope)
+        deps.guidance().routeChanges.onEach { if (deps.guidance().guiding.value) checkReroute() }.launchIn(lifecycleScope)
         // Every fix: redraw markers (DESIGN.md §8.1) and update the speed panel (§8.4).
         // The same fix the engine used feeds the panel, so the dial and the engine can't diverge (§8.4).
         deps.alerts().markers.onEach { m ->
@@ -562,8 +565,8 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
     companion object {
         /** How long a car has to give its make and model before it counts as one that doesn't (§6.5a). */
         private const val MODEL_WAIT_MS = 5_000L
-        /** The speech queue's group for the reroute low-bridge line (directions are -2, limit changes -1; §12.3). */
-        private const val BRIDGE_SPEECH_ID = -3L
+        /** The speech queue's group for the reroute's low bridges and charging zones (directions are -2, limit changes -1; §12.3). */
+        private const val REROUTE_SPEECH_ID = -3L
         /** The open car session, for the debug-build bench hook (TESTING.md §3); null when none. */
         @Volatile var active: NavSession? = null
             private set

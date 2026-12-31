@@ -25,6 +25,7 @@ import io.autonav.alerts.core.alerts.Verdict
 import io.autonav.alerts.data.PlaceEntity
 import io.autonav.alerts.data.PlaceKind
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.shownIn
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.settings.AppSettings
 import io.autonav.alerts.settings.DEFAULT_ZOOM
@@ -263,6 +264,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     override val emptyText = "No POI sets yet. Import or sync on your phone."
     /** One car icon per distinct default icon id, so sets sharing an icon share the bitmap. */
     private var icons: Map<String, CarIcon> = emptyMap()
+    private var heightIn = io.autonav.alerts.core.alerts.Units.IMPERIAL
 
     init {
         reload()
@@ -272,10 +274,12 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     override suspend fun load(): List<PoiSetEntity> {
         // The cameras first, by name; the bridges' many sets last, so they never fill the host's list.
         val s = session.deps.pois().activeSets.first().sortedBy { ORDER.indexOf(it.source).let { i -> if (i < 0) ORDER.size else i } }
+        // Bridges' names and signs in the driver's unit (§6.5a); the sets themselves are what the switch saves.
+        heightIn = session.deps.settings().current().heightIn
         icons = withContext(Dispatchers.IO) {
             // 48 dp, never under 48 px, so the host's small-image slot doesn't upscale a tiny bitmap.
             val px = (ICON_DP * carContext.resources.displayMetrics.density).toInt().coerceAtLeast(48)
-            s.map { it.defaultIconId }.distinct().associateWith { CarUi.icon(session.deps.icons().bitmap(it, px)) }
+            s.map { it.shownIn(heightIn).defaultIconId }.distinct().associateWith { CarUi.icon(session.deps.icons().bitmap(it, px)) }
         }
         session.deps.eventLog().record(io.autonav.alerts.diag.EventLog.Channel.NAV, "Session", "poiLayers sets=${s.size} listLimit=${CarUi.listLimit(carContext)}")
         return s
@@ -284,7 +288,8 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
     /** One row per set up to the host's list limit, with its icon, counts and the on/off toggle. */
     override fun ItemList.Builder.addRows(items: List<PoiSetEntity>) {
         items.take(shown(items)).forEach { set ->
-            addItem(CarUi.row(set.name, "${set.poiCount} POIs · alerts ${if (set.enabled && set.alertsEnabled) "on" else "off"}", image = icons[set.defaultIconId],
+            val shown = set.shownIn(heightIn)
+            addItem(CarUi.row(shown.name, "${set.poiCount} POIs · alerts ${if (set.enabled && set.alertsEnabled) "on" else "off"}", image = icons[shown.defaultIconId],
                 toggle = Toggle.Builder { on -> update(set.copy(enabled = on)) }.setChecked(set.enabled).build()))
         }
     }
@@ -307,7 +312,7 @@ class PoiLayersScreen(carContext: CarContext, private val session: CarScreenHost
 
     private companion object {
         const val ICON_DP = 48
-        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.FILE, PoiSourceType.PGW_ZONE, PoiSourceType.PGW_BRIDGE)
+        val ORDER = listOf(PoiSourceType.PGW, PoiSourceType.PGW_PENDING, PoiSourceType.CAMERA_FILE, PoiSourceType.REPORT, PoiSourceType.OSM_CAMERA, PoiSourceType.FILE, PoiSourceType.OFFICIAL_ZONE, PoiSourceType.LEVEL_CROSSING, PoiSourceType.OFFICIAL_BRIDGE, PoiSourceType.PGW_BRIDGE)
     }
 }
 

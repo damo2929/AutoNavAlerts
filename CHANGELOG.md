@@ -4,9 +4,20 @@ What changed for the person using the app, by day. Each entry names the DESIGN.m
 
 ## Not released yet
 
-- **Charging zones**: a new **Zones** tab downloads PocketGPSWorld's clean air zones, low emission zones and London Congestion Charge with your login. You are warned once as you come up to a zone. Each has a switch, and London's starts off. There is no file for London's ULEZ, so no warning for it (DESIGN §6.6).
-- **The PocketGPSWorld login is on the Settings tab**, since the cameras, the bridges and the zones all use it (DESIGN §13 item 8).
-- **Third-party software and data**: Settings lists every library in the app, and the PocketGPSWorld data on your phone, with versions and licences (DESIGN §13 item 13).
+- **Charging zones**: a new **Zones** tab, with nothing to download: London's Congestion Charge, Birmingham, Bradford, Bristol, Sheffield, Edinburgh and Glasgow, each with its official road sign and a switch. You are warned once as you come up to one. They are built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data; any zones downloaded from there are removed. There is no warning for London's ULEZ, nor in Aberdeen, Bath, Dundee, Newcastle or Portsmouth (DESIGN §6.6).
+- **Low bridges say whose they are**: PocketGPSWorld's are now "PGW Bridge - 13ft 6in" on the map and in the lists, those already on your phone too. The spoken alert is unchanged. Every bridge has the same icon, the Highway Code's height limit sign with its own height on it (DESIGN §6.5, §6.5b).
+- **Nothing on a side road alerts before you turn onto it.** With no route set, the app could take Mapbox's guess at a turn for your road (DESIGN §19.6a).
+- **The Bridges tab is now called Safety**, grouped by whose list each thing is from, with a switch for each list (DESIGN §6.5, §6.5b).
+- **Official low bridges come with the app**, with no PocketGPSWorld login needed: 4,017 from Network Rail, and 1,020 from London, Northern Ireland, Highland and Perth & Kinross. Where they and PocketGPSWorld have a bridge, the official height is used; bridges side by side show as one, the lowest (DESIGN §6.5b).
+- **Road tunnels with a height limit**: Rotherhithe, Blackwall, Silvertown, Dartford, Mersey and Tyne, each at its published height and told only on the way in (DESIGN §6.5c).
+- **Every height is in your unit**, feet and inches or metres, by Settings → Show heights in: bridge and tunnel names, signs and alerts too (DESIGN §6.5a).
+- **OpenStreetMap's cameras**, a group of their own on the Cameras tab, switched on from the start, with **Update now** to fetch the latest. Your own cameras come first where both have one (DESIGN §6.8).
+- **Level crossings**: 1,418 on public roads from Network Rail, and 152 on heritage railways from OpenStreetMap, on the map and told like cameras, with the road sign for their kind. They come with the app; switch any kind off on the Safety tab. Not tramways or Northern Ireland's main railway (DESIGN §6.7).
+- **Each route on the preview says which charging zones it goes through**, and how far off, so you can take one that goes round. A congestion charge is in red. Low bridges are on every route now too. A reroute into another one is said too (DESIGN §6.6).
+- **Electric cars aren't warned of clean air or low emission zones**, which don't charge them. A congestion charge is told whatever the fuel (DESIGN §6.6).
+- **"This route has an unpaved road" is now said of the route that has it**: it was the first route's, shown on whichever you picked (DESIGN §19.6e).
+- **The PocketGPSWorld login is on the Settings tab**, since the cameras and the bridges both use it (DESIGN §13 item 8).
+- **Third-party software and data**: Settings lists every library in the app, the data and artwork that come with it (the charging zones, Northern Ireland's border, the road signs, Google's Material Icons), and the PocketGPSWorld data on your phone, with versions and licences (DESIGN §13 item 13).
 - **"Navigate to" links from other apps now work in the car.** A `google.navigation:` link did nothing, and a `geo:0,0?q=` link lost its position (DESIGN §9.1).
 - **Downloading the low bridges twice within 4 hours could give you the old ones** under the new date. The app now always gets the file made for it, and refuses one that isn't what it asked for (DESIGN §6.5).
 - **PocketGPSWorld's copyright mark is no longer a low bridge**: each height had one extra, far from any bridge. Press **Force re-download low bridges** once to be rid of them (DESIGN §6.6).

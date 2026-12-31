@@ -1,0 +1,44 @@
+# Low bridges, from Perth & Kinross Council. Made by tools/bridge-heights.py (DESIGN.md §6.5b, §6.7).
+# From: https://open-data-perth-kinross.hub.arcgis.com/datasets/b4daceceb3504cfa8858b289ff29aea0_6
+# Licence: Open Government Licence, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+# No PocketGPSWorld data was used to build this file.
+# Positions, heights and names are as published. No OpenStreetMap data.
+# Left out for having no signed height or no position in the UK: 0.
+# credit: what, who, licence, its address, where from, copyright. date: the list's own, when it was fetched, and a mark that changes with it. set: key, name, icon. at: latitude, longitude, name.
+credit	Low bridges	Perth & Kinross Council	Open Government Licence	https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/	https://open-data-perth-kinross.hub.arcgis.com/datasets/b4daceceb3504cfa8858b289ff29aea0_6	Contains Ordnance Survey data (c) Crown copyright and database rights (2025)
+date	fetched 2026-12-31 · 933f6d90
+set	9ft 9in	Perth Bridge - 9ft 9in	bridge
+at	56.77567803960783	-3.8410522914076766	OLD BLAIR
+set	10ft 3in	Perth Bridge - 10ft 3in	bridge
+at	56.346387347806036	-3.4027006218803653	OLD EDINBURGH ROAD RAILWAY
+set	12ft 3in	Perth Bridge - 12ft 3in	bridge
+at	56.767376920627385	-3.961712063833464	GARRY RAILWAY
+set	13ft	Perth Bridge - 13ft	bridge
+at	56.33102138033476	-3.611103991133355	BALGOUR RAILWAY
+set	13ft 3in	Perth Bridge - 13ft 3in	bridge
+at	56.39212429144813	-3.436976170132336	KINGS PLACE
+at	56.29057535217386	-3.68879836355611	THORN RAILWAY
+set	13ft 9in	Perth Bridge - 13ft 9in	bridge
+at	56.53735626223179	-3.5413778151337474	ROHALLION RAILWAY
+set	14ft	Perth Bridge - 14ft	bridge
+at	56.39242937045006	-3.426117581670322	TAY STREET
+at	56.298537456177584	-3.6675266537603464	EASTER COUL RAILWAY
+at	56.70182974570568	-3.7325320136849296	FERRY ROAD RAILWAY
+set	14ft 6in	Perth Bridge - 14ft 6in	bridge
+at	56.530845945381934	-3.468354333041825	MURTHLY RAILWAY
+at	56.392573382997014	-3.4323275435894907	SCOTT STREET
+set	15ft	Perth Bridge - 15ft	bridge
+at	56.4155917129195	-3.4602136010909734	BOGLE RAILWAY
+at	56.767936960754206	-3.950647211014236	CALVINE
+at	56.392532774480685	-3.43039822722451	NELSON STREET
+set	15ft 3in	Perth Bridge - 15ft 3in	bridge
+at	56.70043981953105	-3.72456298881365	PITLOCHRY RAILWAY
+set	15ft 6in	Perth Bridge - 15ft 6in	bridge
+at	56.55936262034253	-3.586221933740427	DUNKELD RAILWAY
+at	56.691722279084296	-3.7103661503423524	DONAVOURD RAILWAY
+at	56.60727710683608	-3.169572487096602	BALLENDOCH RAILWAY
+set	15ft 9in	Perth Bridge - 15ft 9in	bridge
+at	56.39258834319292	-3.43336490208744	JAMES STREET
+at	56.392501117077614	-3.428469251062476	PRINCES STREET
+set	16ft 3in	Perth Bridge - 16ft 3in	bridge
+at	56.7698044447936	-3.8918678089877465	WOODEND RAILWAY

@@ -26,8 +26,8 @@ import javax.inject.Singleton
  */
 @Database(
     entities = [PoiSetEntity::class, PoiCategoryEntity::class, PoiEntity::class, PlaceEntity::class, CameraReportEntity::class, ContactGeocodeEntity::class],
-    // v10: nothing of the Google version's left in it (MIGRATION_9_10, DESIGN.md §19.2). Bump this with every new migration.
-    version = 10,
+    // v11: PocketGPSWorld's charging zones gone (MIGRATION_10_11, DESIGN.md §6.6). v12: its bridges say "PGW" (MIGRATION_11_12, §6.5). Bump this with every new migration.
+    version = 12,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -110,6 +110,23 @@ val MIGRATION_9_10 = migration(
     "UPDATE contact_geocode SET placeId = NULL WHERE placeId LIKE 'ChIJ%'",
 )
 
+/** PocketGPSWorld's charging zones, no longer downloaded, go with their points; ours come with the app (DESIGN.md §6.6, owner 2026-12-31). */
+val MIGRATION_10_11 = migration(
+    10, 11,
+    "DELETE FROM poi WHERE setId IN (SELECT id FROM poi_set WHERE source = 'PGW_ZONE')",
+    "DELETE FROM poi_category WHERE setId IN (SELECT id FROM poi_set WHERE source = 'PGW_ZONE')",
+    "DELETE FROM poi_set WHERE source = 'PGW_ZONE'",
+)
+
+/** v12 (DESIGN.md §6.5, owner 2026-12-31): PocketGPSWorld's bridge sets say whose they are, those already on the phone too. */
+val MIGRATION_11_12 = migration(
+    11, 12,
+    "UPDATE poi_category SET name = 'PGW ' || name WHERE name NOT LIKE 'PGW %' AND setId IN (SELECT id FROM poi_set WHERE source = 'PGW_BRIDGE')",
+    "UPDATE poi_set SET name = 'PGW ' || name WHERE name NOT LIKE 'PGW %' AND source = 'PGW_BRIDGE'",
+    // And have the road sign with their height for an icon (§6.5b "Signs"), unless the user picked one.
+    "UPDATE poi_set SET defaultIconId = 'bridge:' || name WHERE source = 'PGW_BRIDGE' AND (defaultIconId LIKE 'user:imp_%' OR defaultIconId LIKE 'builtin:%')",
+)
+
 /** Hilt binding for the one database. Opened lazily on first use; migrations run then. */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -118,7 +135,7 @@ object DatabaseModule {
     @Singleton
     fun db(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
             // Last resort for a version with no migration path (a downgrade, or a step forgotten above): the
             // data is wiped and the cameras re-synced (§6.4). Every release step must have a migration instead.
             .fallbackToDestructiveMigration(dropAllTables = true)

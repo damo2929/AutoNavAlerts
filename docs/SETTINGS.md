@@ -20,10 +20,10 @@ Technical readers: each section names the DESIGN.md section that specifies it.
 ## What is in this document
 
 1. [Settings tab](#1-settings-tab)
-   - 1.1 Units · 1.2 Alerts · 1.2a Vehicle, Low bridges and Charging zones · 1.3 Speed and location source · 1.4 Speed panel · 1.4b Routing · 1.5 GPS rate · 1.6 Bench testing · 1.7 Backup · 1.8 Diagnostics · 1.8a Third-party software and data · 1.9 About
+   - 1.1 Units · 1.2 Alerts · 1.2a Vehicle and Low bridges · 1.3 Speed and location source · 1.4 Speed panel · 1.4b Routing · 1.5 GPS rate · 1.6 Bench testing · 1.7 Backup · 1.8 Diagnostics · 1.8a Third-party software and data · 1.9 About
 2. [Setup](#2-setup)
 3. [POIs tab](#3-pois-tab)
-4. [Cameras tab](#4-cameras-tab), 4a. [Bridges tab](#4a-bridges-tab), and 4b. [Zones tab](#4b-zones-tab)
+4. [Cameras tab](#4-cameras-tab), 4a. [Safety tab](#4a-safety-tab), and 4b. [Zones tab](#4b-zones-tab)
 5. [Reports tab](#5-reports-tab)
 6. [Car screen settings](#6-car-screen-settings)
 7. [Storage and privacy](#7-storage-and-privacy)
@@ -72,16 +72,15 @@ The over-limit setting applies to camera and POI limits, from your imported data
 The lead-time slider changes **when** alerts fire, not **whether** they fire.
 A camera facing the other way still never alerts (section 3.3).
 
-### 1.2a Vehicle, Low bridges and Charging zones (three cards)
+### 1.2a Vehicle and Low bridges (two cards)
 
 | Setting | Default | What it does |
 |---|---|---|
 | **Fuel type** | Not set | Petrol, Diesel, Hybrid, Electric or Other. Used when your car doesn't tell Android Auto what it runs on. If it does, the car's answer is used instead and the page says so. Energy-efficient routes are not offered in this version, so for now it changes nothing on the road. |
 | **Vehicle height** | Not set | Your vehicle's height, in feet and inches or in metres: pick either, whatever units the app uses. Type it and press **Save**; **Clear** removes it. With none set, no low bridge alerts. **Each vehicle keeps its own height:** the first time you connect to one, the car screen asks for it while you are stopped, and the right height comes back whenever you connect. The card names the vehicle last connected. Cars that don't tell Android Auto their make and model share one height. |
-| **Show heights in** | As the app | The unit heights are shown and spoken in: the app's own units, feet and inches, or metres. You can type a height in either and it is converted, so a car manual that only gives metres is fine. A bridge's name stays in feet and inches, as PocketGPSWorld gives it. |
+| **Show heights in** | As the app | The unit heights are shown and spoken in: the app's own units, feet and inches, or metres. You can type a height in either and it is converted, so a car manual that only gives metres is fine. Bridges and tunnels too: their names, signs and alerts are converted, rounded down, whatever unit the list has them in. Whether one alerts is judged on the list's own height. |
 | **Safety height** | 8 cm (3 in) | A slider from 0 to 1 m. Low bridges alert when they are no higher than your vehicle plus this. |
 | **Force re-download low bridges** | — | Downloads the low bridges again whatever the version. Not while navigating. |
-| **Force re-download charging zones** | — | Downloads the charging zones again whatever the version. Not while navigating. |
 
 Both heights go in the settings backup. Technical detail: DESIGN.md §6.5.
 
@@ -207,7 +206,7 @@ Uninstalling the app deletes them.
 ### 1.8a Third-party software and data (SBOM)
 
 Tap **Show** to open it.
-First the PocketGPSWorld data on your phone, with its versions and what its licence allows. Then every library in the app with its version, under its licence: tap a licence to read it.
+First the PocketGPSWorld data on your phone, with its versions and what its licence allows. Then the data and artwork that come with the app: the charging zones, Northern Ireland's border, the road signs and the button pictures, each with who made it and the address it came from. Then every library in the app, and what Mapbox's map code is made of, with their versions, under their licences: tap a licence to read it.
 The list is made when the app is built, so it always matches the version you have.
 
 ### 1.9 About
@@ -245,7 +244,7 @@ A token is a code that lets the app use Mapbox on that account.
 | **Clear contact locations** | Forgets where contacts' addresses were found | Shown once contacts are allowed. Each address is looked up again the next time you pick it. Locations are kept for 90 days anyway |
 | Permission lines (✓ / ✗) | Each permission's current state, refreshed whenever you return to the app | **Allow** only appears if something is missing. If Android stops showing the prompt, **Open app settings** appears instead. When everything is granted: "✓ All permissions allowed." |
 | **Android Auto → Open Android Auto settings** | Opens Android Auto's settings | Used to choose this app as your navigation app. For a build installed with a cable, see [INSTALLATION.md](INSTALLATION.md) section 4 |
-| **PocketGPSWorld login: Username / Password → Save and test** | Saves your own PocketGPSWorld login (encrypted) and tests it straight away. A login PocketGPSWorld refuses is not kept, and the reason is shown. You need an active subscription. Only `www.pocketgpsworld.com` is ever contacted | Serves the cameras, the low bridges and the charging zones. It has its own card, under Setup |
+| **PocketGPSWorld login: Username / Password → Save and test** | Saves your own PocketGPSWorld login (encrypted) and tests it straight away. A login PocketGPSWorld refuses is not kept, and the reason is shown. You need an active subscription. Only `www.pocketgpsworld.com` is ever contacted | Serves the cameras and the low bridges. It has its own card, under Setup |
 | **Forget login** | Deletes the saved login and session, and stops automatic updates | Automatic updates stop until you log in again |
 
 If something here is not done, the car screen says so: log in to Mapbox, or allow location access.
@@ -337,7 +336,7 @@ The PocketGPSWorld login it uses is on the Settings tab ([section 2](#2-setup)).
 | **Import file** (Manual import) | | Imports camera files you have from anywhere, not only PocketGPSWorld: OV2, KML, GPX, CSV, or a zip of them. It works exactly like **Import file** on the POIs tab (the same preview, the same CSV column boxes, one set per file named after it, with its icon if the zip has one), but the sets are camera sets: they are listed here, alert like cameras, and each camera type gets its camera icon |
 | **Open download page** | | Opens PocketGPSWorld's download page in the browser, if you would rather download a file yourself and import it with **Import file** |
 
-**Nothing is updated while you are navigating**: not the cameras, bridges or zones, nor a file you import by hand.
+**Nothing is updated while you are navigating**: not the cameras or bridges, nor a file you import by hand.
 
 You get a notification when the database updates, when your login fails, or when your subscription has lapsed.
 The camera data you download stays in private app storage, is not backed up, and is never shared. Your login is included in the settings backup file when you save one (section 1.7).
@@ -351,40 +350,99 @@ All camera sets are listed here rather than on the POIs tab, grouped by camera t
 | Summary line | The total, for example "19,826 cameras in 33 sets" |
 | Group row (for example **PGW fixed cameras**) | One row per camera type: its icon, the cameras and sets in it, and an expand arrow. The per-speed sets ("· 20 mph", "· 30 mph" …) are grouped under their type. Pending mobile sites come last, then **My reports** |
 | **Group switch** | Turns every set in the group on or off. It shows on while any set in the group is on |
-| Group order | The PocketGPSWorld groups in alphabetical order (average speed cameras, fixed cameras, mobile camera sites, red light cameras), then pending mobile sites, then **My reports**. Inside a group, sets are sorted by speed (20, 30 … 70 mph), then the ones without a number by name |
+| Group order | The PocketGPSWorld groups in alphabetical order (average speed cameras, fixed cameras, mobile camera sites, red light cameras), then pending mobile sites, then **My reports**, then the two **OpenStreetMap** cards. Inside a group, sets are sorted by speed (20, 30 … 70 mph), then the ones without a number by name |
 | Expanded group | Lists its sets, each with its own switch. Tap a set to edit it (section 3.3), or swipe it left to delete it. Deleting a PocketGPSWorld set only removes the phone's copy. The next sync downloads it again unless automatic updates are off |
+
+**OpenStreetMap cameras** are part of the app: 3,421 in the United Kingdom, with no login. They start switched on: a card's switch turns them off. Each type has a set for each limit, as PocketGPSWorld's do. Volunteers make them, so some are missing, gone or wrong.
+
+- Those whose direction could be worked out alert only when you are going that way.
+- **Those in "OpenStreetMap cameras, direction not known" alert both ways.** That card has its own switch, so you can leave them off.
+- Where a camera of your own (PocketGPSWorld's, a file's or a report) is within 75 m and switched on, yours is used and OpenStreetMap's isn't shown.
+
+**Update now** fetches the latest from OpenStreetMap, about 2 MB, and says how many came. It keeps your switches. It doesn't run while you are navigating, and nothing is fetched unless you press it. If the answer looks wrong, the cameras on the phone stay as they are.
+
+Technical detail: DESIGN.md §6.8.
 
 ---
 
-## 4a. Bridges tab
+## 4a. Safety tab
 
-PocketGPSWorld's low bridges (subscriber data), downloaded with your PocketGPSWorld login (Settings, section 2). Technical detail: DESIGN.md §6.5.
+Level crossings, official low bridges, and PocketGPSWorld's low bridges (subscriber data), downloaded with your PocketGPSWorld login (Settings, section 2). Technical detail: DESIGN.md §6.5.
 
 | Item | What it shows or does |
 |---|---|
 | **Your vehicle** | The vehicle height and safety height from Settings → Low bridges, and how many bridge heights alert for it. With no vehicle height set, no bridge alerts. |
 | **Installed** | The version on the phone: the site's "Low Bridges {date : count}". Below it, the site's version when last checked, the last download and its result. |
-| **Download low bridges** | Downloads the low bridges, one set per signed height ("Bridge - 13ft 6in"), if the site has a newer version. Not while navigating. **Force re-download low bridges** is in Settings. |
+| **Download low bridges** | Downloads the low bridges, one set per signed height ("PGW Bridge - 13ft 6in"), if the site has a newer version. Not while navigating. **Force re-download low bridges** is in Settings. |
 | **Bridge sets** | One per height, lowest first, "Unknown Height" last. Each can be switched off or edited like any set. |
 
 A bridge alerts, with the same three stages as a camera, only when it is no higher than your vehicle plus the safety height. The others show on the car map without speaking. A bridge with an unknown height alerts whenever a vehicle height is set.
+
+**The tab is grouped by whose list it is.** Each group's card has how many it holds, its date, and a switch for all of it. Tap it to see its sets, one per signed height or kind of crossing.
+
+**Official bridges** come with the app, one set per signed height, with no PocketGPSWorld login needed. Each name starts with whose it is:
+
+| Starts with | Whose | Bridges |
+|---|---|---|
+| NR | Network Rail | 4,017 |
+| TfL | Transport for London | 862 |
+| NI | Department for Infrastructure, Northern Ireland | 88 |
+| Highland | Highland Council | 48 |
+| Perth | Perth & Kinross Council | 22 |
+
+- **Where several lists have a bridge, one is used**: an official height first, even if it is the higher, then London's ranges, then PocketGPSWorld's. One with no height comes last. Bridges side by side over one road show as one, with the lowest height.
+- **London gives ranges, not heights.** "Between 13ft 3in and 14ft 9in" counts as 13ft 3in. "Up to 9ft 10in" alerts for every vehicle, as it could be any lower.
+- Switch a card off and the next list's bridge is used there. They can't be deleted.
+- They may be out of date: London's is from 2019, and Network Rail says its heights are what has been seen on the signs, not definitive. **Always go by the sign at the bridge.** Technical detail: DESIGN.md §6.5b.
+
+**Road tunnels** are under their own heading, with a card for each source (Transport for London, Merseytravel, TT2 for the Tyne, and UK legislation for Dartford): Rotherhithe, Blackwall, Silvertown, Dartford, the two Mersey tunnels and the Tyne Tunnel, each at the height the law or its operator gives (Blackwall at its lower one, 13ft, both ways), and London's other tunnels ("TfL Tunnel"), which have a range. They alert by your vehicle's height, as bridges do, and only when you are going in. The Clyde Tunnel isn't there: no official height was found. Technical detail: DESIGN.md §6.5c.
+
+**Level crossings** are at the top of the tab: 1,418 on public roads, from Network Rail's own list of 2025-07-20, part of the app with nothing to download. There are four cards, for barriers, half barriers, gates and no barrier. Three more, starting "OSM", are the 152 on heritage and narrow gauge railways, from OpenStreetMap: with barriers, with none, and where it isn't recorded. Volunteers make that list, so some may be missing or wrong. Each card has its road sign and a switch. All start on, for any vehicle. Tap a card to change its words, distances and sound. They can be switched off, not deleted. There is no warning for tramways or Northern Ireland's main railway. Technical detail: DESIGN.md §6.7.
 
 Your height plus the safety height goes with each route request, so Mapbox can avoid roads it knows are too low. If it finds no such route, it is asked again without the height, and the preview says "No route found that avoids low bridges". Mapbox doesn't know every bridge, so please keep watching the signs. The car warns you as well. On the **route preview**, a route that passes one of your alerting bridges says so under the route, with how many there are, how far along the route the first one is, and the lowest: "Low bridge 6ft 3in in 3.2 mi", or "3 low bridges, first in 3.2 mi, lowest 6ft 3in". After a **reroute** while you drive, a new low bridge on the new route is shown and said once: "Rerouted. Low bridge 6ft 3in in 3.2 mi".
 
 ## 4b. Zones tab
 
-PocketGPSWorld's charging zones: clean air zones, low emission zones and the London Congestion Charge. They are downloaded with your PocketGPSWorld login (Settings, section 2). Technical detail: DESIGN.md §6.6.
+The charging zones that come with the app: London's Congestion Charge, the clean air zones of Birmingham, Bradford, Bristol and Sheffield, and the low emission zones of Edinburgh and Glasgow. There is nothing to download. Technical detail: DESIGN.md §6.6.
 
-| Item | What it shows or does |
-|---|---|
-| **Installed** | The version on the phone, as "Charging zones {newest date : points}". Below it, the site's version when last checked, the last download and its result. |
-| **Download charging zones** | Downloads the zones if the site has a newer version. Not while navigating. **Force re-download charging zones** is in Settings. |
-| **Zones** | One card each, with a switch. All start on, except the London Congestion Charge: PocketGPSWorld's file still has streets that left that zone in 2011. |
+Each has a card with its road sign, who published its outline, and a switch. All start on. Tap a card to change its words, distances and sound. They can be switched off, not deleted.
 
-- **One warning for each zone**, with the usual three alerts, as you come up to it ("Bath Clean Air Zone ahead"). Its other streets then stay quiet until you have been away from the zone for 10 minutes.
-- **It can also come on the way out.** The app can't tell whether you are inside, or whether your car has to pay.
-- **There is no warning for London's ULEZ or its Low Emission Zone.** PocketGPSWorld has no file for them.
+- **You are told once** as your road goes into a zone, not when you are already in it. They aren't drawn on the map. With no route set, a turn into a zone is only known once you make it.
+- **There is no warning** for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth.
+- **Cars and clean air zones:** a private car is only charged in class D zones, Birmingham and Bristol. Bradford and Sheffield are class C, for buses, taxis, lorries, vans and minibuses. The app treats both as charging and warns of both, whatever you drive, unless your fuel type is electric.
+- **Each route on the preview names the zones it goes through** and how far off they are, so you can pick one that goes round. A congestion charge is in red. If you are rerouted into another one, you are told. It is a warning, not a promise: a route with no zone named may still have a charge.
+- **Electric cars:** with the fuel type Electric (from the car, or Settings → Vehicle), the clean air and low emission zones stay quiet, since they don't charge electric cars. A congestion charge alerts whatever the fuel. Every other fuel type, Not set included, gets them all.
+- **The app can't tell** whether a petrol, diesel or hybrid car has to pay.
+- **An official zone** is told only when your road goes inside its outline, never when you are already in it, and it isn't drawn on the map. PocketGPSWorld's go by its points, so a road close to the edge can be marked wrongly.
+- **There is no warning for London's ULEZ or its Low Emission Zone.**
 - The map marks roads into a zone. It doesn't shade the area.
+
+**Where the zones came from**
+
+1. **Finding them.** The outlines were found on 2026-12-31 in public catalogues: ArcGIS Online, data.gov.uk, opendata.scot and the councils' own open data pages. Only one that the body running the zone publishes, under the Open Government Licence, was taken.
+2. **Fetching them.** `tools/zone-outlines.py` asks each publisher's own server, at the address below, for the whole outline in latitude and longitude (`f=geojson`, `outSR=4326`). The server does that conversion.
+3. **Writing them.** The tool copies every ring and every corner, in the figures it was given, into `core/src/main/resources/io/autonav/alerts/core/nav/zone-outlines.txt`. Nothing is simplified, moved, added or left out. The file starts with where it came from, the date it was fetched, and each publisher and address.
+4. **What was not used.** **No PocketGPSWorld data was used to build them**, and the tool never reads any. None came from OpenStreetMap either. Both were laid over the outlines once afterwards, to judge them; nothing was changed as a result. The app's rule that a road counts once it is 15 m inside was picked by trying sample routes against OpenStreetMap's outlines.
+5. **Keeping them right.** They change only when someone runs the tool again and a new version of the app goes out. Edinburgh's is labelled "Proposed" by its council; it is the same shape as the zone in force.
+
+| Zone | Published by | Their last edit | Open Government Licence | Address |
+|---|---|---|---|---|
+| London Congestion Charge | Transport for London | 2026-07-31 | stated on its page | <https://services1.arcgis.com/YswvgzOodUvqkoCN/arcgis/rest/services/Congestion_Charge_Zone/FeatureServer/8> |
+| Birmingham Clean Air Zone | Birmingham City Council, on Transport for West Midlands' server | not given | stated on its page | <https://maps.tfwm.org.uk/server/rest/services/Hosted/Clean_Air_Zone/FeatureServer/0> |
+| Bradford Clean Air Zone | City of Bradford Metropolitan District Council | not given | linked from its page | <https://gis.bradford.gov.uk/server/rest/services/Open_Data/Clean_Air_Zone_Boundary/MapServer/0> |
+| Bristol Clean Air Zone | Bristol City Council | 2023-11-08 | stated on its page, no version | <https://services2.arcgis.com/a4vR8lmmksFixzmB/arcgis/rest/services/Clean_air_zone_hosted/FeatureServer/0> |
+| Sheffield Clean Air Zone | Sheffield City Council | not given | stated on its page and data.gov.uk | <https://sheffieldcitycouncil.cloud.esriuk.com/server/rest/services/AGOL/OpenData/MapServer/28> |
+| Edinburgh Low Emission Zone | City of Edinburgh Council | 2023-11-08 | stated on opendata.scot | <https://services-eu1.arcgis.com/FgpikkYuSUOuITxp/arcgis/rest/services/Low_Emission_Zone/FeatureServer/59> |
+| Glasgow Low Emission Zone | Glasgow City Council | not given | stated on its page; Crown copyright and database right 2022, OS licence 100023379 | <https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0> |
+
+Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database rights.
+
+The icons are the official road signs' symbols, made by `tools/road-signs.py` into the SVGs in `docs/signs/` and the same shapes for Android, which can't draw an SVG itself:
+- **Clean air zone**, the cloud with the zone's class: the Department for Transport's drawing S 68, from its authorisation of Bristol's signs (<https://assets.dft.gov.uk/trafficauths/case-4905.pdf>, last page). The class is GOV.UK's (<https://www.gov.uk/guidance/driving-in-a-clean-air-zone>): D for Birmingham and Bristol, C for Bradford and Sheffield.
+- **Low emission zone**: Transport Scotland's drawing S 69 (S) (<https://www.transport.gov.scot/media/51876/working-drawing-s69.pdf>).
+- **Congestion charge**, the C: drawn by us to the proportions in the Department for Transport's drawing NS 67, in the red GOV.UK gives for sign images. That drawing says it must not be reproduced, so it was not copied; GOV.UK lets anyone reproduce the signs themselves, accurately (<https://www.gov.uk/guidance/traffic-sign-images>).
+
+Traffic signs are Crown copyright.
 
 ## 5. Reports tab
 

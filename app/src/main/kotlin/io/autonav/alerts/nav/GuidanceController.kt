@@ -52,8 +52,8 @@ data class Destination(val title: String, val lat: Double, val lon: Double, val 
     }
 }
 
-/** One route on the preview: [short] names it on Go, [label] on its row (DESIGN.md §8.3a). */
-data class RouteChoice(val short: String, val route: RouteInfo, val label: String = short) {
+/** One route on the preview: [short] names it on Go, [label] on its row (DESIGN.md §8.3a); [note] is what couldn't be avoided on it, if anything (§19.6e). */
+data class RouteChoice(val short: String, val route: RouteInfo, val label: String = short, val note: String? = null) {
     companion object {
         /** The [i]th of the routes as Mapbox gives them: the first is the fastest, the others go by their main road. */
         fun of(i: Int, route: RouteInfo): RouteChoice = when {
@@ -76,14 +76,13 @@ enum class StopReason { DRIVER, HOST, ARRIVED, ACCOUNT_CHANGED }
 /**
  * What the screens see of the route (DESIGN.md §8, §9.3), published as one value so a collector never sees a
  * destination without its choices: [destination] being previewed or guided; [choices] the routes the driver can pick;
- * [selected] the one shown and used by Go; [routeNote] what the driver should know about them, if anything;
+ * [selected] the one shown and used by Go;
  * [guiding] from `startGuidance` to `stopGuidance`.
  */
 data class RouteView(
     val destination: Destination? = null,
     val choices: List<RouteChoice> = emptyList(),
     val selected: Int = 0,
-    val routeNote: String? = null,
     val guiding: Boolean = false,
 )
 
@@ -122,8 +121,6 @@ class GuidanceController @Inject constructor(
     val choices: StateFlow<List<RouteChoice>> = route.view { it.choices }
     /** Index into [choices] of the route shown. */
     val selected: StateFlow<Int> = route.view { it.selected }
-    /** What the driver should know about the routes, for the preview; null when nothing. */
-    val routeNote: StateFlow<String?> = route.view { it.routeNote }
     /** True from [startGuidance] to [stopGuidance]; the screens and the trip publisher collect it. */
     val guiding: StateFlow<Boolean> = route.view { it.guiding }
 
@@ -173,6 +170,9 @@ class GuidanceController @Inject constructor(
     /** The points of the route drawn: the chosen one on the preview, else the guided one; empty with none. Main thread. */
     fun routePointsNow(): List<LatLngPoint> = _lines.value.firstOrNull()?.points().orEmpty()
 
+    /** The points of each route on the preview, in [choices]' order (DESIGN.md §6.5, §6.6). Main thread. */
+    fun previewPoints(): List<List<LatLngPoint>> = preview.map { it.points() }
+
     /** The car is more than [CAR_OFF_ROUTE_M] from its route segment, as of the last [locateCar]. */
     @Volatile private var carOffRoute = false
 
@@ -211,6 +211,10 @@ class GuidanceController @Inject constructor(
         p.distanceToRouteM(lat, lon).coerceAtMost(10_000.0)
     }
 
+    /** The guided route from the car on, for the zones ahead (§6.6); null when not guiding or off the route, as [routeMatcher]. */
+    fun routeAhead(lat: Double, lon: Double): List<io.autonav.alerts.core.geo.LatLngLike>? =
+        polyline?.takeIf { _route.value.guiding && !carOffRoute }?.ahead(lat, lon)
+
     /**
      * Asks for the routes to [dest] (DESIGN.md §19.6), up to [MAX_CHOICES], for the preview. Null on success, or why
      * not, worded for the driver: the car screen shows it as it is. Main thread.
@@ -230,15 +234,22 @@ class GuidanceController @Inject constructor(
             is Answer.None -> if (answer.offline) "No connection to Mapbox for a route" else "Couldn't find a route there"
             is Answer.Routes -> {
                 preview = answer.routes.take(MAX_CHOICES)
-                val used = preview.firstOrNull()?.let { RouteRequest.notAvoided(it.directionsRoute) }.orEmpty()
-                if (used.isNotEmpty()) log("routes not avoided: $used")
                 _route.update {
-                    it.copy(destination = dest, selected = 0, routeNote = note ?: (if (used == listOf(RouteOption.ALWAYS_AVOID)) "This route has an unpaved road" else "Can't avoid everything you chose").takeIf { used.isNotEmpty() }, choices = preview.mapIndexed { i, r -> RouteChoice.of(i, RouteInfo.of(r.directionsRoute, live = r.origin != com.mapbox.navigation.base.route.RouterOrigin.OFFLINE)) })
+                    it.copy(destination = dest, selected = 0, choices = preview.mapIndexed { i, r ->
+                        RouteChoice.of(i, RouteInfo.of(r.directionsRoute, live = r.origin != com.mapbox.navigation.base.route.RouterOrigin.OFFLINE)).copy(note = note ?: notAvoidedNote(i, r))
+                    })
                 }
                 publishLines()
                 null
             }
         }
+    }
+
+    /** What Mapbox says the [i]th route couldn't avoid, for its own row (§19.6e). */
+    private fun notAvoidedNote(i: Int, r: NavigationRoute): String? {
+        val used = RouteRequest.notAvoided(r.directionsRoute)
+        if (used.isNotEmpty()) log("route $i not avoided: $used")
+        return RouteRequest.notAvoidedText(used)
     }
 
     /** The vehicle's height with its safety height, or null with none set (§6.5). */

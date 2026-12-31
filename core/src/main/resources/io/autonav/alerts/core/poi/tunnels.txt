@@ -1,0 +1,38 @@
+# Road tunnels: entrances from OpenStreetMap, heights from the law and the operators, from OpenStreetMap contributors. Made by tools/tunnels.py (DESIGN.md §6.5b, §6.7).
+# From: https://www.openstreetmap.org/copyright
+# Licence: Open Database Licence 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+# No PocketGPSWorld data was used to build this file.
+# Rotherhithe Tunnel, 6ft 6in: https://tfl.gov.uk/modes/driving/river-crossing-restrictions
+# Mersey Queensway Tunnel, 3.9m: https://www.merseytravel.gov.uk/help-and-support/t-flow-and-mersey-tunnels/
+# Blackwall Tunnel, 13ft: https://tfl.gov.uk/modes/driving/river-crossing-restrictions
+# Dartford west Tunnel, 4.8m: https://www.legislation.gov.uk/uksi/2014/2949/made/data.html
+# Tyne Tunnel, 16ft: https://www.tt2.co.uk/content/uploads/2026/11/Tyne-Tunnels-Hazardous-Goods-Abnormal-Loads-and-Breakdown-Recovery-Document.pdf
+# Mersey Kingsway Tunnel, 5m: https://www.merseytravel.gov.uk/help-and-support/t-flow-and-mersey-tunnels/
+# Dartford east Tunnel, 5.03m: https://www.legislation.gov.uk/uksi/2014/2949/made/data.html
+# Silvertown Tunnel, 16ft 6in: https://tfl.gov.uk/modes/driving/river-crossing-restrictions
+# Each entrance has the way in, degrees, after its name: a tunnel is told only to a car going into it.
+# credit: what, who, licence, its address, where from, copyright. date: the list's own, when it was fetched, and a mark that changes with it. set: key, name, icon. at: latitude, longitude, name, and the way it applies to in degrees when it has one.
+credit	Road tunnels: entrances from OpenStreetMap, heights from the law and the operators	OpenStreetMap contributors	Open Database Licence 1.0	https://opendatacommons.org/licenses/odbl/1-0/	https://www.openstreetmap.org/copyright	(c) OpenStreetMap contributors. Heights: legislation.gov.uk (Open Government Licence), Transport for London, Merseytravel, TT2
+date	2026-12-31, fetched 2026-12-31 · b770f98a
+set	Transport for London/Rotherhithe Tunnel	Rotherhithe Tunnel - 6ft 6in	bridge
+at	51.5007481	-0.051529	Rotherhithe Tunnel	50
+at	51.5107608	-0.041854	Rotherhithe Tunnel	259
+set	Merseytravel/Mersey Queensway Tunnel	Mersey Queensway Tunnel - 3.9m	bridge
+at	53.3913268	-3.0148336	Mersey Queensway Tunnel	2
+at	53.4093041	-2.9843996	Mersey Queensway Tunnel	259
+set	Transport for London/Blackwall Tunnel	Blackwall Tunnel - 13ft	bridge
+at	51.4990509	0.0013734	Blackwall Tunnel	344
+at	51.5091084	-0.0065727	Blackwall Tunnel	152
+set	UK legislation/Dartford west Tunnel	Dartford west Tunnel - 4.8m	bridge
+at	51.4593971	0.2515099	Dartford west Tunnel	42
+set	TT2, Tyne Tunnels/Tyne Tunnel	Tyne Tunnel - 16ft	bridge
+at	54.9918173	-1.4844185	Tyne Tunnel	167
+at	54.9787473	-1.4822553	Tyne Tunnel	325
+set	Merseytravel/Mersey Kingsway Tunnel	Mersey Kingsway Tunnel - 5m	bridge
+at	53.4161946	-2.987265	Mersey Kingsway Tunnel	262
+at	53.4096998	-3.0251771	Mersey Kingsway Tunnel	72
+set	UK legislation/Dartford east Tunnel	Dartford east Tunnel - 5.03m	bridge
+at	51.4592659	0.2517242	Dartford east Tunnel	42
+set	Transport for London/Silvertown Tunnel	Silvertown Tunnel - 16ft 6in	bridge
+at	51.5066554	0.0145738	Silvertown Tunnel	165
+at	51.4971341	0.0033032	Silvertown Tunnel	30

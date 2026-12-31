@@ -26,13 +26,15 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalPreviewMapboxNavigationAPI::class)
 class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String) -> Unit, private val now: () -> Long = System::currentTimeMillis) : EHorizonObserver {
-    /** One piece of the road ahead with its limit in mph, or null when Mapbox has none. */
-    class Piece(val shape: List<LatLngLike>, val limitMph: Int?)
+    /** One piece of the road ahead, from junction to junction, with its limit in mph, or null when Mapbox has none, and the road's [names] and numbers. */
+    class Piece(val shape: List<LatLngLike>, val limitMph: Int?, val names: Set<String> = emptySet())
     /** The limit about to apply: [newMph], [distanceM] along the road, starting at [lat]/[lon], where the map's sign goes (§8.4a); [stepMph] is a short step passed over on the way to it. */
     data class LimitChange(val newMph: Int, val distanceM: Double, val lat: Double, val lon: Double, val stepMph: Int? = null)
     private class Road(val pieces: List<Piece>, val matcher: RoadAheadMatcher, val atMs: Long)
 
     @Volatile private var road: Road? = null
+    /** Where the road ahead ends at a turn, for the log to say once. */
+    private var turnAt: LatLngLike? = null
     /** Pieces already asked for; the car stays on an edge for many updates. */
     private val known = object : LinkedHashMap<Long, Piece>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Long, Piece>) = size > MAX_PIECES
@@ -51,14 +53,21 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
     override fun onPositionUpdated(position: EHorizonPosition, distances: List<RoadObjectDistanceInfo>) {
         val path = position.eHorizon.mpp(position).firstOrNull().orEmpty()
         // Up to the first piece not on the phone: past a gap the road is not known.
-        val pieces = path.map(::pieceOf).takeWhile { it.shape.isNotEmpty() }
-        road = joined(pieces.map { it.shape }).takeIf { it.size >= 2 }?.let { Road(pieces, RoadAheadMatcher(it), now()) }
+        val likely = path.map(::pieceOf).takeWhile { it.shape.isNotEmpty() }
+        val pieces = ourRoad(likely)
+        val turn = likely.getOrNull(pieces.size)
+        if (turn?.shape?.first() != turnAt) {
+            turnAt = turn?.shape?.first()
+            log(if (turn == null) "road ahead: no turn off it" else "road ahead ends at a turn onto another road")
+        }
+        road = joined(pieces.map { it.shape }).takeIf { it.size >= 2 }?.let { Road(pieces, RoadAheadMatcher(it, endsAtTurn = turn != null), now()) }
     }
 
     private fun pieceOf(e: EHorizonEdge): Piece = known[e.id] ?: run {
         val shape = nav.graphAccessor.getEdgeShape(e.id).orEmpty().map { LatLngPoint(it.latitude(), it.longitude()) }
-        val raw = nav.graphAccessor.getEdgeMetadata(e.id)?.speedLimit
-        Piece(shape, raw?.let(::limitMph)).also {
+        val about = nav.graphAccessor.getEdgeMetadata(e.id)
+        val raw = about?.speedLimit
+        Piece(shape, raw?.let(::limitMph), about?.names.orEmpty().mapNotNullTo(HashSet()) { n -> n.text.trim().lowercase().ifEmpty { null } }).also {
             if (shape.isEmpty()) return@also
             known[e.id] = it
             log("piece ${e.id} limit raw=${raw ?: "-"} mph=${it.limitMph ?: "-"}")
@@ -122,6 +131,40 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
                 if (run >= STEP_M) return own
             }
             return own
+        }
+
+        /** More than this at a junction is a turn, not the road's own bend. */
+        private const val TURN_DEG = 30.0
+        /** The way the road goes is taken over this much of it, so a kink at the junction doesn't count. */
+        private const val WAY_M = 15.0
+        /** A road that has its name again this soon after a turn went over a roundabout. */
+        private const val SAME_ROAD_M = 150.0
+
+        /**
+         * The [pieces] up to the first turn onto another road (DESIGN.md §19.6a; owner, 2026-12-31): what is on that one is not
+         * ahead of us until we have turned. Another road is one with none of this one's names or numbers; where neither has
+         * a name it can't be told, and the path goes on.
+         */
+        fun ourRoad(pieces: List<Piece>): List<Piece> {
+            // Our road's names, kept over a piece with none, such as a roundabout.
+            var ours = emptySet<String>()
+            for (i in 0 until pieces.size - 1) {
+                val from = pieces[i]; val to = pieces[i + 1]
+                if (from.names.isNotEmpty()) ours = from.names
+                if (ours == to.names || ours.any { it in to.names }) continue
+                if (Geo.absAngleDiffDeg(way(from.shape.asReversed()) + 180.0, way(to.shape)) <= TURN_DEG) continue
+                var run = 0.0
+                val again = pieces.drop(i + 1).takeWhile { p -> (run <= SAME_ROAD_M).also { run += Geo.cumulativeM(p.shape).last() } }.any { p -> p.names.any { it in ours } }
+                if (!again) return pieces.subList(0, i + 1)
+            }
+            return pieces
+        }
+
+        /** The way [shape] sets off, degrees, over its first [WAY_M]. */
+        private fun way(shape: List<LatLngLike>): Double {
+            val a = shape.first()
+            val b = shape.firstOrNull { Geo.distanceM(a.lat, a.lon, it.lat, it.lon) >= WAY_M } ?: shape.last()
+            return Geo.bearingDeg(a.lat, a.lon, b.lat, b.lon)
         }
 
         /** One line from the pieces' shapes, up to the first one missing. */

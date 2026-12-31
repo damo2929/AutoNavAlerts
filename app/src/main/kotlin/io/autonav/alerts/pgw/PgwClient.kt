@@ -9,7 +9,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.autonav.alerts.BuildConfig
 import io.autonav.alerts.core.pgw.PgwConfig
 import io.autonav.alerts.core.pgw.PgwPages
-import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.pgw.PgwRelease
 import io.autonav.alerts.core.pgw.PgwSubmission
 import io.autonav.alerts.core.pgw.PgwUpdateFeed
@@ -92,7 +91,7 @@ class PgwClient internal constructor(
             // [base]'s host is www.pocketgpsworld.com itself in the app, so this adds no host there.
             require(req.url.host == "www.pocketgpsworld.com" || req.url.host == "pocketgpsworld.com" || req.url.host == base.toHttpUrl().host) { "Unexpected host" }
             // Never an answer some cache kept (owner, 2026-12-31). The site's own cache ignores this for files, so
-            // [downloadPois] also takes its zip from the form's reply and not from an address (§6.5 step 3).
+            // [downloadBridges] also takes its zip from the form's reply and not from an address (§6.5 step 3).
             chain.proceed(req.newBuilder().header("User-Agent", "AutoNavAlerts/${BuildConfig.VERSION_NAME} (Android)")
                 .header("Cache-Control", "no-cache").header("Pragma", "no-cache").build())
         }
@@ -165,30 +164,30 @@ class PgwClient internal constructor(
         dest
     }
 
-    /** What a [downloadPois] found: the site's [version], and the zip in [file] unless it was already installed. */
+    /** What a [downloadBridges] found: the site's [version], and the zip in [file] unless it was already installed. */
     data class PoiDownload(val version: String, val file: File?)
 
     /**
-     * The low bridges or the charging zones from the POI database (DESIGN.md §6.5, §6.6): the POI page is read (logged
-     * in) for the member's form fields and [pois]' subcategories; when its version equals [installed] and not [force],
-     * nothing more is fetched. Otherwise the form is posted for TomTom OV2, one file per subcategory,
+     * The low bridges from the POI database (DESIGN.md §6.5): the POI page is read (logged
+     * in) for the member's form fields and the heights; when its version equals [installed] and not [force],
+     * nothing more is fetched. Otherwise the form is posted for TomTom OV2, one file per height,
      * as the site's Download button does, and the reply is the zip, streamed to [dest]. Throws [PgwAuthException] when logged out, [PgwSubscriptionException] when
      * the page offers none or the form gives no zip while logged in (they are Premium), [PgwParseException] for a bad reply.
      */
-    suspend fun downloadPois(pois: PgwPois, dest: File, installed: String?, force: Boolean): PoiDownload = withContext(Dispatchers.IO) {
+    suspend fun downloadBridges(dest: File, installed: String?, force: Boolean): PoiDownload = withContext(Dispatchers.IO) {
         ensureLoggedIn()
         val page = get(base + PgwConfig.POIS_PATH)
-        val sel = PgwPages.pois(page, pois)
-            ?: if (PgwPages.loginState(page) == PgwPages.LoginState.LOGGED_IN) throw PgwSubscriptionException("No ${pois.noun} offered: is your subscription active?")
+        val sel = PgwPages.lowBridges(page)
+            ?: if (PgwPages.loginState(page) == PgwPages.LoginState.LOGGED_IN) throw PgwSubscriptionException("No low bridges offered: is your subscription active?")
             else throw PgwAuthException("Logged out while reading the POI page")
-        Log.i(TAG, "POI page: ${sel.labels.size} files of ${pois.noun}, version ${sel.version}")
+        Log.i(TAG, "POI page: ${sel.labels.size} files of low bridges, version ${sel.version}")
         if (!force && sel.version == installed) return@withContext PoiDownload(sel.version, null)
         post(base + PgwConfig.POIS_DOWNLOAD_PATH, formBody(PgwConfig.poiDownloadForm(sel))).use { resp ->
             if (!resp.isSuccessful) throw IOException("Download HTTP ${resp.code}")
             Log.i(TAG, "POI zip response: HTTP ${resp.code}, type=${resp.header("Content-Type")}, length=${resp.header("Content-Length")}, cache=${resp.header("CF-Cache-Status")}")
             // A zip starts "PK"; anything else is a page saying why there is none.
             if (resp.peekBody(2).string() != "PK") {
-                if (PgwPages.loginState(resp.body.string()) == PgwPages.LoginState.LOGGED_IN) throw PgwSubscriptionException("No download of the ${pois.noun}: is your subscription active?")
+                if (PgwPages.loginState(resp.body.string()) == PgwPages.LoginState.LOGGED_IN) throw PgwSubscriptionException("No download of the low bridges: is your subscription active?")
                 throw PgwAuthException("Logged out while downloading")
             }
             dest.parentFile?.mkdirs()

@@ -42,21 +42,24 @@ class PhoneHelpersTest {
 
     @Test fun pendingSitesComeAfterPgwThenHandImportedCamerasAndMyReportsLastAndPoiFilesAreLeftOut() {
         val groups = cameraGroups(listOf(
+            *listOf("OSM Fixed camera · 40 mph" to "fixed-40", "OSM Red light camera · 30 mph" to "redlight-30", "OSM Fixed camera · 30 mph" to "fixed-30").map { (n, k) -> set(n, PoiSourceType.OSM_CAMERA).copy(format = "SUPPLIED:OSM_CAMERAS:$k") }.toTypedArray(),
+            set("OSM Camera (direction not known) · 30 mph", PoiSourceType.OSM_CAMERA).copy(format = "SUPPLIED:OSM_CAMERAS:unknown-30"),
             set("My reports", PoiSourceType.REPORT), set("Speed bumps", PoiSourceType.FILE),
             set("Council cameras", PoiSourceType.CAMERA_FILE),
             set("PGW pending mobile sites (unverified)", PoiSourceType.PGW_PENDING), set("PGW red light cameras"), set("PGW mobile camera sites"),
         ))
         // Cameras imported by hand on the Cameras tab are camera sets; POI files stay on the POIs tab (DESIGN.md §13 item 8).
         assertEquals(
-            listOf("PGW mobile camera sites", "PGW red light cameras", "PGW pending mobile sites (unverified)", "Council cameras", "My reports"),
+            listOf("PGW mobile camera sites", "PGW red light cameras", "PGW pending mobile sites (unverified)", "Council cameras", "My reports", "OpenStreetMap cameras", "OpenStreetMap cameras, direction not known"),
             groups.map { it.name },
         )
+        assertEquals("by type, then limit", listOf("OSM Fixed camera · 30 mph", "OSM Fixed camera · 40 mph", "OSM Red light camera · 30 mph"), groups.single { it.name == "OpenStreetMap cameras" }.sets.map { it.name })
         assertTrue(cameraGroups(emptyList()).isEmpty())
     }
 
     @Test fun aGroupTotalsItsCamerasAndIsOnWhileAnySetIsOn() {
         val g = cameraGroups(listOf(set("PGW fixed cameras · 30 mph", count = 120, enabled = false), set("PGW fixed cameras · 40 mph", count = 30))).single()
-        assertEquals(150, g.cameras)
+        assertEquals(150, g.points)
         assertTrue(g.anyOn)
         assertFalse(g.copy(sets = g.sets.map { it.copy(enabled = false) }).anyOn)
     }
@@ -139,6 +142,9 @@ class PhoneHelpersTest {
             set("Bridge - 5ft 6in", PoiSourceType.PGW_BRIDGE), set("PGW fixed cameras · 30 mph"),
         )
         assertEquals(listOf("Bridge - 5ft 6in", "Bridge - 13ft 6in", "Unknown Height"), bridgeSets(sets).map { it.name })
+        // Grouped by whose list, PocketGPSWorld's last (§6.5b).
+        val official = set("NR Bridge - 13ft", PoiSourceType.OFFICIAL_BRIDGE)
+        assertEquals(listOf("Network Rail", "PocketGPSWorld"), safetyGroups(bridgeSets(sets + official)) { if (it.source.comesWithApp) io.autonav.alerts.core.poi.SuppliedPoints.NETWORK_RAIL_BRIDGES else null }.map { it.name })
         // Bridge sets never show among the cameras.
         assertEquals(listOf("PGW fixed cameras"), cameraGroups(sets).map { it.name })
     }

@@ -113,8 +113,8 @@ class MainActivity : ComponentActivity() {
         const val TAB_POIS = 0
         /** The Cameras tab (PocketGPSWorld and the camera sets). */
         const val TAB_CAMERAS = 1
-        /** The Bridges tab: PocketGPSWorld's low bridges (DESIGN.md §6.5). */
-        const val TAB_BRIDGES = 2
+        /** The Safety tab: the low bridges (DESIGN.md §6.5). */
+        const val TAB_SAFETY = 2
         /** The Zones tab: its charging zones (DESIGN.md §6.6). */
         const val TAB_ZONES = 3
         /** The Reports tab; the "N camera reports to check" notification opens this one (DESIGN.md §8.5). */
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
         private val TABS = listOf(
             Tab("POIs", R.drawable.ic_action_layers) { PoiSetsScreen(it.deps) },
             Tab("Cameras", R.drawable.ic_action_report) { CameraDbScreen(it.deps) },
-            Tab("Bridges", R.drawable.ic_action_layers) { BridgesScreen(it.deps) },
+            Tab("Safety", R.drawable.ic_action_layers) { SafetyScreen(it.deps) },
             Tab("Zones", R.drawable.ic_action_zone) { ZonesScreen(it.deps) },
             Tab("Reports", R.drawable.ic_action_place) { ReportsScreen(it, it.deps) },
             Tab("Settings", R.drawable.ic_action_more) { SettingsScreen(it, it.deps) },

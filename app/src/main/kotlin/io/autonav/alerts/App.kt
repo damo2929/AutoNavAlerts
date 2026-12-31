@@ -105,9 +105,24 @@ class App : Application(), Configuration.Provider {
         appScope.launch {
             pois.cleanupStaging()
             pois.purgeExpired()
+            pois.addOfficialZones()
+            pois.addSuppliedPoints()
+            removePgwZones()
             pgwScheduler.schedule()
             removeOldLimits()
         }
+    }
+
+    /**
+     * PocketGPSWorld's charging zones, no longer downloaded (DESIGN.md §6.6; owner, 2026-12-31: "ensure the zones downloaded to
+     * the phone from PGW are removed"): the sets and points went with the database's upgrade; here their icons, the
+     * download's state and one still queued.
+     */
+    private suspend fun removePgwZones() {
+        androidx.work.WorkManager.getInstance(this).cancelUniqueWork("pgw-pois")
+        settings.removePgwZoneState()
+        val icons = pois.removeOldPgwIcons()
+        if (icons > 0) eventLog.record(EventLog.Channel.NAV, "App", "PocketGPSWorld zone icons removed=$icons")
     }
 
     /** What the OpenStreetMap speed-limit download of versions up to 8 left on the phone (DESIGN.md §19.6c): its file, a job still waiting, its notification channel. */

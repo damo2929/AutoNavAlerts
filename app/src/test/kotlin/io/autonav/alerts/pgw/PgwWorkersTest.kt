@@ -20,7 +20,6 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
-import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.data.AppDatabase
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.PoiRepository
@@ -90,7 +89,7 @@ class PgwWorkersTest {
         override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker? = when (workerClassName) {
             PgwFeedCheckWorker::class.java.name -> PgwFeedCheckWorker(appContext, workerParameters, client, settings, scheduler)
             PgwSyncWorker::class.java.name -> PgwSyncWorker(appContext, workerParameters, client, settings, repo) { guiding }
-            PgwPoiWorker::class.java.name -> PgwPoiWorker(appContext, workerParameters, client, settings, repo) { guiding }
+            PgwBridgeWorker::class.java.name -> PgwBridgeWorker(appContext, workerParameters, client, settings, repo) { guiding }
             else -> null
         }
     }
@@ -118,11 +117,11 @@ class PgwWorkersTest {
         f.readBytes()
     }
 
-    // --- Low bridges and charging zones (§6.5, §6.6) ---------------------------------------
+    // --- Low bridges (§6.5) ----------------------------------------------------------------
 
-    private fun pois(which: PgwPois, force: Boolean = false) = runBlocking {
-        TestListenableWorkerBuilder<PgwPoiWorker>(context).setWorkerFactory(factory)
-            .setInputData(workDataOf(PgwPoiWorker.KEY_FORCE to force, PgwPoiWorker.KEY_POIS to which.name)).build().doWork()
+    private fun bridges(force: Boolean = false) = runBlocking {
+        TestListenableWorkerBuilder<PgwBridgeWorker>(context).setWorkerFactory(factory)
+            .setInputData(workDataOf(PgwBridgeWorker.KEY_FORCE to force)).build().doWork()
     }
     private fun setsOf(source: PoiSourceType) = runBlocking { db.poiSets().allBySource(source) }
 
@@ -133,89 +132,64 @@ class PgwWorkersTest {
         f.readBytes()
     }
 
-    private fun poiPage(zoneDate: String = "2026-10-08") = """Logout<form name="fDownload1"><input name="uid" type="hidden" value="12345">
+    private fun poiPage(date: String = "2026-11-01") = """Logout<form name="fDownload1"><input name="uid" type="hidden" value="12345">
         <input name='C_United_Kingdom' type='checkbox' value='United Kingdom' checked></form><script>
-        a[0]['caption'] = "Low Bridges {2026-11-01 : 1}";
-        a[0]['children'][0]['caption'] = "Bridge - 10ft (2026-11-01 : 1)";
+        a[0]['caption'] = "Low Bridges {$date : 1}";
+        a[0]['children'][0]['caption'] = "Bridge - 10ft ($date : 1)";
         a[1]['caption'] = "Transport {2026-11-14 : 90}";
         a[1]['children'][0]['caption'] = "Ashbridge Clean Air Zone (2022-09-20 : 1)";
-        a[1]['children'][1]['caption'] = "Dunmere Congestion Charge ($zoneDate : 1)";
-        a[1]['children'][2]['caption'] = "Parking (2026-11-14 : 88)";
         </script>"""
 
-    @Test fun theChargingZonesComeTheWayTheBridgesDoAndNeitherTouchesTheOther() {
+    @Test fun theLowBridgesComeAloneAndOnlyWhenNewOrForced() {
         site.poiPage = poiPage()
         site.zip = poiZip("Bridge - 10ft")
-        assertEquals(ListenableWorker.Result.success(), pois(PgwPois.LOW_BRIDGES))
-        site.zip = poiZip("Ashbridge Clean Air Zone", "Dunmere Congestion Charge")
-        assertEquals(ListenableWorker.Result.success(), pois(PgwPois.CHARGING_ZONES))
-
-        assertEquals("Charging zones {2026-10-08 : 2}", pgw().zones.installed)
-        assertEquals("Updated to Charging zones {2026-10-08 : 2}: Imported 2 charging zones, 2 points", pgw().zones.result)
+        assertEquals(ListenableWorker.Result.success(), bridges())
         assertEquals("Low Bridges {2026-11-01 : 1}", pgw().bridges.installed)
-        assertEquals(listOf("Bridge - 10ft"), setsOf(PoiSourceType.PGW_BRIDGE).map { it.name })
-        val zones = setsOf(PoiSourceType.PGW_ZONE).associateBy { it.name }
-        assertEquals("the charge starts off", mapOf("Ashbridge Clean Air Zone" to true, "Dunmere Congestion Charge" to false), zones.mapValues { it.value.enabled })
-        val point = runBlocking { DataFixtures.poisOf(db, zones.getValue("Ashbridge Clean Air Zone").id) }.single()
-        assertNull("a street number is no limit", point.speedLimit)
+        assertEquals("Updated to Low Bridges {2026-11-01 : 1}: Imported 1 low bridges in 1 sets", pgw().bridges.result)
+        assertEquals(listOf("PGW Bridge - 10ft"), setsOf(PoiSourceType.PGW_BRIDGE).map { it.name })
         val form = site.requests.last { it.path.endsWith("POIs&Download") }.body
-        assertTrue(form, "Transport+%7B2026-11-14+%3A+90%7D=1" in form && "Parking" !in form && "Bridge" !in form)
-    }
-
-    @Test fun theZonesAreFetchedAgainOnlyWhenNewOrForcedAndKeepTheirSwitches() {
-        site.poiPage = poiPage()
-        site.zip = poiZip("Ashbridge Clean Air Zone", "Dunmere Congestion Charge")
-        pois(PgwPois.CHARGING_ZONES)
-        runBlocking { setsOf(PoiSourceType.PGW_ZONE).forEach { repo.updateSet(it.copy(enabled = !it.enabled)) } }
+        assertTrue(form, "Low+Bridges+%7B2026-11-01+%3A+1%7D=2" in form && "Transport" !in form && "Clean" !in form)
+        runBlocking { setsOf(PoiSourceType.PGW_BRIDGE).forEach { repo.updateSet(it.copy(enabled = false)) } }
         fun posts() = site.requests.count { it.path.endsWith("POIs&Download") }
-        pois(PgwPois.CHARGING_ZONES)
-        assertEquals("Already up to date (Charging zones {2026-10-08 : 2})", pgw().zones.result)
+        bridges()
+        assertEquals("Already up to date (Low Bridges {2026-11-01 : 1})", pgw().bridges.result)
         assertEquals(1, posts())
-        pois(PgwPois.CHARGING_ZONES, force = true)
-        site.poiPage = poiPage(zoneDate = "2026-12-01")
-        pois(PgwPois.CHARGING_ZONES)
+        bridges(force = true)
+        site.poiPage = poiPage("2026-12-01")
+        bridges()
         assertEquals(3, posts())
-        assertEquals("Charging zones {2026-12-01 : 2}", pgw().zones.installed)
-        assertEquals(mapOf("Ashbridge Clean Air Zone" to false, "Dunmere Congestion Charge" to true), setsOf(PoiSourceType.PGW_ZONE).associate { it.name to it.enabled })
+        assertFalse("its switch is kept", setsOf(PoiSourceType.PGW_BRIDGE).single().enabled)
     }
 
-    @Test fun aZoneDownloadThatCannotHappenSaysWhyAndCostsNothing() {
+    @Test fun aBridgeDownloadThatCannotHappenSaysWhyAndCostsNothing() {
         site.poiPage = poiPage()
-        site.zip = poiZip("Ashbridge Clean Air Zone")
-        pois(PgwPois.CHARGING_ZONES)
+        site.zip = poiZip("Bridge - 10ft")
+        bridges()
         guiding = true
-        pois(PgwPois.CHARGING_ZONES, force = true)
-        assertEquals("Not while navigating: download the charging zones once the route has ended", pgw().zones.result)
+        bridges(force = true)
+        assertEquals("Not while navigating: download the low bridges once the route has ended", pgw().bridges.result)
         guiding = false
         site.poiReply = "<p>Logout. Error in selection criteria</p>"
-        pois(PgwPois.CHARGING_ZONES, force = true)
-        assertEquals("Subscription required: No download of the charging zones: is your subscription active?", pgw().zones.result)
+        bridges(force = true)
+        assertEquals("Subscription required: No download of the low bridges: is your subscription active?", pgw().bridges.result)
         site.poiPage = "<p>Logout</p>"
-        pois(PgwPois.CHARGING_ZONES)
-        assertEquals("Subscription required: No charging zones offered: is your subscription active?", pgw().zones.result)
-        assertEquals(1, setsOf(PoiSourceType.PGW_ZONE).size)
+        bridges()
+        assertEquals("Subscription required: No low bridges offered: is your subscription active?", pgw().bridges.result)
+        assertEquals(1, setsOf(PoiSourceType.PGW_BRIDGE).size)
     }
 
-    /** Seen on the real site, 2026-12-31: the zones asked for, a cached zip of the bridges sent. */
-    @Test fun aZipOfTheOtherKindIsRefusedAndNothingChanges() {
+    /** Seen on the real site, 2026-12-31: a cached zip of something else sent. */
+    @Test fun aZipOfAnotherKindIsRefusedAndNothingChanges() {
         site.poiPage = poiPage()
-        site.zip = poiZip("Ashbridge Clean Air Zone")
-        pois(PgwPois.CHARGING_ZONES)
-        site.zip = poiZip("Bridge_-_10ft_PGPSW")
-        pois(PgwPois.CHARGING_ZONES, force = true)
-        assertEquals("The site sent something other than the charging zones. Nothing was changed; try again.", pgw().zones.result)
-        assertEquals(listOf("Ashbridge Clean Air Zone"), setsOf(PoiSourceType.PGW_ZONE).map { it.name })
+        site.zip = poiZip("Bridge - 10ft")
+        bridges()
+        site.zip = poiZip("Ashbridge_Clean_Air_Zone_PGPSW")
+        bridges(force = true)
+        assertEquals("The site sent something other than the low bridges. Nothing was changed; try again.", pgw().bridges.result)
+        assertEquals(listOf("PGW Bridge - 10ft"), runBlocking { db.poiSets().active() }.map { it.name })
         // The zip is the form's own reply, as in a browser: no address a cache could answer for, and no cached page.
         assertTrue(site.requests.none { it.path.startsWith("/temp/") })
         assertTrue(site.requests.all { it.cacheControl == "no-cache" })
-    }
-
-    /** The site makes both as the same file, so the second waits for the first (§6.6). */
-    @Test fun bridgesAndZonesAreQueuedOneAfterTheOther() {
-        scheduler.poisNow(PgwPois.LOW_BRIDGES, force = false)
-        scheduler.poisNow(PgwPois.CHARGING_ZONES, force = false)
-        val states = WorkManager.getInstance(context).getWorkInfosForUniqueWork(PgwScheduler.POI_WORK).get().map { it.state }
-        assertEquals(setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED), states.toSet())
     }
 
     // --- Feed check (§6.2) -----------------------------------------------------------------
@@ -404,13 +378,11 @@ class PgwWorkersTest {
         assertEquals(ListenableWorker.Result.retry(), sync())
         assertEquals("Waiting: the cameras update once the route has ended", pgw().lastResult)
         site.poiPage = poiPage()
-        for ((which, name) in listOf(PgwPois.LOW_BRIDGES to "Bridge - 10ft", PgwPois.CHARGING_ZONES to "Ashbridge Clean Air Zone")) {
-            guiding = false
-            site.zip = poiZip(name)
-            pois(which)
-            assertTrue(pgw().of(which).result!!, pgw().of(which).result!!.startsWith("Not while navigating"))
-            assertNull(pgw().of(which).installed)
-        }
+        guiding = false
+        site.zip = poiZip("Bridge - 10ft")
+        bridges()
+        assertTrue(pgw().bridges.result!!, pgw().bridges.result!!.startsWith("Not while navigating"))
+        assertNull(pgw().bridges.installed)
         assertTrue(runBlocking { db.poiSets().active() }.isEmpty())
         assertNull(pgw().installedVersion)
     }

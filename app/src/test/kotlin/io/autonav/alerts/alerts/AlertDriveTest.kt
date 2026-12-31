@@ -18,8 +18,11 @@ import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.settings.AppSettings
+import io.autonav.alerts.settings.FuelType
 import io.autonav.alerts.testing.CarScreenRig
 import io.autonav.alerts.testing.field
+import io.autonav.alerts.testing.privateFlow
+import io.autonav.alerts.testing.zone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -73,12 +76,21 @@ class AlertDriveTest {
 
     private fun log(): List<String> { deps.log.flush("test"); return deps.log.tail(EventLog.Channel.ALERT, 2_000) }
 
+    /** Along a line due north-east or back, metres from the Vauxhall Cross junction, on the edge of London's zone. */
+    private fun driveInLondon(from: Double, to: Double) {
+        val back = to < from
+        var n = from
+        while (if (back) n >= to else n <= to) { fixAt(51.4862 + n * 0.7071 / 111_195.0, -0.1240 + n * 0.7071 / Geo.metresPerDegLon(51.4862), if (back) 225.0 else 45.0, mps); n += if (back) -mps else mps }
+    }
+
     /** One fix, handled to the end, and whatever it made the voice say, said to the end. */
-    private fun fix(north: Double, heading: Double? = 0.0, speed: Double = mps) {
+    private fun fix(north: Double, heading: Double? = 0.0, speed: Double = mps) = fixAt(LAT + north / 111_195.0, LON, heading, speed)
+
+    private fun fixAt(lat: Double, lon: Double, heading: Double?, speed: Double) {
         clock += 1_000
         rig.advance(1_000)
         speak()
-        val f = Fix(LAT + north / 111_195.0, LON, speed, heading, clock)
+        val f = Fix(lat, lon, speed, heading, clock)
         @Suppress("UNCHECKED_CAST")
         (deps.loc.field("_fixes").get(deps.loc) as MutableSharedFlow<Fix>).tryEmit(f)
         rig.awaitUntil { alerts.lastFix.value === f }
@@ -234,18 +246,56 @@ class AlertDriveTest {
         assertEquals(3, shown().size)
     }
 
-    /** §6.6: a zone's streets are many and its warning is one; a camera among them alerts as ever. */
-    @Test fun aChargingZoneIsToldOnceForAllItsStreets() {
-        val zone = runBlocking { rig.db.poiSets().insert(PoiRepository.defaultSet("Ashbridge Clean Air Zone", PoiSourceType.PGW_ZONE, "OV2:zone", true, 0L)) }
-        val streets = listOf(600.0, 620.0, 900.0, 1_300.0).map { camera(zone, it, bearing = null, type = DirectionType.ANY) }
+    /** §6.6: a zone is told once on the way in; a camera inside it alerts as ever, and so does the zone's own switch. */
+    @Test fun aChargingZoneIsToldOnceAndItsCamerasAsEver() {
+        val zone = zone("Ashbridge Clean Air Zone")
+        zone("Brackley Clean Air Zone", on = false)
         val cam = camera(set(), 1_200.0)
         start()
         drive(0.0, 1_400.0)
-        assertEquals("$said", listOf("FIRST", "SECOND", "PASSING"), shown().filter { it.second in streets }.map { it.first })
-        assertEquals(setOf(streets[0]), shown().map { it.second }.toSet() - cam)
+        assertEquals("$said", listOf("FIRST", "SECOND", "PASSING"), shown().filter { it.second == zone }.map { it.first })
+        assertEquals(setOf(zone, cam), shown().map { it.second }.toSet())
         assertEquals(3, shown().count { it.second == cam })
         drive(-700.0, 1_400.0)
-        assertEquals("round again: the camera only", 3 to 6, shown().count { it.second in streets } to shown().count { it.second == cam })
+        assertEquals("round again: the camera only", 3 to 6, shown().count { it.second == zone } to shown().count { it.second == cam })
+    }
+
+    /** A made-up zone 600 to 1,200 m up the road; its alerts' POI id. */
+    private fun zone(name: String, on: Boolean = true): Long {
+        val id = rig.zone(name, LAT + 900 / 111_195.0, LON, on)
+        return AlertCoordinator.officialId(runBlocking { deps.pois().sets().getValue(id) })
+    }
+
+    /** Owner, 2026-12-31: an electric car isn't told of a clean air zone, any other fuel is; a congestion charge is told to all. */
+    @Test fun anElectricCarIsToldOnlyOfACongestionCharge() {
+        val clean = zone("Ashbridge Clean Air Zone"); val low = zone("Brackley Low Emission Zone"); val charge = zone("Dunmere Congestion Charge")
+        rig.settings { it.copy(fuelType = FuelType.ELECTRIC) }
+        start()
+        drive(0.0, 640.0)
+        assertEquals(setOf(charge), shown().map { it.second }.toSet())
+        // The car's own answer beats the setting.
+        deps.car.privateFlow<FuelType?>("_fuel").value = FuelType.HYBRID
+        rig.awaitUntil { log().any { "electric=false" in it } }
+        drive(0.0, 640.0)
+        assertTrue("${shown()}", shown().map { it.second }.containsAll(listOf(clean, low)))
+    }
+
+    @Test fun onlyElectricIsElectric() {
+        for (fuel in FuelType.entries) assertEquals("$fuel", fuel == FuelType.ELECTRIC, io.autonav.alerts.nav.CarDataSource.fuel(AppSettings(fuelType = fuel), car = null) == FuelType.ELECTRIC)
+    }
+
+    /** §6.6: an official zone is told from its outline, with nothing of PocketGPSWorld's, once, and not from inside. South to north over the Thames at Vauxhall Bridge, straight on. */
+    @Test fun anOfficialZoneIsToldFromItsOutline() {
+        runBlocking { deps.pois().addOfficialZones(); deps.pois().addOfficialZones() }
+        val sets = runBlocking { deps.pois().sets().values.toList() }
+        assertEquals("once each", 7, sets.size)
+        val london = AlertCoordinator.officialId(sets.single { it.name == "London Congestion Charge" })
+        start()
+        driveInLondon(-1_500.0, 1_500.0)
+        assertEquals(listOf("FIRST", "SECOND", "PASSING").map { Triple(it, london, true) }, shown())
+        assertTrue("$said", said.all { "London Congestion Charge" in it })
+        driveInLondon(1_500.0, -1_500.0)
+        assertEquals("not on the way out", 3, shown().size)
     }
 
     @Test fun theCardGoesAfterTheAlertAndStopForgetsTheApproach() {

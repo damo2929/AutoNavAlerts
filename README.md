@@ -43,7 +43,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 - Map, traffic, search, routes, guidance and spoken directions, all from Mapbox.
 - PocketGPSWorld cameras and low bridges, downloaded and alerting.
-- PocketGPSWorld charging zones, downloaded: clean air zones, low emission zones and the London Congestion Charge. Not yet driven past.
+- Charging zones, built in: London's Congestion Charge, Birmingham, Bradford, Bristol, Sheffield, Edinburgh and Glasgow, with their official signs. Not yet driven past in a car. No ULEZ yet.
 - Alerts only for cameras on the road you are on.
 
 **Not done yet**
@@ -228,12 +228,51 @@ Android: minSdk 26, targetSdk 36, compileSdk 37.
 ## 10. Data and licensing
 
 - The code is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-- **The libraries in the app, with their versions and licences,** are listed in it: Settings → Third-party software and data. The build makes the list (`assets/sbom.json`, CycloneDX).
+- **Everything in the app that isn't ours, with its version and licence,** is listed in it: Settings → Third-party software and data. The build makes the list (`assets/sbom.json`, CycloneDX): the libraries, the charging zones, and [the other data and artwork](app/third-party-data.txt).
+- Northern Ireland's border is © OpenStreetMap contributors, under the Open Database Licence. Most of the plain button pictures are Google's Material Icons, under the Apache License 2.0.
 - **PocketGPSWorld data is never included in this repository or in the app.**
   - Each user signs in with their own subscription and gets their own watermarked copy, under PocketGPSWorld's licence.
   - That copy stays in private app storage and is excluded from backups. No camera position is sent to Mapbox.
   - Test fixtures are made up, and `.gitignore` blocks PocketGPSWorld files.
+- **The charging zones** are built only from what Transport for London and six councils publish. **No PocketGPSWorld data was used.** How they were made is in full below.
 - Mapbox's maps and services are used under Mapbox's terms, with your own account. Map data © Mapbox, © OpenStreetMap.
+
+### Where the charging zones came from
+
+1. **Finding them.** The outlines were found on 2026-12-31 in public catalogues: ArcGIS Online, data.gov.uk, opendata.scot and the councils' own open data pages. Only one that the body running the zone publishes, under the Open Government Licence, was taken.
+2. **Fetching them.** `tools/zone-outlines.py` asks each publisher's own server, at the address below, for the whole outline in latitude and longitude (`f=geojson`, `outSR=4326`). The server does that conversion.
+3. **Writing them.** The tool copies every ring and every corner, in the figures it was given, into `core/src/main/resources/io/autonav/alerts/core/nav/zone-outlines.txt`. Nothing is simplified, moved, added or left out. The file starts with where it came from, the date it was fetched, and each publisher and address.
+4. **What was not used.** **No PocketGPSWorld data was used to build them**, and the tool never reads any. None came from OpenStreetMap either. Both were laid over the outlines once afterwards, to judge them; nothing was changed as a result. The app's rule that a road counts once it is 15 m inside was picked by trying sample routes against OpenStreetMap's outlines.
+5. **Keeping them right.** They change only when someone runs the tool again and a new version of the app goes out. Edinburgh's is labelled "Proposed" by its council; it is the same shape as the zone in force.
+
+| Zone | Published by | Their last edit | Open Government Licence | Address |
+|---|---|---|---|---|
+| London Congestion Charge | Transport for London | 2026-07-31 | stated on its page | <https://services1.arcgis.com/YswvgzOodUvqkoCN/arcgis/rest/services/Congestion_Charge_Zone/FeatureServer/8> |
+| Birmingham Clean Air Zone | Birmingham City Council, on Transport for West Midlands' server | not given | stated on its page | <https://maps.tfwm.org.uk/server/rest/services/Hosted/Clean_Air_Zone/FeatureServer/0> |
+| Bradford Clean Air Zone | City of Bradford Metropolitan District Council | not given | linked from its page | <https://gis.bradford.gov.uk/server/rest/services/Open_Data/Clean_Air_Zone_Boundary/MapServer/0> |
+| Bristol Clean Air Zone | Bristol City Council | 2023-11-08 | stated on its page, no version | <https://services2.arcgis.com/a4vR8lmmksFixzmB/arcgis/rest/services/Clean_air_zone_hosted/FeatureServer/0> |
+| Sheffield Clean Air Zone | Sheffield City Council | not given | stated on its page and data.gov.uk | <https://sheffieldcitycouncil.cloud.esriuk.com/server/rest/services/AGOL/OpenData/MapServer/28> |
+| Edinburgh Low Emission Zone | City of Edinburgh Council | 2023-11-08 | stated on opendata.scot | <https://services-eu1.arcgis.com/FgpikkYuSUOuITxp/arcgis/rest/services/Low_Emission_Zone/FeatureServer/59> |
+| Glasgow Low Emission Zone | Glasgow City Council | not given | stated on its page; Crown copyright and database right 2022, OS licence 100023379 | <https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0> |
+
+Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database rights.
+
+The icons are the official road signs' symbols, made by `tools/road-signs.py` into the SVGs in `docs/signs/` and the same shapes for Android, which can't draw an SVG itself:
+- **Clean air zone**, the cloud with the zone's class: the Department for Transport's drawing S 68, from its authorisation of Bristol's signs (<https://assets.dft.gov.uk/trafficauths/case-4905.pdf>, last page). The class is GOV.UK's (<https://www.gov.uk/guidance/driving-in-a-clean-air-zone>): D for Birmingham and Bristol, C for Bradford and Sheffield.
+- **Low emission zone**: Transport Scotland's drawing S 69 (S) (<https://www.transport.gov.scot/media/51876/working-drawing-s69.pdf>).
+- **Congestion charge**, the C: drawn by us to the proportions in the Department for Transport's drawing NS 67, in the red GOV.UK gives for sign images. That drawing says it must not be reproduced, so it was not copied; GOV.UK lets anyone reproduce the signs themselves, accurately (<https://www.gov.uk/guidance/traffic-sign-images>).
+
+Traffic signs are Crown copyright.
+
+**Network Rail's low bridges:** 4,017 with their signed heights, from [its own list](https://www.networkrail.co.uk/running-the-railway/looking-after-the-railway/bridges-tunnels-and-viaducts/the-risk-of-bridge-strikes/prevention-of-bridge-strikes/) of 2025-08-11. The file isn't in this repository, as Network Rail has been asked for permission and hasn't answered; a build without it works, with PocketGPSWorld's bridges only (DESIGN §6.5b).
+
+**Four more official low bridge lists:** Transport for London (862), Northern Ireland's Department for Infrastructure (88), Highland Council (48) and Perth & Kinross Council (22), under open licences ([NOTICE](NOTICE)). No PocketGPSWorld data was used. `tools/update-lists.sh` fetches every list again.
+
+**Road tunnels with a height limit:** eight, each at the height the law or its operator gives, and 11 more points from Transport for London's list. Entrances are from OpenStreetMap, © OpenStreetMap contributors, Open Database Licence (DESIGN §6.5c).
+
+**OpenStreetMap's cameras:** 3,421, © OpenStreetMap contributors, in a [file of their own](core/src/main/resources/io/autonav/alerts/core/poi/osm-cameras.txt) under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). They start switched on, and are never mixed with PocketGPSWorld's (DESIGN §6.8).
+
+**Level crossings:** 1,418 on public roads, from [Network Rail's own list](https://www.data.gov.uk/dataset/level-crossings-data) of 2025-07-20, under the Open Government Licence, fetched by `tools/level-crossings.py` with nothing changed. Another 152 on heritage and narrow gauge railways are from OpenStreetMap, © OpenStreetMap contributors, in a [file of their own](core/src/main/resources/io/autonav/alerts/core/poi/heritage-crossings.txt) under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). No PocketGPSWorld data was used. The icons are the Highway Code's two level crossing signs. Tramways and Northern Ireland's main railway are not in it (DESIGN §6.7).
 
 ---
 

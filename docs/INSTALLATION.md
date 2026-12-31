@@ -18,7 +18,7 @@ Every setting is explained in [SETTINGS.md](SETTINGS.md).
 2. [Put the app on the phone](#2-put-the-app-on-the-phone)
 3. [Set the app up on the phone](#3-set-the-app-up-on-the-phone)
 4. [Android Auto](#4-android-auto)
-5. [Add cameras, low bridges and charging zones](#5-add-cameras-low-bridges-and-charging-zones)
+5. [Add cameras and low bridges](#5-add-cameras-and-low-bridges)
 6. [In the car](#6-in-the-car)
 7. [Reporting what you find](#7-reporting-what-you-find)
 8. [Quick reference](#8-quick-reference)
@@ -30,7 +30,7 @@ Every setting is explained in [SETTINGS.md](SETTINGS.md).
 | Phone | A 64-bit ARM phone with Android 9 or later and **Android Auto** | The app itself runs from Android 8.0. This version has only been run on emulators so far |
 | Car | A car or head unit with Android Auto, wired or wireless | A wired car needs a **data** cable, not a charge-only one. This version has not been driven in a real car yet |
 | Mapbox account | Your own, free to create | Map use is billed to **you**. Each month has a free amount. Mapbox has no spending limit you can set |
-| PocketGPSWorld (optional) | Your own subscription login, for UK speed cameras, low bridges and charging zones | Without it you can still import your own POI files |
+| PocketGPSWorld (optional) | Your own subscription login, for UK speed cameras and low bridges | Without it you can still import your own POI files |
 
 **A phone without Google (microG).**
 The app itself needs nothing from Google.
@@ -116,7 +116,7 @@ To keep /e/OS's own voice, open Android's text-to-speech settings and choose **e
 
 This was done on an /e/OS 16 emulator with Android Auto 18.3. Please tell us how it goes on a real phone.
 
-## 5. Add cameras, low bridges and charging zones
+## 5. Add cameras and low bridges
 
 **PocketGPSWorld login.** On the **Settings** tab, under **PocketGPSWorld login**, enter your username and password and press **Save and test**. It serves all three downloads below.
 
@@ -125,10 +125,10 @@ Every file in the download becomes its own set, grouped by camera type.
 From then on the app checks for new releases daily.
 Your login and the data stay on your phone.
 
-**Low bridges.** On the **Bridges** tab, press **Download low bridges**.
+**Low bridges.** On the **Safety** tab, press **Download low bridges**.
 Then set your vehicle's height in **Settings → Low bridges**. Without a height, no bridge alerts.
 
-**Charging zones.** On the **Zones** tab, press **Download charging zones**.
+**Charging zones** come with the app, so there is nothing to do. They were built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data: [where they came from](../README.md#where-the-charging-zones-came-from).
 Switch off any that don't apply to your car. London's ULEZ is not among them.
 
 **Your own POI files.** On the **POIs** tab, press **Import file**.

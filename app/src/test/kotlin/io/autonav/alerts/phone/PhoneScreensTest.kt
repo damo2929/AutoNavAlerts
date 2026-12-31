@@ -37,7 +37,6 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.autonav.alerts.core.alerts.Fix
 import io.autonav.alerts.core.alerts.Units
-import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.data.LimitSource
 import io.autonav.alerts.data.PoiSetEntity
 import io.autonav.alerts.data.PoiSourceType
@@ -46,7 +45,6 @@ import io.autonav.alerts.data.ReportStatus
 import io.autonav.alerts.nav.RouteView
 import io.autonav.alerts.pgw.FakePgwSite
 import io.autonav.alerts.pgw.PgwClient
-import io.autonav.alerts.pgw.PgwPoiWorker
 import io.autonav.alerts.pgw.PgwScheduler
 import io.autonav.alerts.reports.toSnapshot
 import io.autonav.alerts.settings.AppSettings
@@ -54,6 +52,7 @@ import io.autonav.alerts.settings.MapboxAccount
 import io.autonav.alerts.settings.PgwState
 import io.autonav.alerts.settings.SettingsBackup
 import io.autonav.alerts.testing.CarScreenRig
+import io.autonav.alerts.testing.zone
 import io.autonav.alerts.testing.DataFixtures
 import io.autonav.alerts.testing.FakeAndroidKeyStore
 import kotlinx.coroutines.runBlocking
@@ -151,12 +150,6 @@ class PhoneScreensTest {
     }
     private fun opened(): String? = shadowOf(ui.activity).nextStartedActivity?.let { it.dataString ?: it.action }
 
-    /** The POI downloads queued: which, and whether forced. */
-    private fun queued(): List<Pair<String?, Boolean>> = work.getWorkInfosForUniqueWork(PgwScheduler.POI_WORK).get().map { info ->
-        val input = WorkManagerImpl.getInstance(rig.app).workDatabase.workSpecDao().getWorkSpec(info.id.toString())!!.input
-        input.getString(PgwPoiWorker.KEY_POIS) to input.getBoolean(PgwPoiWorker.KEY_FORCE, false)
-    }
-
     // --- The PocketGPSWorld login (§13 item 8) ---------------------------------------------------
 
     @Test fun aGoodLoginIsKeptAndForgottenOnAsking() {
@@ -189,8 +182,7 @@ class PhoneScreensTest {
     }
 
     /** Each page with a download follows the login while it is open. */
-    @Test fun theZonesPageFollowsTheLogin() = follows("Download charging zones") { ZonesScreen(phone) }
-    @Test fun theBridgesPageFollowsTheLogin() = follows("Download low bridges") { BridgesScreen(phone) }
+    @Test fun theSafetyPageFollowsTheLogin() = follows("Download low bridges") { SafetyScreen(phone) }
     @Test fun theCamerasPageFollowsTheLogin() = follows("Sync now") { CameraDbScreen(phone) }
 
     private fun follows(button: String, screen: @Composable () -> Unit) {
@@ -207,23 +199,24 @@ class PhoneScreensTest {
 
     // --- The downloads (§6.5, §6.6) --------------------------------------------------------------
 
-    @Test fun eachDownloadButtonAsksForItsOwn() {
+    @Test fun theBridgesButtonsAskForThem() {
         logIn()
-        show { androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { ZonesScreen(phone) }; androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { BridgesScreen(phone) } } }
+        show { SafetyScreen(phone) }
         until { runCatching { button("Download low bridges").assertIsEnabled() }.isSuccess }
-        press("Download charging zones")
         press("Download low bridges")
-        assertEquals(listOf(PgwPois.CHARGING_ZONES.name to false, PgwPois.LOW_BRIDGES.name to false), queued().sortedBy { it.first })
+        assertEquals(1, bridgeJobs())
     }
 
-    @Test fun theForceButtonsAreInSettings() {
+    @Test fun theForceButtonIsInSettings() {
         logIn()
         show { SettingsScreen(it, phone) }
         sees("Login saved.")
-        press("Force re-download charging zones")
         press("Force re-download low bridges")
-        assertEquals(listOf(PgwPois.CHARGING_ZONES.name to true, PgwPois.LOW_BRIDGES.name to true), queued().sortedBy { it.first })
+        assertEquals(1, bridgeJobs())
+        assertFalse("the zones come with the app", has("Force re-download charging zones"))
     }
+
+    private fun bridgeJobs() = work.getWorkInfosForUniqueWork(PgwScheduler.BRIDGE_WORK).get().count { it.state == WorkInfo.State.ENQUEUED }
 
     @Test fun syncNowQueuesACameraDownload() {
         logIn()
@@ -246,32 +239,129 @@ class PhoneScreensTest {
         runBlocking {
             store.updatePgw { p ->
                 p.copy(installedVersion = "99.1", latestVersion = "99.2", latestSummary = "Made-up news", lastFeedCheckMs = 1, lastSyncMs = 1, lastResult = "All well")
-                    .with(PgwPois.CHARGING_ZONES) { copy(installed = "Charging zones {99 : 1}", site = "Charging zones {99 : 2}", lastMs = 1, result = "Updated") }
+                    .copy(bridges = io.autonav.alerts.settings.PoiDownloadState(installed = "Low Bridges {99 : 1}", site = "Low Bridges {99 : 2}", lastMs = 1, result = "Updated"))
             }
         }
-        show { androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { CameraDbScreen(phone) }; androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { ZonesScreen(phone) } } }
-        for (t in listOf("Installed: 99.1", "Latest in feed: 99.2", "Made-up news", "All well", "Installed: Charging zones {99 : 1}", "On the site when last checked: Charging zones {99 : 2}", "Updated")) sees(t)
+        show { androidx.compose.foundation.layout.Column { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { CameraDbScreen(phone) }; androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { SafetyScreen(phone) } } }
+        for (t in listOf("Installed: 99.1", "Latest in feed: 99.2", "Made-up news", "All well", "Installed: Low Bridges {99 : 1}", "On the site when last checked: Low Bridges {99 : 2}", "Updated")) sees(t)
     }
 
     // --- Sets: switches, the editor, deleting (§13 items 3, 5) -----------------------------------
 
     @Test fun aZonesSwitchTurnsItOff() {
-        val bath = set("Bath Clean Air Zone", PoiSourceType.PGW_ZONE)
+        val id = rig.zone("Ashbridge Clean Air Zone", 52.0, -1.5)
         set("My places")
         show { ZonesScreen(phone) }
-        sees("Bath Clean Air Zone")
+        sees("Ashbridge Clean Air Zone")
         assertFalse("only the zones are here", has("My places"))
-        assertTrue(has("no warning for those"))
+        assertTrue(has("There is no warning for London's ULEZ"))
+        assertFalse("nothing to download", has("Download charging zones") || has("PocketGPSWorld"))
         ui.onAllNodes(isToggleable()).onFirst().performClick()
-        until { stored(bath)!!.enabled.not() }
+        until { stored(id)!!.enabled.not() }
+    }
+
+    @Test fun theZonesAreListedWithWhoPublishedThem() {
+        runBlocking { rig.deps.pois().addOfficialZones() }
+        val icons = runBlocking { rig.deps.pois().sets() }.values.associate { it.name.substringBefore(' ') to it.defaultIconId.removePrefix("builtin:zone_") }
+        assertEquals(mapOf("London" to "congestion", "Birmingham" to "clean_air_d", "Bradford" to "clean_air_c", "Bristol" to "clean_air_d", "Sheffield" to "clean_air_c", "Edinburgh" to "low_emission", "Glasgow" to "low_emission"), icons)
+        show { ZonesScreen(phone) }
+        sees("Birmingham Clean Air Zone")
+        sees("Official outline · Birmingham City Council")
+    }
+
+    @Test fun theZonesPageSaysWhatAnElectricCarHears() {
+        show { ZonesScreen(phone) }
+        assertFalse(has("Your car is electric"))
+        rig.settings { it.copy(fuelType = io.autonav.alerts.settings.FuelType.ELECTRIC) }
+        sees("Your car is electric, so only a congestion charge alerts.")
     }
 
     @Test fun theBridgesSayHowManyAlertForTheVehicle() {
         set("Bridge - 9ft 0in", PoiSourceType.PGW_BRIDGE); set("Bridge - 15ft 0in", PoiSourceType.PGW_BRIDGE)
-        show { BridgesScreen(phone) }
+        show { SafetyScreen(phone) }
         sees("No vehicle height set")
         rig.settings { it.copy(vehicleHeightCm = 300) }
-        sees("1 of 2 bridge heights alert for your vehicle")
+        sees("1 of 2 bridge and tunnel heights alert for your vehicle")
+    }
+
+    /** OpenStreetMap's cameras (DESIGN.md §6.8): in one group, on from the start, and never beside a camera of the user's own. */
+    @Test fun openStreetMapsCamerasAreAGroupOfTheirOwnAndGiveWayToTheUsers() {
+        val repo = rig.deps.pois()
+        fun osm() = runBlocking { rig.db.poiSets().allBySource(PoiSourceType.OSM_CAMERA) }
+        runBlocking { repo.addSuppliedPoints() }
+        assertTrue("a set for each limit", osm().size > 20)
+        assertTrue("on from the start", osm().all { it.enabled })
+        assertEquals(listOf("OpenStreetMap cameras", "OpenStreetMap cameras, direction not known"), cameraGroups(osm()).map { it.name })
+        val cam = runBlocking { rig.db.pois().inSets(listOf(osm().single { it.name == "OSM Fixed camera · 30 mph" }.id)) }.first()
+        fun shown() = runBlocking { repo.poisInCells(listOf(cam.gridCell)) }.map { it.id }
+        assertTrue(cam.id in shown())
+        // Made-up: a camera of the user's own 30 m away.
+        val own = set("Mine", PoiSourceType.CAMERA_FILE)
+        runBlocking { rig.db.pois().insert(cam.copy(id = 0, setId = own, categoryId = null, lat = cam.lat + 0.00027)) }
+        assertFalse("the user's own is used", cam.id in shown())
+        // One with no direction gives way to PocketGPSWorld's too, whose own direction then counts (owner, 2026-12-31). Made-up camera.
+        val unknown = runBlocking { rig.db.pois().inSets(listOf(osm().first { repo.isUnknownWay(it) }.id)) }.first()
+        fun near() = runBlocking { repo.poisInCells(listOf(unknown.gridCell)) }
+        assertTrue(unknown.id in near().map { it.id })
+        val pgw = set("PGW fixed cameras", PoiSourceType.PGW)
+        runBlocking { rig.db.pois().insert(unknown.copy(id = 0, setId = pgw, categoryId = null, directionType = io.autonav.alerts.core.poi.DirectionType.ONE_WAY, bearing = 90f)) }
+        assertFalse(unknown.id in near().map { it.id })
+        assertEquals(90f, near().single { it.setId == pgw }.bearing)
+    }
+
+    @Test fun theLevelCrossingsComeWithTheAppAndKeepTheirSwitch() {
+        val repo = rig.deps.pois()
+        fun crossings() = runBlocking { rig.db.poiSets().allBySource(PoiSourceType.LEVEL_CROSSING) }
+        runBlocking { repo.addSuppliedPoints(); repo.addSuppliedPoints() }
+        assertEquals("once each", 7, crossings().size)
+        assertEquals(1570, crossings().sumOf { runBlocking { rig.db.pois().inSets(listOf(it.id)) }.size })
+        assertEquals("builtin:crossing_open", crossings().single { it.name == "NR Level crossing with no barrier" }.defaultIconId)
+        // A newer list in a later version of the app: replaced, with what the user chose kept.
+        runBlocking {
+            val gates = crossings().single { it.name.endsWith("gates") }
+            repo.updateSet(gates.copy(enabled = false, name = "Gates", defaultIconId = "builtin:star", version = "2020-01-01"))
+            repo.addSuppliedPoints()
+        }
+        crossings().single { it.name == "Gates" }.run { assertFalse(enabled); assertEquals("builtin:star", defaultIconId); assertEquals(98, poiCount) }
+        assertEquals(7, crossings().size)
+        show { SafetyScreen(phone) }
+        sees("Level crossings")
+        // Grouped by list: closed until tapped, and one switch for all of it.
+        assertFalse(has("NR Level crossing with barriers"))
+        press("Network Rail level crossings")
+        sees("NR Level crossing with barriers")
+        press("Network Rail level crossings")
+        until { !has("NR Level crossing with barriers") }
+        // Tunnels by whose they are, with Transport for London under two headings.
+        val tunnels = safetyGroups(bridgeSets(runBlocking { rig.db.poiSets().active() }).filter { repo.suppliedList(it)?.tunnels == true }, repo::suppliedList)
+        assertEquals(setOf("Transport for London", "Merseytravel", "TT2, Tyne Tunnels", "UK legislation"), tunnels.map { it.name }.toSet())
+        ui.onAllNodes(isToggleable()).onFirst().performClick()
+        until { crossings().filter { "NETWORK_RAIL" in it.format }.none { it.enabled } }
+        assertTrue("the other list is left alone", crossings().filter { "HERITAGE" in it.format }.all { it.enabled })
+        assertTrue(has("There is no warning for tramways"))
+    }
+
+    @Test fun anOfficialBridgeIsUsedOverPocketGpsWorldsUntilItIsSwitchedOffOrTakenOut() {
+        val repo = rig.deps.pois()
+        fun bridge(name: String, source: PoiSourceType, format: String, lat: Double) = runBlocking {
+            rig.db.poiSets().insert(io.autonav.alerts.data.PoiRepository.defaultSet(name, source, format, true, 0L)).also {
+                rig.db.pois().insert(io.autonav.alerts.data.PoiEntity(setId = it, categoryId = null, lat = lat, lon = -1.0, name = null, speedLimit = null, speedUnit = null, directionType = io.autonav.alerts.core.poi.DirectionType.ANY, bearing = null, gridCell = io.autonav.alerts.core.poi.Grid.cellOf(lat, -1.0)))
+            }
+        }
+        bridge("PGW Bridge - 9ft", PoiSourceType.PGW_BRIDGE, "OV2:bridge:a", 52.0001)
+        bridge("PGW Bridge - 9ft 3in", PoiSourceType.PGW_BRIDGE, "OV2:bridge:b", 52.01)
+        val nr = bridge("NR Bridge - 13ft", PoiSourceType.OFFICIAL_BRIDGE, "SUPPLIED:NETWORK_RAIL_BRIDGES:13ft", 52.0)
+        fun told(vehicleCm: Int) = runBlocking { repo.alertingBridges(vehicleCm, 8) }.map { it.heightCm }.sortedBy { it ?: 0 }
+        fun shown() = runBlocking { repo.poisInCells(listOf(52.0001, 52.01, 52.0).map { io.autonav.alerts.core.poi.Grid.cellOf(it, -1.0) }.distinct()) }.size
+        assertEquals("theirs is higher and still the one used", listOf(282), told(300))
+        assertEquals(listOf(282, 396), told(400))
+        assertEquals(2, shown())
+        runBlocking { repo.updateSet(stored(nr)!!.copy(enabled = false)) }
+        assertEquals("switched off, PocketGPSWorld's is back", listOf(274, 282), told(400))
+        assertEquals(2, shown())
+        // A version of the app without the list.
+        runBlocking { repo.addSuppliedPoints { if (it.bridges) null else it.date() } }
+        assertEquals(null, stored(nr))
     }
 
     @Test fun aSetIsRenamedAndChangedOnlyOnSave() {
@@ -494,13 +584,21 @@ class PhoneScreensTest {
         runBlocking { store.updatePgw { it.copy(installedVersion = "99.1") } }
         show { SettingsScreen(it, phone) }
         beside("Everything this app uses, with its version and licence.", hasText("Show") and hasClickAction()).performClick()
-        for (t in listOf("Speed cameras: 99.1", "Charging zones: not downloaded", "For the subscriber's own use", "Licence: public domain", "com.squareup.okhttp3:okhttp")) sees(t)
+        for (t in listOf("Speed cameras: 99.1", "London Congestion Charge: Transport for London", "For the subscriber's own use", "com.squareup.okhttp3:okhttp")) sees(t)
         sees("com.mapbox.navigationcore:")
         sees("Mapbox Terms of Service (")
-        val all = readSbom(rig.app.assets.open("sbom.json").bufferedReader().readText())
-        assertTrue(has("${all.values.sumOf { it.size }} libraries"))
-        assertTrue(all.values.flatten().all { it.version.isNotBlank() && it.licence.isNotBlank() })
-        press("Apache License 2.0 (${all.getValue("Apache License 2.0").size})")
+        val parts = readSbom(rig.app.assets.open("sbom.json").bufferedReader().readText()).groupBy { it.kind }
+        val data = parts.getValue(PartKind.DATA); val libraries = parts.getValue(PartKind.LIBRARY)
+        assertTrue(has("${libraries.size} libraries"))
+        assertTrue(parts.values.flatten().all { it.version.isNotBlank() && it.licence.isNotBlank() })
+        // Every charging zone, the border from OpenStreetMap, the road signs and Google's icons are credited.
+        for (z in io.autonav.alerts.core.nav.ZoneOutlines.zones.values) assertTrue(z.name, data.any { it.name == "${z.name}: ${z.publisher}" && it.source == z.url })
+        val london = io.autonav.alerts.core.nav.ZoneOutlines.zones.getValue("London Congestion Charge").url
+        press("Source: $london"); assertEquals(london, opened())
+        for (t in listOf("OpenStreetMap contributors", "Department for Transport", "Transport Scotland", "Google", "Mapbox")) assertTrue(t, data.any { t in it.name })
+        sees("OS licence 100023379"); sees("Boost C++ Libraries: Boost authors")
+        assertTrue("Permission is hereby granted" in rig.app.assets.open("licences/mapbox-maps.md").bufferedReader().readText())
+        press("Apache License 2.0 (${libraries.count { it.licence == "Apache License 2.0" }})")
         assertEquals("https://www.apache.org/licenses/LICENSE-2.0", opened())
     }
 }

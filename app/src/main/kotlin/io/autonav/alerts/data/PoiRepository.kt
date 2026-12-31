@@ -9,11 +9,16 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.alerts.AlertStage
 import io.autonav.alerts.core.alerts.AlertTemplateRenderer
-import io.autonav.alerts.core.pgw.PgwPois
+import io.autonav.alerts.core.nav.ZoneOutlines
+import io.autonav.alerts.core.pgw.PgwPages
 import io.autonav.alerts.core.poi.Grid
+import io.autonav.alerts.core.poi.BridgeHeight
 import io.autonav.alerts.core.poi.ImportResult
+import io.autonav.alerts.core.poi.OsmCameras
+import io.autonav.alerts.core.poi.SuppliedPoints
 import io.autonav.alerts.core.poi.ImportRow
 import io.autonav.alerts.core.poi.ZoneRole
 import io.autonav.alerts.core.poi.importers.CsvImporter
@@ -89,25 +94,146 @@ class PoiRepository @Inject constructor(
      * hidden by a report, not expired. Chunked at 900 cells because SQLite allows 999 bound variables per statement.
      */
     suspend fun poisInCells(cells: List<Long>): List<PoiEntity> =
-        if (cells.isEmpty()) emptyList() else cells.chunked(900).flatMap { db.pois().inCells(it, System.currentTimeMillis()) }
+        if (cells.isEmpty()) emptyList() else ownCamerasFirst(oneBridgePerPlace(cells.chunked(900).flatMap { db.pois().inCells(it, System.currentTimeMillis()) }))
 
     /** ACTIVE sets by id, for the icon and template resolution of §4.2 and for the backup. */
     suspend fun sets(): Map<Long, PoiSetEntity> = db.poiSets().active().associateBy { it.id }
 
+    /** The charging zones' outlines by name (§6.6); a test puts made-up ones here. */
+    @androidx.annotation.VisibleForTesting var outlines: Map<String, ZoneOutlines.Zone>? = null
+        get() = field ?: ZoneOutlines.zones
+
+    /** The outline of a charging zone's [set]; null for any other. By the key, as the user can rename a set. */
+    fun officialZone(set: PoiSetEntity): ZoneOutlines.Zone? =
+        if (set.source == PoiSourceType.OFFICIAL_ZONE) outlines!![set.format.removePrefix(OFFICIAL_KEY)] else null
+
+    /** Startup: what is left of PocketGPSWorld's charging zones once the database has dropped them (`MIGRATION_10_11`, §6.6), and the bridges' old icons (§6.5b). */
+    suspend fun removeOldPgwIcons(): Int = withContext(Dispatchers.IO) {
+        val sets = db.poiSets().active()
+        icons.removeOldPgwIcons((sets.map { it.defaultIconId } + db.categories().all().mapNotNull { it.iconId }).toSet())
+    }
+
+    /** Startup: a set for each charging zone that has none (§6.6), with its road sign as the icon, so it has a switch, words and stages like any other. */
+    suspend fun addOfficialZones() = withContext(Dispatchers.IO) {
+        val have = db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE).map { it.format }
+        val new = outlines!!.values.filter { OFFICIAL_KEY + it.name !in have }
+        for (z in new) {
+            val set = defaultSet(z.name, PoiSourceType.OFFICIAL_ZONE, OFFICIAL_KEY + z.name, true, System.currentTimeMillis())
+            db.poiSets().insert(set.copy(defaultIconId = "builtin:${z.sign}".takeIf { it in IconRepository.BUILTIN } ?: set.defaultIconId))
+        }
+        if (new.isNotEmpty()) notifyChanged()
+    }
+
+    /**
+     * Startup: the lists that come with the app (`SuppliedPoints`, §6.5b, §6.7), a set for each kind with its road sign, when
+     * there is none or this version of the app has a newer list. The staging swap keeps the user's switches, words and icon.
+     * A list this version no longer has, its [date] null, goes from the phone.
+     */
+    suspend fun addSuppliedPoints(date: (SuppliedPoints) -> String? = { it.date() }) = withContext(Dispatchers.IO) {
+        for (list in SuppliedPoints.entries) {
+            val source = if (list == SuppliedPoints.OSM_CAMERAS) PoiSourceType.OSM_CAMERA else if (list.bridges) PoiSourceType.OFFICIAL_BRIDGE else PoiSourceType.LEVEL_CROSSING
+            val key = "$SUPPLIED_KEY${list.name}:"
+            val stored = db.poiSets().allBySource(source).filter { it.format.startsWith(key) }.associateBy { it.format }
+            val now = date(list)
+            if (if (now == null) stored.isEmpty() else stored.isNotEmpty() && stored.values.all { it.version == now }) continue
+            // Updated on the phone (§6.8), and no older than this version's: kept. Both start with the data's own date.
+            if (now != null && stored.values.any { v -> v.version.orEmpty().let { it.endsWith(ON_PHONE) && it.take(10) >= now.take(10) } }) continue
+            val kinds = if (now == null) emptyList() else list.read()
+            storeSupplied(list, source, stored, kinds, now)
+        }
+    }
+
+    /** [kinds] of [list] in place of those [stored], each by the staging swap, which keeps the user's switches, words and icon; one no longer there goes. */
+    private suspend fun storeSupplied(list: SuppliedPoints, source: PoiSourceType, stored: Map<String, PoiSetEntity>, kinds: List<SuppliedPoints.Kind>, version: String?) {
+        val key = "$SUPPLIED_KEY${list.name}:"
+        for (k in kinds) {
+            val old = stored[key + k.key]
+            val icon = if (list == SuppliedPoints.OSM_CAMERAS) IconRepository.cameraIconFor(k.key) else if (list.bridges) IconRepository.BRIDGE + k.name else "builtin:${k.sign}"
+            // A set for one limit is said by its type alone (§6.8), as PocketGPSWorld's are.
+            val type = k.name.substringBefore(" · ")
+            val points = if (type == k.name) k.points else k.points.map { it.copy(categoryCode = k.key.substringBefore('-')) }
+            storeImport(
+                ImportResult(points, emptyList(), 0), k.name, source, key + k.key, old?.id,
+                categoryNamer = { type }, version = version, defaultIcon = icon.takeIf { old == null || list == SuppliedPoints.OSM_CAMERAS },
+                // A limit that is new in an update follows its card (§6.8): off only when the user has switched all of that card off.
+                enabledDefault = source != PoiSourceType.OSM_CAMERA || stored.values.filter { isUnknownWay(it) == OsmCameras.isUnknown(k.key) }.let { card -> card.isEmpty() || card.any { it.enabled } },
+            )
+        }
+        val kept = kinds.mapTo(HashSet()) { key + it.key }
+        stored.values.filter { it.format !in kept }.forEach { db.poiSets().delete(it.id) }
+        notifyChanged()
+    }
+
+    /**
+     * OpenStreetMap's cameras as just downloaded (§6.8), in place of those on the phone. Returns what to tell the user. Refused when
+     * far fewer than before came, or far fewer with a direction: that is a fault in the answer, not on the roads.
+     */
+    suspend fun updateOsmCameras(new: OsmCameras.Answer): String = withContext(Dispatchers.IO) {
+        val list = SuppliedPoints.OSM_CAMERAS
+        val stored = db.poiSets().allBySource(PoiSourceType.OSM_CAMERA).associateBy { it.format }
+        val before = stored.values.sumOf { it.poiCount }
+        val beforeKnown = stored.values.filterNot(::isUnknownWay).sumOf { it.poiCount }
+        val known = new.known
+        if (new.count < before * LEAST_KEPT || known < beforeKnown * LEAST_KEPT) {
+            return@withContext "Not updated: only ${new.count} cameras came, $known with a direction, where there were $before and $beforeKnown. Try again later."
+        }
+        storeSupplied(list, PoiSourceType.OSM_CAMERA, stored, new.kinds, "${new.date}, fetched ${java.time.LocalDate.now()}$ON_PHONE")
+        "Updated: ${new.count} cameras, was $before."
+    }
+
+    /**
+     * [pois] without OpenStreetMap's cameras near one of the user's own that is switched on (§6.8): one camera is told once, and
+     * the user's list's is the one used, as it is. Nothing stored is changed.
+     */
+    private suspend fun ownCamerasFirst(pois: List<PoiEntity>): List<PoiEntity> {
+        val sources = db.poiSets().active().associate { it.id to it.source }
+        if (pois.none { sources[it.setId] == PoiSourceType.OSM_CAMERA }) return pois
+        val own = pois.filter { sources[it.setId]?.isOwnCamera == true }
+        return pois.filter { p ->
+            sources[p.setId] != PoiSourceType.OSM_CAMERA || own.none { kotlin.math.abs(it.lat - p.lat) < 0.001 && Geo.distanceM(it.lat, it.lon, p.lat, p.lon) < SAME_CAMERA_M }
+        }
+    }
+
+    /** Whether [set] is one of OpenStreetMap's whose cameras' direction isn't known (§6.8). By the key, as the user can rename it. */
+    fun isUnknownWay(set: PoiSetEntity) = set.source == PoiSourceType.OSM_CAMERA && OsmCameras.isUnknown(set.format.substringAfterLast(':'))
+
+    /** Whose list a [set] that came with the app is from, by the key, as the user can rename it. */
+    fun suppliedList(set: PoiSetEntity): SuppliedPoints? =
+        if (set.source.comesWithApp) SuppliedPoints.entries.find { set.format.startsWith("$SUPPLIED_KEY${it.name}:") } else null
+
+    /** [pois] with one low bridge for each place, the official lists' before PocketGPSWorld's and the lowest first (§6.5b). A set switched off isn't in [pois], so what it replaced comes back. */
+    private suspend fun oneBridgePerPlace(pois: List<PoiEntity>): List<PoiEntity> {
+        val bridges = db.poiSets().active().filter { it.source.isBridge }.associateBy { it.id }
+        val (low, rest) = pois.partition { it.setId in bridges }
+        if (low.size < 2) return pois
+        val heights = bridges.mapValues { BridgeHeight.parseCm(it.value.name) }
+        val ranks = bridges.mapValues { BridgeHeight.rank(it.value.name, it.value.source.comesWithApp) }
+        return rest + BridgeHeight.onePerPlace(low, { ranks.getValue(it.setId) }, { heights[it.setId] })
+    }
+
     /**
      * The low bridges that alert for a vehicle of [vehicleCm] with [marginCm] of safety height, as points with their
-     * heights (DESIGN.md §6.5 "Warned on the route preview"): the enabled PGW_BRIDGE sets that pass `BridgeHeight.alerts`,
+     * heights (DESIGN.md §6.5 "Warned on the route preview"): the enabled bridge sets that pass `BridgeHeight.alerts`,
      * the rule the alerts use. Empty with no vehicle height. On Dispatchers.IO.
      */
     suspend fun alertingBridges(vehicleCm: Int?, marginCm: Int): List<io.autonav.alerts.core.nav.RouteBridges.Bridge> = withContext(Dispatchers.IO) {
         if (vehicleCm == null) return@withContext emptyList()
-        val heights = db.poiSets().allBySource(PoiSourceType.PGW_BRIDGE)
-            .filter { it.enabled && it.alertsEnabled }
-            .associate { it.id to io.autonav.alerts.core.poi.BridgeHeight.parseCm(it.name) }
-            .filterValues { io.autonav.alerts.core.poi.BridgeHeight.alerts(it, vehicleCm, marginCm) }
+        val sets = db.poiSets().active().filter { it.enabled && it.source.isBridge }
+        val heights = sets.filter { it.alertsEnabled }.associate { it.id to BridgeHeight.parseCm(it.name) }
+            .filterValues { BridgeHeight.alerts(it, vehicleCm, marginCm) }
         if (heights.isEmpty()) return@withContext emptyList()
-        db.pois().inSets(heights.keys.toList()).map { io.autonav.alerts.core.nav.RouteBridges.Bridge(it.lat, it.lon, heights[it.setId]) }
+        val names = sets.associate { it.id to it.name }
+        // All of them, not only those that alert: an official one that is higher still replaces PocketGPSWorld's.
+        oneBridgePerPlace(sets.map { it.id }.chunked(900).flatMap { db.pois().inSets(it) }).filter { it.setId in heights }
+            .map { io.autonav.alerts.core.nav.RouteBridges.Bridge(it.lat, it.lon, heights[it.setId], names[it.setId]) }
     }
+
+    /** The charging zones that are switched on and told to a car that is [electric] or not, each with its set (DESIGN.md §6.6), for the alerts and the route's check. */
+    suspend fun zones(electric: Boolean): List<Pair<PoiSetEntity, ZoneOutlines.Zone>> = withContext(Dispatchers.IO) {
+        db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE).filter { it.enabled && it.alertsEnabled }
+            .mapNotNull { set -> officialZone(set)?.takeIf { it.tells(electric) }?.let { set to it } }
+    }
+
     /** Every category by id, for the resolution of §4.2. */
     suspend fun categories(): Map<Long, PoiCategoryEntity> = db.categories().all().associateBy { it.id }
 
@@ -340,51 +466,40 @@ class PoiRepository @Inject constructor(
         }
     }
 
-    // --- Low bridges and charging zones ----------------------------------------------------------
+    // --- Low bridges -----------------------------------------------------------------------------
 
     /**
-     * Imports PocketGPSWorld's low bridges or charging zones (DESIGN.md §6.5, §6.6; called by `PgwPoiWorker` on
-     * Dispatchers.IO): the zip holds one OV2 per signed height ("Bridge - 13ft 6in.ov2") or per zone and its icon. Every
-     * file becomes its own PGW_BRIDGE or PGW_ZONE set, never merged (hard rule 9), named from the file (a height is read
-     * from that name when the set is resolved, `BridgeHeight`), matched to its set by file name across downloads so the
-     * user's switches are kept; sets of [pois] no longer in the download are removed, once something came in. No other
-     * set is touched. [version] is the site's label, stored on each set. The zip is read entry by entry (§5.2).
+     * Imports PocketGPSWorld's low bridges (DESIGN.md §6.5; called by `PgwBridgeWorker` on Dispatchers.IO): the
+     * zip holds one OV2 per signed height ("Bridge - 13ft 6in.ov2"); its icons are left, as every bridge has the road sign (§6.5b). Every file becomes its own
+     * PGW_BRIDGE set, never merged (hard rule 9), named from the file with "PGW" in front (the height is read from that name when the
+     * set is resolved, `BridgeHeight`), matched to its set by file name across downloads so the user's switches are
+     * kept; bridge sets no longer in the download are removed. Camera sets are never touched. [version] is the
+     * site's "Low Bridges {date : count}" label, stored on each set. The zip is read entry by entry (§5.2).
      */
-    suspend fun importPoiZip(pois: PgwPois, zip: File, version: String): ImportOutcome = withContext(Dispatchers.IO) {
-        val zones = pois == PgwPois.CHARGING_ZONES
-        val source = if (zones) PoiSourceType.PGW_ZONE else PoiSourceType.PGW_BRIDGE
+    suspend fun importBridgeZip(zip: File, version: String): ImportOutcome = withContext(Dispatchers.IO) {
         ZipEntries.read(zip).use { entries ->
             // Entry names only: no PGW data is logged (§6.4).
-            Log.i("PgwImport", "Zip of ${pois.noun}, ${zip.length()} bytes, entries: ${entries.keys}")
+            Log.i("PgwImport", "Bridge zip ${zip.length()} bytes, entries: ${entries.keys}")
             val files = poiFilesIn(entries).filterKeys { it.endsWith(".ov2", true) }
-            if (files.isEmpty()) return@withContext fail("No ${pois.noun} in the download. The zip contained: " + entries.keys.joinToString().ifEmpty { "nothing readable" })
-            // The wrong zip is refused whole: the site once sent the bridges for the zones (2026-12-31, §6.6).
-            if (files.keys.any { !pois.isOne(setNameFor(it)) }) return@withContext fail("The site sent something other than the ${pois.noun}. Nothing was changed; try again.")
+            if (files.isEmpty()) return@withContext fail("No low bridges in the download. The zip contained: " + entries.keys.joinToString().ifEmpty { "nothing readable" })
+            // The wrong zip is refused whole: the site's cache once sent an older download (2026-12-31, §6.5 step 3).
+            if (files.keys.any { !PgwPages.isBridge(setNameFor(it)) }) return@withContext fail("The site sent something other than the low bridges. Nothing was changed; try again.")
             val kept = HashSet<String>()
             val outs = files.map { (fileName, data) ->
-                val key = "${PoiFormat.OV2.name}:${if (zones) "zone" else "bridge"}:$fileName"
+                val key = "${PoiFormat.OV2.name}:bridge:$fileName"
                 kept += key
-                val stem = fileName.substringBeforeLast('.')
-                val iconBytes = entries.entries.firstOrNull { (n, _) ->
-                    n.substringBeforeLast('.').equals(stem, true) && n.lowercase().let { it.endsWith(".bmp") || it.endsWith(".png") }
-                }?.value
-                val icon = iconBytes?.let { icons.saveImportedIcon(stem, it) }
                 val existing = db.poiSets().byFormat(key)
-                val name = setNameFor(fileName)
-                // A number in a zone point's street name is not a speed limit.
-                val parsed = Ov2Importer().parse(data.inputStream()).let { r -> if (zones) r.copy(rows = r.rows.map { it.copy(speed = null, speedUnit = null) }) else r }
+                val name = pgwBridgeName(setNameFor(fileName))
                 fileName to storeImport(
-                    parsed, name, source, key, existing?.id,
-                    categoryNamer = { name }, version = version, defaultIcon = icon, fileIcon = icon != null,
-                    enabledDefault = !(zones && PgwPois.startsOff(name)),
+                    Ov2Importer().parse(data.inputStream()), name, PoiSourceType.PGW_BRIDGE, key, existing?.id,
+                    categoryNamer = { name }, version = version, defaultIcon = IconRepository.BRIDGE + name, fileIcon = true,
                 )
             }
-            if (outs.any { (_, out) -> !out.failed }) db.poiSets().allBySource(source).filter { it.format !in kept }.forEach { db.poiSets().delete(it.id) }
+            if (outs.any { (_, out) -> !out.failed }) db.poiSets().allBySource(PoiSourceType.PGW_BRIDGE).filter { it.format !in kept }.forEach { db.poiSets().delete(it.id) }
             notifyChanged()
             combine(outs) { imported, sets, _, problems ->
                 if (sets == 0) problems.joinToString("; ")
-                else (if (zones) "Imported $sets charging zones, $imported points" else "Imported $imported low bridges in $sets sets") +
-                    if (problems.isNotEmpty()) " (${problems.size} failed)" else ""
+                else "Imported $imported low bridges in $sets sets" + if (problems.isNotEmpty()) " (${problems.size} failed)" else ""
             }
         }
     }
@@ -424,7 +539,7 @@ class PoiRepository @Inject constructor(
         val now = System.currentTimeMillis()
         // A sync refreshes the icon only if the user hasn't picked their own (built-in defaults and
         // PGW-supplied icons are replaced; anything else is kept).
-        val keepUserIcon = old != null && !(old.defaultIconId in IconRepository.BUILTIN || IconRepository.isSuppliedIcon(old.defaultIconId))
+        val keepUserIcon = old != null && !(old.defaultIconId in IconRepository.BUILTIN || IconRepository.isSuppliedIcon(old.defaultIconId) || old.defaultIconId.startsWith(IconRepository.BRIDGE))
         val base = old?.let { o -> if (defaultIcon != null && !keepUserIcon) o.copy(defaultIconId = defaultIcon) else o }
             ?: defaultSet(setName, source, format, alertsDefault, now).copy(enabled = enabledDefault).let { d -> defaultIcon?.let { d.copy(defaultIconId = it) } ?: d }
         // The old set's name is kept: the user may have renamed it (§5 "Sets can be renamed").
@@ -532,6 +647,15 @@ class PoiRepository @Inject constructor(
     internal companion object {
         /** KML and GPX are read as a whole document; above this a phone could run out of memory (§1.3 Memory: refused above 50 MB). */
         const val MAX_XML_BYTES = 50_000_000L
+
+        /** Two lists' cameras this near are one to a driver (§6.8): their positions are often a road's width or two apart. */
+        const val SAME_CAMERA_M = 75.0
+
+        /** Ends the version of a list the phone fetched itself, not the app's own (§6.8). */
+        const val ON_PHONE = " · phone"
+
+        /** The least of the cameras before that an update must bring. */
+        const val LEAST_KEPT = 0.7
         private const val IGO_REFUSED = "iGO camera files are no longer supported. Use the TomTom OV2 version."
 
         /** Which zip entries count as POI files: a known extension, and not a licence, release or readme text file. */
@@ -541,6 +665,13 @@ class PoiRepository @Inject constructor(
                 listOf("licence", "license", "release", "readme").none { lower.contains(it) }
         }
 
+        /** The import key of an official zone's set, before its name in `ZoneOutlines`. */
+        private const val OFFICIAL_KEY = "OUTLINE:"
+        private const val SUPPLIED_KEY = "SUPPLIED:"
+
+        /** "PGW Bridge - 13ft 6in": whose bridge it is, wherever its set is named (DESIGN.md §6.5); left out when spoken. */
+        fun pgwBridgeName(name: String): String = if (name.startsWith("PGW ", ignoreCase = true)) name else "PGW $name"
+
         fun setNameFor(fileName: String): String =
             fileName.substringBeforeLast('.').replace(Regex("(?i)[_ -]?pgpsw$"), "").replace('_', ' ').trim()
                 .ifEmpty { fileName }
@@ -548,7 +679,7 @@ class PoiRepository @Inject constructor(
         fun defaultSet(name: String, source: PoiSourceType, format: String, alerts: Boolean, now: Long) = PoiSetEntity(
             name = name, source = source, format = format,
             alertsEnabled = alerts,
-            defaultIconId = if (source == PoiSourceType.FILE || source == PoiSourceType.PGW_ZONE) IconRepository.PIN else IconRepository.CAMERA_FIXED,
+            defaultIconId = if (source == PoiSourceType.FILE || source == PoiSourceType.OFFICIAL_ZONE) IconRepository.PIN else IconRepository.CAMERA_FIXED,
             firstTemplate = AlertTemplateRenderer.DEFAULT_FIRST,
             secondTemplate = AlertTemplateRenderer.DEFAULT_SECOND,
             passingTemplate = AlertTemplateRenderer.DEFAULT_PASSING,

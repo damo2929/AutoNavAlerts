@@ -15,7 +15,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.alerts.Units
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -175,19 +174,11 @@ data class PgwState(
     /** The feed's validators for the next conditional GET (§6.2). */
     val feedEtag: String? = null,
     val feedLastModified: String? = null,
-    /** The two downloads from PocketGPSWorld's POI database: the low bridges (§6.5) and the charging zones (§6.6). */
+    /** The low bridges' download from PocketGPSWorld's POI database (§6.5). */
     val bridges: PoiDownloadState = PoiDownloadState(),
-    val zones: PoiDownloadState = PoiDownloadState(),
-) {
-    fun of(pois: PgwPois) = when (pois) { PgwPois.LOW_BRIDGES -> bridges; PgwPois.CHARGING_ZONES -> zones }
-    /** This with [pois]' state changed by [change]. */
-    fun with(pois: PgwPois, change: PoiDownloadState.() -> PoiDownloadState) = when (pois) {
-        PgwPois.LOW_BRIDGES -> copy(bridges = bridges.change())
-        PgwPois.CHARGING_ZONES -> copy(zones = zones.change())
-    }
-}
+)
 
-/** One POI-database download as the Bridges or Zones tab shows it (§6.5, §6.6): versions are the site's "Low Bridges {date : count}". */
+/** The POI-database download as the Safety tab shows it (§6.5): versions are the site's "Low Bridges {date : count}". */
 data class PoiDownloadState(
     /** On this phone, and on the site when last read. */
     val installed: String? = null,
@@ -241,6 +232,14 @@ class SettingsStore @Inject constructor(@ApplicationContext private val context:
     suspend fun updatePgw(block: (PgwState) -> PgwState) {
         val s = block(currentPgw())
         ds.edit { p -> SettingsCodec.writePgw(p, s) }
+    }
+
+    /** Startup: the state of the charging-zone download the app no longer has (DESIGN.md §6.6). */
+    suspend fun removePgwZoneState() {
+        ds.edit { p ->
+            for (k in listOf("zone_installed", "zone_site", "zone_result")) p.remove(stringPreferencesKey(k))
+            p.remove(longPreferencesKey("zone_last"))
+        }
     }
 
     // --- Secrets ---------------------------------------------------------------------------
@@ -400,14 +399,10 @@ private val PGW_FIELDS = listOf(
     PgwField(stringPreferencesKey("pgw_result"), { it.lastResult }, { copy(lastResult = it) }),
     PgwField(stringPreferencesKey("pgw_etag"), { it.feedEtag }, { copy(feedEtag = it) }),
     PgwField(stringPreferencesKey("pgw_last_modified"), { it.feedLastModified }, { copy(feedLastModified = it) }),
-) + poiFields("bridge", PgwPois.LOW_BRIDGES) + poiFields("zone", PgwPois.CHARGING_ZONES)
-
-/** One POI-database download's keys, all starting [prefix] ("bridge_installed", as since 2026-11-01). */
-private fun poiFields(prefix: String, pois: PgwPois) = listOf(
-    PgwField(stringPreferencesKey("${prefix}_installed"), { it.of(pois).installed }, { v -> with(pois) { copy(installed = v) } }),
-    PgwField(stringPreferencesKey("${prefix}_site"), { it.of(pois).site }, { v -> with(pois) { copy(site = v) } }),
-    PgwField(longPreferencesKey("${prefix}_last"), { it.of(pois).lastMs }, { v -> with(pois) { copy(lastMs = v ?: 0) } }),
-    PgwField(stringPreferencesKey("${prefix}_result"), { it.of(pois).result }, { v -> with(pois) { copy(result = v) } }),
+    PgwField(stringPreferencesKey("bridge_installed"), { it.bridges.installed }, { v -> copy(bridges = bridges.copy(installed = v)) }),
+    PgwField(stringPreferencesKey("bridge_site"), { it.bridges.site }, { v -> copy(bridges = bridges.copy(site = v)) }),
+    PgwField(longPreferencesKey("bridge_last"), { it.bridges.lastMs }, { v -> copy(bridges = bridges.copy(lastMs = v ?: 0)) }),
+    PgwField(stringPreferencesKey("bridge_result"), { it.bridges.result }, { v -> copy(bridges = bridges.copy(result = v)) }),
 )
 
 /**

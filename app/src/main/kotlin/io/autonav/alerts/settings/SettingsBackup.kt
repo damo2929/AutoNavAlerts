@@ -9,6 +9,7 @@ import io.autonav.alerts.BuildConfig
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.PoiRepository
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.StageCols
 import org.json.JSONArray
 import org.json.JSONObject
@@ -121,8 +122,10 @@ class SettingsBackup @Inject constructor(
         val byName = pois.sets().values.associateBy { it.name }
         // An icon from the file is taken only if it exists on this phone; a PGW icon arrives with the camera download (§13.4).
         val iconIds = (icons.builtinIds() + icons.userIds()).toSet()
-        val (found, notFound) = root.optJSONArray("poiSets")?.objects().orEmpty().partition { byName.containsKey(it.optString("name")) }
-        val updated = found.map { applySet(byName.getValue(it.optString("name")), it, iconIds) }
+        // A backup from before the bridges said "PGW" still finds them (§6.5).
+        fun setFor(o: JSONObject) = o.optString("name").let { byName[it] ?: byName[PoiRepository.pgwBridgeName(it)]?.takeIf { s -> s.source == PoiSourceType.PGW_BRIDGE } }
+        val (found, notFound) = root.optJSONArray("poiSets")?.objects().orEmpty().partition { setFor(it) != null }
+        val updated = found.map { applySet(setFor(it)!!, it, iconIds) }
         if (updated.isNotEmpty()) pois.updateSets(updated)
         return Restored(restoredSettings, user != null && pass != null, updated.size, notFound.size, secrets.mapboxToken != null)
     }

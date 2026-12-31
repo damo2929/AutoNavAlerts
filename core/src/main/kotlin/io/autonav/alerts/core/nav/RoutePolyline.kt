@@ -6,6 +6,7 @@ package io.autonav.alerts.core.nav
 import io.autonav.alerts.core.alerts.RouteMatcher
 import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.core.geo.LatLngLike
+import io.autonav.alerts.core.geo.LatLngPoint
 
 /**
  * The route's points, for matching cameras to the road ahead (DESIGN.md §11 step 4): the
@@ -25,6 +26,16 @@ class RoutePolyline(points: List<LatLngLike>, private val aheadM: Double = 3_000
     private val lon = DoubleArray(points.size) { points[it].lon }
     /** Distance along the route to each point. */
     private val cum = Geo.cumulativeM(points)
+
+    private val points = points
+
+    /** The route from a car at [carLat], [carLon] on, as far as [aheadM] looks. */
+    fun ahead(carLat: Double, carLon: Double): List<LatLngLike> {
+        val i = carIndex
+        var last = i + 1
+        while (last < size - 1 && cum[last] - cum[i] < aheadM) last++
+        return listOf(LatLngPoint(carLat, carLon)) + points.subList(minOf(i + 1, size), minOf(last + 1, size))
+    }
 
     /** Points and segments in the route. */
     val size: Int get() = lat.size

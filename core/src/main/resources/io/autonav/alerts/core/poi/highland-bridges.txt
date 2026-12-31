@@ -1,0 +1,92 @@
+# Low bridges, from Highland Council. Made by tools/bridge-heights.py (DESIGN.md §6.5b, §6.7).
+# From: https://map-highland.opendata.arcgis.com/datasets/b33b145fd16c40c9a97bb2c49307ff14_0/about
+# Licence: Open Government Licence, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+# No PocketGPSWorld data was used to build this file.
+# Positions, heights and names are as published. No OpenStreetMap data.
+# Left out for having no signed height or no position in the UK: 1.
+# credit: what, who, licence, its address, where from, copyright. date: the list's own, when it was fetched, and a mark that changes with it. set: key, name, icon. at: latitude, longitude, name.
+credit	Low bridges	Highland Council	Open Government Licence	https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/	https://map-highland.opendata.arcgis.com/datasets/b33b145fd16c40c9a97bb2c49307ff14_0/about	Contains Highland Council information licensed under the Open Government Licence 3.0.
+date	2026-04, fetched 2026-12-31 · e3bc8a1a
+set	7ft	Highland Bridge - 7ft	bridge
+at	58.0003818160339	-4.18305731375872	DALACH RAILWAY
+at	58.0164868151596	-4.35697145549906	TOMICH
+set	2.6m	Highland Bridge - 2.6m	bridge
+at	57.4927656881337	-4.08442403270216	FEABUIE RAILWAY
+set	8ft 9in	Highland Bridge - 8ft 9in	bridge
+at	57.5298052994166	-4.46031931197038	BALVAIRD RAILWAY
+set	9ft	Highland Bridge - 9ft	bridge
+at	57.9960737804687	-4.1759758569399	DALMORE RAILWAY
+at	58.0042298096897	-4.23156132232421	ACHVRAIL RAILWAY
+at	57.98008159412	-3.96929542789733	GOLSPIE RAILWAY BRIDGE NO 1
+set	9ft 9in	Highland Bridge - 9ft 9in	bridge
+at	57.9835283310781	-3.95553069629681	GOLSPIE RAILWAY BRIDGE NO 2
+set	10ft	Highland Bridge - 10ft	bridge
+at	56.8866085905061	-4.94219983768608	LIANACHAN
+set	3.1m	Highland Bridge - 3.1m	bridge
+at	57.4785547053197	-4.31781230939678	ENGLISHTON
+set	10ft 6in	Highland Bridge - 10ft 6in	bridge
+at	57.8455132344168	-4.18769209746935	ARDMORE RAILWAY
+set	3.4m	Highland Bridge - 3.4m	bridge
+at	57.4910544637427	-4.10736990787956	BALLOCH
+set	3.5m	Highland Bridge - 3.5m	bridge
+at	57.4760032311403	-4.15999342192005	CRADLEHALL
+set	11ft 6in	Highland Bridge - 11ft 6in	bridge
+at	57.3175804314995	-3.62675469696274	GLEN BEG
+at	57.939366008263	-4.4030675826782	LAIRG
+set	11ft 9in	Highland Bridge - 11ft 9in	bridge
+at	57.1266754847172	-3.93103655124021	KINCRAIG RAILWAY
+set	12ft	Highland Bridge - 12ft	bridge
+at	56.8590726770749	-5.34984876709328	DRUMSALLIE RAILWAY ARCH
+set	3.7m	Highland Bridge - 3.7m	bridge
+at	57.3807581704753	-4.04773493775282	MOYBEG
+at	57.4834389700022	-4.2002376802763	RAIL OVERBRIDGE HARBOUR ROAD
+set	12ft 3in	Highland Bridge - 12ft 3in	bridge
+at	57.2804707248006	-3.83024176177796	CARRBRIDGE RAILWAY
+set	3.8m	Highland Bridge - 3.8m	bridge
+at	57.5803825695697	-3.87132188672906	NAIRN RAILWAY
+set	4m	Highland Bridge - 4m	bridge
+at	57.4918729251958	-4.15989645922626	MILTON OF CULLODEN
+set	13ft 3in	Highland Bridge - 13ft 3in	bridge
+at	57.5992454302819	-4.47704500019334	FODDERTY RAILWAY
+at	57.9756729929305	-3.97896284772317	GOLSPIE RHIVES RAILWAY BRIDGE
+set	13ft 9in	Highland Bridge - 13ft 9in	bridge
+at	57.485997968494	-5.31464907119099	LAIR
+at	57.9102605748194	-4.39842130084904	BALNAHINCH
+set	4.2m	Highland Bridge - 4.2m	bridge
+at	57.7450414759406	-4.07416093769009	KILDARY RAILWAY
+at	57.4862796273753	-4.23641320213076	LOWER KESSOCK STREET RAILWAY
+at	57.7454238788276	-4.07440128838556	KILDARY (A9 OVERBRIDGE)
+set	14ft	Highland Bridge - 14ft	bridge
+at	58.0114886436341	-3.8521778377529	BRORA RAILWAY BRIDGE NO 1
+set	4.3m	Highland Bridge - 4.3m	bridge
+at	57.6519600382398	-4.34061353040618	DRUMMOND RAILWAY
+at	57.389959832896	-4.06636885621119	MOY RAILWAY
+set	4.4m	Highland Bridge - 4.4m	bridge
+at	57.2936957761562	-3.8560078279147	BADDENGORM RAILWAY
+set	14ft 6in	Highland Bridge - 14ft 6in	bridge
+at	57.6929714388591	-4.20192463506791	ROSSKEEN RAIL
+set	15ft	Highland Bridge - 15ft	bridge
+at	57.3344941244176	-3.62147188589841	DULICHT
+set	4.6m	Highland Bridge - 4.6m	bridge
+at	58.0119382352337	-3.85215029526572	BRORA RAILWAY BRIDGE NO 2
+set	4.7m	Highland Bridge - 4.7m	bridge
+at	57.5133611850261	-4.10164431749714	NEWTON RAILWAY
+at	57.4854875610865	-4.23446275894997	MADRAS STREET RAILWAY
+at	57.4839692772498	-4.22988219308658	SHORE STREET RAILWAY
+set	4.8m	Highland Bridge - 4.8m	bridge
+at	57.4847406359811	-4.23249850427772	ANDERSON STREET RAILWAY
+set	16ft	Highland Bridge - 16ft	bridge
+at	57.6092559017395	-4.41109403440998	CRAIG RAILWAY (MINERAL)
+at	57.3519998328028	-3.60922959653336	CASTLE GRANT
+set	5.05m	Highland Bridge - 5.05m	bridge
+at	57.4835939938534	-4.33444847618443	PHOPACHY
+set	16ft 10in	Highland Bridge - 16ft 10in	bridge
+at	57.4852813020081	-4.23393295604544	NELSON STREET RAILWAY
+set	17ft 3in	Highland Bridge - 17ft 3in	bridge
+at	57.4496607761561	-4.17657343512776	MILTON OF LEYS UNDERPASS
+set	17ft 4in	Highland Bridge - 17ft 4in	bridge
+at	57.4787396263795	-4.22123961425909	EASTGATE CENTRE OVERBRIDGE
+set	5.3m	Highland Bridge - 5.3m	bridge
+at	57.250601526557	-3.75174817730583	BOAT OF GARTEN RAILWAY
+set	18ft 8in	Highland Bridge - 18ft 8in	bridge
+at	57.4786218488476	-4.21976455161548	EASTGATE CENTRE FOOTBRIDGE

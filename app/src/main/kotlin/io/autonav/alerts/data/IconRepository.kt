@@ -52,6 +52,9 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
     /** Draws our camera icons (§7.1); stateless apart from its font. */
     private val cameras = CameraIconPainter(context)
 
+    /** Draws the low bridges' height sign (§6.5b "Signs"). */
+    private val bridges = BridgeSignPainter(context)
+
     /**
      * True (the default) draws every camera set with our vector icons, PocketGPSWorld sets included; false shows
      * the bitmaps the download supplied (Settings → Car screen → Camera icons, DESIGN.md §7.1). Set by `App` from
@@ -69,7 +72,7 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
     fun userIds(): List<String> = dirUser().listFiles { f -> f.extension == "png" }?.map { "user:" + it.nameWithoutExtension }?.sorted() ?: emptyList()
 
     /** A short name for the picker and the set editor. */
-    fun label(id: String): String = BUILTIN_PACK.firstOrNull { it.id == id }?.label ?: if (isPgwIcon(id)) "PocketGPSWorld icon" else "Custom icon"
+    fun label(id: String): String = BUILTIN_PACK.firstOrNull { it.id == id }?.label ?: if (id.startsWith(BRIDGE)) "Height limit sign" else if (isPgwIcon(id)) "Camera icon" else "Custom icon"
 
     /**
      * Copies a picked image into app storage and returns its id, or null if it can't be decoded (§7.1 "User icons").
@@ -92,6 +95,11 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
     /** Saves an icon supplied inside an imported zip (BMP/PNG) as `user:imp_<name>` (§5: "icons from matching .bmp/.png"); null if it can't be decoded. */
     fun saveImportedIcon(name: String, bytes: ByteArray): String? = saveIcon("imp_" + name.lowercase().replace(Regex("[^a-z0-9_]"), "_"), bytes)
 
+    /** Startup: the icons PocketGPSWorld's charging zones (DESIGN.md §6.6) and low bridges (§6.5b "Signs") came with, unless a set still uses one ([used], "user:" ids). Returns how many went. */
+    fun removeOldPgwIcons(used: Set<String>): Int =
+        dirUser().listFiles { f -> OLD_PGW_ICON.matches(f.name) && "user:${f.nameWithoutExtension}" !in used }.orEmpty().count { it.delete() }.also { if (it > 0) cache.evictAll() }
+    private val OLD_PGW_ICON = Regex("imp_(.*(clean_air_zone|emission_zone|congestion_charge)_pgpsw|bridge___.*|unknown_height.*)\\.png")
+
     /** A supplied icon's [bytes] decoded and written as `<id>.png`, replacing any older file; null if they don't decode. */
     private fun saveIcon(id: String, bytes: ByteArray): String? {
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
@@ -110,8 +118,11 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
         val key = "$id@$sizePx"
         cache.get(key)?.let { return it }
         // Our camera icons (§7.1): the type and, for a download set, the file's own limit; no POI here.
-        val bmp = CameraLooks.of(id, null, null, ourCameraIcons)?.let { cameras.draw(it, sizePx) } ?: id.takeIf { it.startsWith("user:") }?.let { File(dirUser(), it.removePrefix("user:") + ".png") }?.takeIf { it.exists() }
+        val bmp = (if (id.startsWith(BRIDGE)) bridges.draw(id.removePrefix(BRIDGE), sizePx) else null)
+            ?: CameraLooks.of(id, null, null, ourCameraIcons)?.let { cameras.draw(it, sizePx) } ?: id.takeIf { it.startsWith("user:") }?.let { File(dirUser(), it.removePrefix("user:") + ".png") }?.takeIf { it.exists() }
             ?.let { BitmapFactory.decodeFile(it.path) }?.let { Bitmap.createScaledBitmap(it, sizePx, sizePx, true) }
+            // A camera whose picture isn't on the phone, as OpenStreetMap's without a PocketGPSWorld download (§6.8): ours.
+            ?: CameraLooks.of(id, null, null, true)?.let { cameras.draw(it, sizePx) }
             ?: ContextCompat.getDrawable(context, BUILTIN[id] ?: R.drawable.ic_poi_pin)!!.toBitmap(sizePx, sizePx)
         cache.put(key, bmp)
         return bmp
@@ -216,6 +227,9 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
         const val CAMERA_PENDING = "builtin:camera_pending"
         const val PIN = "builtin:pin"
 
+        /** Then a bridge set's name: its height sign, drawn by [BridgeSignPainter]. */
+        const val BRIDGE = "bridge:"
+
         /** One icon of the built-in pack: its id, its vector drawable and its picker label. */
         private class Builtin(val id: String, val drawable: Int, val label: String)
 
@@ -229,6 +243,13 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
             Builtin(CAMERA_REDLIGHT_SPEED, R.drawable.ic_cam_glyph_redlight_speed, "Red light + speed"),
             Builtin(CAMERA_PENDING, R.drawable.ic_cam_glyph_mobile, "Pending site"),
             Builtin(PIN, R.drawable.ic_poi_pin, "Pin"),
+            // The official road signs' symbols (DESIGN.md §6.6 "Icons", §6.7), made by tools/road-signs.py.
+            Builtin("builtin:zone_congestion", R.drawable.ic_zone_congestion, "Congestion charge"),
+            Builtin("builtin:zone_clean_air_c", R.drawable.ic_zone_clean_air_c, "Clean air zone, class C"),
+            Builtin("builtin:zone_clean_air_d", R.drawable.ic_zone_clean_air_d, "Clean air zone, class D"),
+            Builtin("builtin:zone_low_emission", R.drawable.ic_zone_low_emission, "Low emission zone"),
+            Builtin("builtin:crossing_gate", R.drawable.ic_crossing_gate, "Level crossing with gate or barrier"),
+            Builtin("builtin:crossing_open", R.drawable.ic_crossing_open, "Level crossing with no barrier"),
             Builtin("builtin:hazard", R.drawable.ic_poi_hazard, "Hazard"),
             Builtin("builtin:school", R.drawable.ic_poi_school, "School"),
             Builtin("builtin:fuel", R.drawable.ic_poi_fuel, "Fuel"),
@@ -241,6 +262,20 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
 
         /** An icon that came in a PocketGPSWorld download (`user:pgw_<stem>`, §5.2a). */
         fun isPgwIcon(id: String) = id.startsWith("user:pgw_")
+
+        /**
+         * The icon of a set of OpenStreetMap's by its key, "fixed-30" (§6.8; owner, 2026-12-31: the same icon set as PocketGPSWorld's):
+         * the id a download's set of that type and limit has, so the two look the same whichever pictures are chosen.
+         */
+        fun cameraIconFor(key: String): String {
+            val limit = key.substringAfter('-').toIntOrNull()?.let { "_$it" }.orEmpty()
+            return "user:pgw_" + when (key.substringBefore('-')) {
+                "average" -> "specs$limit"
+                "redlight" -> "redlight"
+                "redlight_speed" -> "redspeed$limit"
+                else -> "gatso$limit"
+            }
+        }
 
         /** Icons that came with a download or imported zip (refreshed on re-import unless the user picked another). */
         fun isSuppliedIcon(id: String) = isPgwIcon(id) || id.startsWith("user:imp_")

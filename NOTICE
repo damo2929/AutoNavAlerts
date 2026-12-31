@@ -9,3 +9,82 @@ their own PocketGPSWorld.com subscription, under PocketGPSWorld.com's licence.
 
 Mapbox's maps, SDKs and services are used under Mapbox's own terms of service,
 with each user's own account, and are not covered by this licence.
+
+The charging zones (core/src/main/resources/io/autonav/alerts/core/nav/zone-outlines.txt) were built only
+from the outlines these bodies publish, fetched whole and unchanged from their own servers on 2026-12-31:
+  - London Congestion Charge: Transport for London
+    https://services1.arcgis.com/YswvgzOodUvqkoCN/arcgis/rest/services/Congestion_Charge_Zone/FeatureServer/8
+  - Birmingham Clean Air Zone: Birmingham City Council, on Transport for West Midlands' server
+    https://maps.tfwm.org.uk/server/rest/services/Hosted/Clean_Air_Zone/FeatureServer/0
+  - Bradford Clean Air Zone: City of Bradford Metropolitan District Council
+    https://gis.bradford.gov.uk/server/rest/services/Open_Data/Clean_Air_Zone_Boundary/MapServer/0
+  - Bristol Clean Air Zone: Bristol City Council
+    https://services2.arcgis.com/a4vR8lmmksFixzmB/arcgis/rest/services/Clean_air_zone_hosted/FeatureServer/0
+  - Sheffield Clean Air Zone: Sheffield City Council
+    https://sheffieldcitycouncil.cloud.esriuk.com/server/rest/services/AGOL/OpenData/MapServer/28
+  - Edinburgh Low Emission Zone: City of Edinburgh Council
+    https://services-eu1.arcgis.com/FgpikkYuSUOuITxp/arcgis/rest/services/Low_Emission_Zone/FeatureServer/59
+  - Glasgow Low Emission Zone: Glasgow City Council
+    https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0
+No PocketGPSWorld data was used to build them. Contains public sector information licensed under the Open
+Government Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+Contains OS data (c) Crown copyright and database rights. Glasgow's: (c) Crown copyright and database right
+2022, OS licence 100023379.
+
+The zones' icons (docs/signs/, app/src/main/res/drawable/ic_zone_*.xml) are the symbols of the United
+Kingdom's official traffic signs, Crown copyright, from the Department for Transport and Transport Scotland,
+under the Open Government Licence. DESIGN.md section 6.6 says how each was made.
+
+The low bridges' icon (BridgeSign.kt, docs/signs/bridge_height.svg) is the height limit sign, drawn to the
+Department for Transport's drawing P 629.2A, with its Transport Heavy figures from drawings TH 2 and TH 3
+(app/src/main/assets/transport-heavy.json). Crown copyright, Open Government Licence.
+
+Network Rail's low bridges are in a build only where core/src/main/resources/io/autonav/alerts/core/poi/
+network-rail-bridges.txt is; it is not in this repository. (c) Network Rail, under its website's terms,
+https://www.networkrail.co.uk/terms-and-conditions/. Permission was asked for on 2026-12-31.
+
+The other official low bridges (highland-, perth-and-kinross-, northern-ireland- and london-bridges.txt in the same
+folder) are from these bodies' own lists. No PocketGPSWorld data was used.
+  - Highland Council: Contains Highland Council information licensed under the Open Government Licence 3.0.
+  - Perth & Kinross Council: Open Government Licence v3.0. Contains Ordnance Survey data (c) Crown copyright and
+    database rights (2025).
+  - Department for Infrastructure, Northern Ireland: Open Government Licence. Crown copyright, nidirect.
+  - Transport for London: Transport Data Service licence, based on the Open Government Licence v2.0,
+    https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service. Powered by TfL Open Data. Contains OS
+    data (c) Crown copyright and database rights 2016 and Geomni UK Map data (c) and database rights [2019].
+
+The road tunnels (tunnels.txt in the same folder): entrances from OpenStreetMap, (c) OpenStreetMap contributors, and
+the file is available under the Open Database Licence 1.0. Heights: SI 2014/2949, Crown copyright, Open Government
+Licence v3.0; Transport for London; Merseytravel; TT2. DESIGN.md section 6.5c has each one's address. London's other
+tunnels (london-tunnels.txt) are from Transport for London's list above.
+
+The level crossings (core/src/main/resources/io/autonav/alerts/core/poi/level-crossings.txt) are from Network
+Rail's "Level crossings data", 2025-07-20, https://www.data.gov.uk/dataset/level-crossings-data. Contains public
+sector information licensed under the Open Government Licence v3.0. No PocketGPSWorld data was used. Their icons
+(ic_crossing_*.xml, docs/signs/crossing_*.svg) are to the Department for Transport's drawings P 770 and P 771,
+Crown copyright, Open Government Licence.
+
+Heritage railways' level crossings (core/src/main/resources/io/autonav/alerts/core/poi/heritage-crossings.txt)
+are from OpenStreetMap, 2026-12-31: (c) OpenStreetMap contributors. That file is available under the Open Database
+Licence 1.0, https://opendatacommons.org/licenses/odbl/1-0/, not the licence above.
+
+OpenStreetMap's speed and red light cameras (osm-cameras.txt in the same folder), 2026-12-31: (c) OpenStreetMap
+contributors. That file is available under the Open Database Licence 1.0 too. The direction of the traffic was
+worked out from OpenStreetMap's own roads and relations. No PocketGPSWorld data was used.
+
+Northern Ireland's border (core/src/main/resources/io/autonav/alerts/core/geo/ni_ring.txt) is from
+OpenStreetMap, relation 156393, simplified to 50 m: (c) OpenStreetMap contributors. That file is available
+under the Open Database Licence 1.0, https://opendatacommons.org/licenses/odbl/1-0/, not the licence above.
+
+Most of the plain button and POI pictures (app/src/main/res/drawable/ic_action_*.xml, ic_poi_*.xml and
+ic_route_*.xml) are from, or made from, Google's Material Icons, https://github.com/google/material-design-icons,
+Apache License 2.0. The camera pictures (ic_cam_glyph_*.xml) are our own.
+
+The libraries in the app are listed with their versions and licences in assets/sbom.json, which the build
+writes, and on the phone in Settings, Third-party software and data.
+
+Mapbox's compiled map code is itself made of other people's work: app/licences/ holds Mapbox's own list for the
+version used, with every licence in full, and it goes into the app. Mapbox publishes no such list for its
+compiled navigation code.
+
+What the build, the tests and the tools use is not in the app: see tools/THIRD-PARTY.md.

@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.autonav.alerts.data.AppDatabase
 import io.autonav.alerts.data.IconRepository
 import io.autonav.alerts.data.PoiRepository
+import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.testing.DataFixtures
 import io.autonav.alerts.testing.FakeAndroidKeyStore
 import kotlinx.coroutines.runBlocking
@@ -59,6 +60,19 @@ class SettingsBackupLoginTest {
         assertNull(settings.pgwCredentials())
         assertTrue(backup.restore(text).pgwLogin)
         assertEquals("driver" to "secret", settings.pgwCredentials())
+    }
+
+    /** A backup from before the bridges said "PGW" (DESIGN.md §6.5) still finds them; no other set is found that way. */
+    @Test fun anOlderBackupFindsTheRenamedBridges() = runBlocking<Unit> {
+        fun set(name: String, source: PoiSourceType) = PoiRepository.defaultSet(name, source, name, true, 0L)
+        val bridge = db.poiSets().insert(set("PGW Bridge - 10ft", PoiSourceType.PGW_BRIDGE))
+        val other = db.poiSets().insert(set("PGW Bridge - 11ft", PoiSourceType.FILE))
+        val old = JSONObject(backup.toJson())
+        for (i in 0 until 2) old.getJSONArray("poiSets").getJSONObject(i).let { it.put("name", it.getString("name").removePrefix("PGW ")).put("enabled", false) }
+        val r = backup.restore(old.toString())
+        assertEquals(1 to 1, r.sets to r.setsNotFound)
+        assertFalse(db.poiSets().get(bridge)!!.enabled)
+        assertTrue(db.poiSets().get(other)!!.enabled)
     }
 
     @Test fun withNoLoginSavedTheFileHasNoneAndARestoreKeepsThePhonesOwn() = runBlocking<Unit> {

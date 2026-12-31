@@ -180,7 +180,7 @@ The terminal the DHU runs in is also a console: type `help` there for its comman
    - `… --ez go true`: presses **Go** on the route preview that's showing (so a script can start guidance), only once its route is there, as the screen does; while it's loading logcat says `Go not pressed: the route … is still loading` and nothing happens (2026-11-01: a Go 0.2 s after the destination started guidance with no route, so no turn card and the car mid-screen). Wait for `Guidance routeStatus=OK` first
    - `… --ez route true`: writes the app's current route to the app's `files/bench/route.csv` (`lat,lon` per point; logcat `Bench: Route: 1912 points to …`), for `tools/drive.py --route app` (step 5)
    - `… --es tap 40,200`: a tap on the map at that surface pixel, as the host delivers it (the DHU has no tap command); `debug-nav` `Map tap … hit=` says what it hit
-   - `… --es import "'Demo fixed cameras.csv'"` `--es zones demo_zones.zip` and `--es bridges demo_bridges.zip --ei vehicle 310` (files put in `files/bench/`): made-up cameras and low bridges, with the vehicle height in cm. Screenshots for the public use these, never PocketGPSWorld's data (hard rule 6)
+   - `… --es import "'Demo fixed cameras.csv'"` and `--es bridges demo_bridges.zip --ei vehicle 310` (files put in `files/bench/`): made-up cameras and low bridges, with the vehicle height in cm. Screenshots for the public use these, never PocketGPSWorld's data (hard rule 6)
    - `… --ez more true` / `--ez records true` / `--ez recents true` / `--ez layers true` / `--ez search true`: opens More / More → Alerts / Recents / More → POI layers (each set with its map icon) / the empty Search screen, for screenshots
    - `… --ez engine true`: writes the alert engine's snapshot to `alert-debug` and logcat (the same as Settings → Diagnostics → Engine now: last fix, stats, cache, route state, mutes, the 5 nearest POIs with their verdicts, the speech queue)
    - `… --ez diag true`: prints the last 100 lines of each debug log to logcat
@@ -513,29 +513,41 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 ### 6.8a Low bridges (phone, then the car)
 | # | Test | Expected |
 |---|---|---|
-| LB1 | Bridges tab → **Download low bridges** (PGW login saved, not navigating) | "Updated to Low Bridges {…}: Imported N low bridges in 47 sets"; the sets listed lowest first, Unknown Height last. `logcat -s PgwClient PgwImport`: the POI page's file count and the zip's entry names only (§6.4) |
+| LB1 | Safety tab → **Download low bridges** (PGW login saved, not navigating) | "Updated to Low Bridges {…}: Imported N low bridges in 47 sets"; the sets listed lowest first, Unknown Height last. `logcat -s PgwClient PgwImport`: the POI page's file count and the zip's entry names only (§6.4) |
 | LB2 | Press it again | "Already up to date (Low Bridges {…})"; Settings → **Force re-download low bridges** downloads again |
 | LB3 | Start guidance, then press Download | "Not while navigating …"; nothing changes |
-| LB4 | Settings → Low bridges: vehicle height 13 ft, safety 8 cm | Bridges tab: the heights up to 13ft 3in alert; drive at a 13ft bridge: three stages spoken as for a camera; at a 14ft bridge: marker only, nothing spoken (`alert-debug` `cache … alertable=`) |
+| LB4 | Settings → Low bridges: vehicle height 13 ft, safety 8 cm | Safety tab: the heights up to 13ft 3in alert; drive at a 13ft bridge: three stages spoken as for a camera; at a 14ft bridge: marker only, nothing spoken (`alert-debug` `cache … alertable=`) |
 | LB4a | Listen to a bridge alert | The height in words: "Bridge 12 foot 9 inches now", "Bridge 3.9 metres now" (DESIGN.md §7.2). Checked by unit test only, not by ear |
 | LB5 | Clear the vehicle height | No bridge alerts; markers still drawn |
 | LB6 | Vehicle height above a bridge on a route (e.g. 4.2 m), route preview through it | The route row's second line: "Low bridge 13ft 6in in 3.2 mi" (or "N low bridges, first in …, lowest …"), the distance along the route to the first; none with no vehicle height |
 | LB7 | Guide on that route, drive off it so it reroutes through another alerting bridge | Toast "Rerouted. Low bridge … in …" and one spoken line in words ("Rerouted. Low bridge, 13 foot 6 inches, in 2 miles"); `debug-nav` `Guidance bridges on the new route: …`; a reroute with the same bridges says nothing
 | LB8 | Preview a route past a known low bridge with the vehicle height below it, then above it | Above: another road is chosen if Mapbox knows the bridge; if no road is high enough, "No route found that avoids low bridges" and the warnings as usual (DESIGN.md §19.6). Note which: Mapbox gives no UK figure |
+| LB9 | Safety tab; then drive under a bridge that is in Network Rail's list and PocketGPSWorld's; switch that NR card off and drive it again | A group for each source, the official ones first, with 204 cards in them, all with height signs. One sign on the map and one set of alerts, with Network Rail's height; then PocketGPSWorld's. Unit-tested (`anOfficialBridgeIsUsedOverPocketGpsWorldsUntilItIsSwitchedOffOrTakenOut`); not driven yet |
+| LC2 | No route: `tools/drive.py --via "-2.7745,54.35720;-2.76877,54.35646;-2.7670,54.3563" --mph 30 --once` (a track, a turn onto Sharps Lane, its level crossing); then `--via "-2.7662,54.3548;-2.7668,54.3580"`, the main road past it | First: nothing until the car is on Sharps Lane, then the crossing. Second: nothing. `debug-nav`: `road ahead ends at a turn onto another road` |
+| LB10 | `tools/update-lists.sh` | Every list "no change", or how many lines are new and gone; "All fetched." |
+| TN1 | Vehicle height 4.9 m. Drive into the Dartford west tunnel, then out past the entrance southbound; Safety tab | "Dartford west Tunnel 4.8 metres …" going in, nothing the other way; under "Tunnels", four cards by source with eight tunnels and London's ranges. Unit-tested; not driven yet |
+| LB11 | Settings → Show heights in → Metres, then Feet and inches, with a bridge and a tunnel on the car map | Every sign, card, alert and route warning in that unit: 13ft 6in is 4.1 m, 3.9 m is 12ft 9in |
+| OC1 | Cameras tab, **OpenStreetMap cameras** on, as they start, PocketGPSWorld's off; drive past one with a direction both ways, and one in "(direction not known)" both ways | The first alerts one way only; the second both ways; "Fixed camera ahead", with no "OSM" said. Not driven yet |
+| OC3 | **Update now** on the Cameras tab, then again with a route running | "Updated: … cameras, was …" and the switches kept; "Not while navigating" the second time |
+| OC2 | The same with PocketGPSWorld's on, at a camera both have | One marker and one alert |
+| LC1 | Safety tab, at the top; then drive over a crossing with barriers and one without | Two groups, Network Rail's and heritage railways', closed until tapped; seven cards in them with their road signs and counts, 1,418 from Network Rail and 152 from OpenStreetMap, none deletable. Three alerts each, "Level crossing with barriers …", without "NR" or "OSM"; the sign on the map. Data, storage and speech are unit-tested (DESIGN.md §6.7); not driven yet |
 
 ### 6.8b Charging zones (phone, then the car)
 | # | Do | Expect |
 |---|---|---|
-| CZ1 | Zones tab → **Download charging zones** | "Updated to Charging zones {…}: Imported 12 charging zones, 587 points": the points are the site's own count, with no copyright rows. The London Congestion Charge is off, the rest on. Passed on `eos-a16`, 2026-12-31 |
-| CZ2 | Straight after it, Settings → **Force re-download low bridges**, then **Force re-download charging zones** | Each tab still has its own sets. `logcat -s PgwClient`: `cache=DYNAMIC`, never `HIT` (DESIGN.md §6.5 step 3). Passed 2026-12-31 |
-| CZ3 | Import made-up zones (`--es zones`, §3 step 5a) and drive into one past several of its points | Three alerts for the first point and none for the others; a camera among them alerts as ever. Unit-tested only (`aChargingZoneIsToldOnceForAllItsStreets`) |
-| CZ4 | Settings → **Forget login** | The Cameras, Bridges and Zones buttons are disabled at once, and each tab says where to log in |
-| CZ5 | During a route: **Download charging zones**, **Download low bridges**, **Sync now**, and **Import file** | Nothing changes. The first three say they wait for the route to end; Import is disabled and says why (DESIGN.md §6.2). The downloads are unit-tested, a route begun half-way included; Import not tried |
+| CZ1 | A phone that had PocketGPSWorld's zones: install this version, then open the Zones tab | Seven cards, each with its road sign and publisher; nothing to download. No PocketGPSWorld zone in the POI lists, none of their icons in `files/icons` (`imp_*_zone_pgpsw.png`) |
+| CZ2 | Settings → **Force re-download low bridges** | The bridges only. `logcat -s PgwClient`: `cache=DYNAMIC`, never `HIT` (DESIGN.md §6.5 step 3) |
+| CZ3 | Drive into a zone past a camera inside it | Three alerts for the zone, once; the camera alerts as ever. Unit-tested (`aChargingZoneIsToldOnceAndItsCamerasAsEver`) |
+| CZ4 | Settings → **Forget login** | The Cameras and Safety tabs' buttons are disabled at once, and each tab says where to log in |
+| CZ5 | During a route: **Download low bridges**, **Sync now**, and **Import file** | Nothing changes. The first two say they wait for the route to end; Import is disabled and says why (DESIGN.md §6.2). The downloads are unit-tested, a route begun half-way included; Import not tried |
+| CZ6 | Preview a route into a city with a zone, then one round it on its ring road. Then guide and drive off the route so that it reroutes through a zone | Each row names the zones its route goes through and how far they are, picked or not; round it, no zone. London's congestion charge is red; Kensington to Hammersmith names nothing. The reroute: a toast and one spoken line, once (DESIGN.md §6.6) |
+| CZ7 | Settings → Vehicle → Electric, then drive and preview into a clean air zone and into London's congestion charge; then the same with Petrol | Electric: only the congestion charge alerts and is on the card. Petrol: both (DESIGN.md §6.6). Unit-tested |
+| CZ8 | No PocketGPSWorld login: `tools/drive.py` from outside Birmingham's zone to the centre and out again | Birmingham Clean Air Zone is told once in its three stages before the ring road, and not on the way out (DESIGN.md §6.6). Unit-tested for London |
 
 ### 6.8c Third-party software and data (phone)
 | # | Do | Expect |
 |---|---|---|
-| SB1 | Settings → Third-party software and data (SBOM) → **Show** | The PocketGPSWorld versions and licence, then every library with its version, under its licence; a licence opens in the browser. Look at it in a release build too |
+| SB1 | Settings → Third-party software and data (SBOM) → **Show** | The PocketGPSWorld versions and licence, then the data and artwork in the app (seven zones, Northern Ireland's border, three signs, Material Icons), then every library with its version, under its licence; a licence opens in the browser. Look at it in a release build too |
 
 ### 6.9 Navigation from other apps
 | # | Steps | Expected |

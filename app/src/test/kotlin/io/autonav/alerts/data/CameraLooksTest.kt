@@ -79,4 +79,15 @@ class CameraLooksTest {
         assertNull(CameraLooks.typeOfCode("2"))
         assertNull(CameraLooks.typeOfCode("t"))
     }
+
+    /** OpenStreetMap's cameras have the icons of PocketGPSWorld's sets of the same type and limit (DESIGN.md §6.8). */
+    @Test fun openStreetMapsCamerasLookLikeADownloads() {
+        fun look(key: String) = CameraLooks.of(IconRepository.cameraIconFor(key), key.substringBefore('-'), null, ours = true)
+        assertEquals(CameraLooks.of("user:pgw_gatso_30", "GATSO", null, ours = true), look("fixed-30"))
+        assertEquals(CameraLook(CameraType.FIXED, "30"), look("unknown-30"))
+        assertEquals(CameraLook(CameraType.FIXED), look("fixed-none"))
+        assertEquals(CameraLook(CameraType.AVERAGE, "50"), look("average-50"))
+        assertEquals(CameraType.REDLIGHT, look("redlight-30")!!.type)
+        assertEquals(CameraLook(CameraType.REDLIGHT_SPEED, "40"), look("redlight_speed-40"))
+    }
 }

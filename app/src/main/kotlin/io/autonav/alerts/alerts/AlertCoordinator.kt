@@ -28,6 +28,7 @@ import io.autonav.alerts.data.PoiCategoryEntity
 import io.autonav.alerts.data.PoiEntity
 import io.autonav.alerts.data.PoiRepository
 import io.autonav.alerts.data.PoiSetEntity
+import io.autonav.alerts.data.shownIn
 import io.autonav.alerts.data.PoiSourceType
 import io.autonav.alerts.data.toStage
 import io.autonav.alerts.diag.EventLog
@@ -42,13 +43,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
+import io.autonav.alerts.core.nav.ZoneOutlines
+import io.autonav.alerts.core.geo.LatLngPoint
+import io.autonav.alerts.nav.CarDataSource
+import io.autonav.alerts.settings.FuelType
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
-/** The vehicle for low bridges (DESIGN.md §6.5): its height in centimetres (null: not set) and the safety height added to it. */
-data class Vehicle(val heightCm: Int?, val marginCm: Int)
+/**
+ * The vehicle: its height in centimetres (null: not set) the safety height added to it, for low bridges (DESIGN.md §6.5), the unit heights are shown in (§6.5a), and
+ * whether it is [electric], for the charging zones (§6.6).
+ */
+data class Vehicle(val heightCm: Int?, val marginCm: Int, val electric: Boolean = false, val heightIn: Units = Units.IMPERIAL)
 
 /**
  * A POI with its set/category resolved, ready for the engine, markers and messages. Built once
@@ -148,7 +158,7 @@ class AlertCoordinator @Inject constructor(
     private val settings: SettingsStore,
     private val guidance: GuidanceController,
     private val dispatcher: AlertDispatcher,
-    private val carData: io.autonav.alerts.nav.CarDataSource,
+    private val carData: CarDataSource,
     private val eventLog: EventLog,
     private val tts: NavTts,
     private val mapbox: io.autonav.alerts.nav.MapboxNav,
@@ -158,7 +168,7 @@ class AlertCoordinator @Inject constructor(
 
     /** The trace writes to alert-debug; its PASSED summary needs the set name and the current fix. */
     val trace = AlertTraceLog(
-        info = { id -> byId[id]?.let { TraceInfo(it.set.name, it.poi.bearing, it.poi.directionType) } },
+        info = { id -> find(id)?.let { TraceInfo(it.set.name, it.poi.bearing, it.poi.directionType) } },
         fix = { _markers.value.lastFix },
         sink = { tag, msg -> eventLog.record(EventLog.Channel.ALERT, tag, msg) },
     )
@@ -184,11 +194,15 @@ class AlertCoordinator @Inject constructor(
     /** The charging zones already warned of (§6.6); collector only, and kept over a stop so parking in one stays quiet. */
     private val zoneWarnings = ZoneWarnings()
     @Volatile private var cache: List<ResolvedPoi> = emptyList()
+    /** The official charging zones that are on and told to this car (§6.6), with their sets; rebuilt with the cache. */
+    @Volatile private var official: List<Pair<PoiSetEntity, ZoneOutlines.Zone>> = emptyList()
+    /** The way into each one ahead, by its stand-in's POI id; made afresh on each fix. */
+    @Volatile private var waysIn: Map<Long, ResolvedPoi> = emptyMap()
     /** The cache's alerting POIs as the engine takes them, built once per reload, not per fix. */
     @Volatile private var alertable: List<AlertPoi> = emptyList()
     /** The latest settings, kept by the collector so a fix doesn't re-read DataStore on every fix. */
     @Volatile private var latest: AppSettings? = null
-    /** The vehicle and its safety height for low bridges (§6.5); null until the settings are read, then re-read on a change. */
+    /** The vehicle, for low bridges (§6.5) and charging zones (§6.6); null until the settings are read, then re-read on a change. */
     @Volatile private var vehicle: Vehicle? = null
 
     private val _markers = MutableStateFlow(MarkerState())
@@ -229,12 +243,6 @@ class AlertCoordinator @Inject constructor(
                         engine.overspeedPct = it.overspeedPct
                         alertsLog("overspeedPct=${"%.3f".format(it.overspeedPct)}")
                     }
-                    val v = Vehicle(it.vehicleHeightCm.takeIf { cm -> cm > 0 }, it.bridgeMarginCm)
-                    if (v != vehicle) {
-                        vehicle = v
-                        invalidateCache() // low bridges alert or not by the vehicle height (§6.5)
-                        alertsLog("vehicle height=${v.heightCm ?: "-"} cm margin=${v.marginCm} cm")
-                    }
                     if (prev == null || prev.finalAlertSeconds != it.finalAlertSeconds) {
                         engine.passingLeadS = it.finalAlertSeconds.toDouble()
                         alertsLog("lead=${it.finalAlertSeconds} s")
@@ -246,6 +254,15 @@ class AlertCoordinator @Inject constructor(
                     // Turning mute (or voice off) on stops what is being said and what waits (§12.3).
                     val wasMuted = prev?.muted(System.currentTimeMillis()) == true
                     if (muted && !wasMuted && prev != null) tts.muteNow()
+                }
+            }
+            launch {
+                combine(settings.settings, carData.fuel) { s, car ->
+                    Vehicle(s.vehicleHeightCm.takeIf { cm -> cm > 0 }, s.bridgeMarginCm, CarDataSource.fuel(s, car) == FuelType.ELECTRIC, s.heightIn)
+                }.distinctUntilChanged().collect { v ->
+                    vehicle = v
+                    invalidateCache() // low bridges alert or not by the vehicle's height (§6.5), charging zones by its fuel (§6.6)
+                    alertsLog("vehicle height=${v.heightCm ?: "-"} cm margin=${v.marginCm} cm electric=${v.electric}")
                 }
             }
             // One fix at a time; fixes that arrive meanwhile are dropped except the newest, so a
@@ -302,7 +319,8 @@ class AlertCoordinator @Inject constructor(
         val globallyMuted = s.muted(now)
         quiet.removeAll { id -> byId[id]?.let { Geo.distanceM(fix.lat, fix.lon, it.poi.lat, it.poi.lon) > QUIET_UNTIL_M } == true }
         // Mute never changes the candidates (§12.3): PASSING still fires and the card still shows.
-        val candidates = if (quiet.isEmpty()) alertable else alertable.filter { it.id !in quiet }
+        waysIn = waysIn(fix)
+        val candidates = (if (quiet.isEmpty()) alertable else alertable.filter { it.id !in quiet }) + waysIn.values.map { it.alert }
         val (events, verdicts, away) = synchronized(engineLock) {
             guidance.locateCar(fix.lat, fix.lon, fix.heading)
             Triple(
@@ -315,11 +333,11 @@ class AlertCoordinator @Inject constructor(
         // One value for both, and none when neither changed (no churn for the marker layer).
         _markers.update { it.copy(verdicts = verdicts, facingAway = away) }
         // The speech staleness rule needs the live distance to the cameras being alerted on (§12.3).
-        for ((id, v) in verdicts) if (v == Verdict.AHEAD_OK) byId[id]?.let { r ->
+        for ((id, v) in verdicts) if (v == Verdict.AHEAD_OK) find(id)?.let { r ->
             tts.onDistance(id, Geo.distanceM(fix.lat, fix.lon, r.poi.lat, r.poi.lon))
         }
         zoneWarnings.warned.takeIf { it.isNotEmpty() }?.let { warned ->
-            zoneWarnings.onFix(fix.timeMs, cache.filter { it.set.id in warned && Geo.distanceM(fix.lat, fix.lon, it.poi.lat, it.poi.lon) <= ZoneWarnings.NEAR_M }.mapTo(HashSet()) { it.set.id })
+            zoneWarnings.onFix(fix.timeMs, official.filter { (set, zone) -> set.id in warned && zone.depthM(LatLngPoint(fix.lat, fix.lon)) >= -ZoneWarnings.NEAR_M }.mapTo(HashSet()) { it.first.id })
         }
         if (events.isEmpty()) {
             _markers.value.active?.let { a -> if (now - a.timeMs > 12_000) _markers.update { it.copy(active = null) } }
@@ -328,10 +346,10 @@ class AlertCoordinator @Inject constructor(
         val renderer = AlertTemplateRenderer(s.units)
         // Several events in one fix (a 1st and 2nd crossed together, a zone event with a stage): all are
         // dispatched, PASSING first by priority; nothing is dropped here (§11 step 7).
-        // Nearest first within one priority, so a charging zone is told by its nearest point.
+        // Nearest first within one priority.
         for (e in events.sortedWith(compareByDescending<AlertEvent> { it.priority }.thenBy { it.distanceM })) {
-            val r = byId[e.poiId]
-            if (r?.set?.source == PoiSourceType.PGW_ZONE && !zoneWarnings.tells(r.set.id, e.poiId, e.kind, fix.timeMs)) continue
+            val r = find(e.poiId)
+            if (r?.set?.source == PoiSourceType.OFFICIAL_ZONE && !zoneWarnings.tells(r.set.id, e.kind, fix.timeMs)) continue
             val alert = render(renderer, e, r, fix) ?: continue
             _markers.update { it.copy(active = nextActive(it.active, alert)) }
             Log.i(TAG, "${e.kind} poi=${e.poiId} at ${e.distanceM.toInt()} m, ${(fix.speedMps / Geo.MPS_PER_MPH).toInt()} mph: ${alert.display}")
@@ -339,6 +357,31 @@ class AlertCoordinator @Inject constructor(
             val speak = (r?.alert?.soundOn ?: true) && !globallyMuted && !setMuted
             dispatcher.dispatch(alert, e, speak = speak)
         }
+    }
+
+    private fun find(id: Long): ResolvedPoi? = byId[id] ?: waysIn[id]
+
+    /**
+     * Where the road ahead goes into each official charging zone (§6.6), as a POI with no direction for the engine to
+     * alert on like any other (hard rule 16). The road is the one the cameras are measured against ([matcherFor]): the
+     * route, else Mapbox's road ahead, else straight on. Nothing for a zone the car is already in, or that is too far off.
+     */
+    private fun waysIn(fix: Fix): Map<Long, ResolvedPoi> {
+        val car = LatLngPoint(fix.lat, fix.lon)
+        val near = official.filter { (_, zone) -> zone.depthM(car) >= -engineConfig.maxLookaheadM }.ifEmpty { return emptyMap() }
+        val heading = fix.heading?.let(Math::toRadians)
+        val road = guidance.routeAhead(fix.lat, fix.lon) ?: mapbox.roadAhead?.matcher(fix.lat, fix.lon)?.ahead(fix.lat, fix.lon)
+            ?: heading?.let { h ->
+                val m = engineConfig.maxLookaheadM
+                listOf(car, LatLngPoint(car.lat + m * kotlin.math.cos(h) / Geo.METRES_PER_DEG_LAT, car.lon + m * kotlin.math.sin(h) / Geo.metresPerDegLon(car.lat)))
+            } ?: return emptyMap()
+        return near.mapNotNull { (set, zone) ->
+            val at = zone.wayIn(road) ?: return@mapNotNull null
+            resolve(PoiEntity(
+                id = officialId(set), setId = set.id, categoryId = null, lat = at.lat, lon = at.lon, name = null, speedLimit = null,
+                speedUnit = SpeedUnit.MPH, directionType = io.autonav.alerts.core.poi.DirectionType.ANY, bearing = null, gridCell = 0,
+            ), set, null, vehicle)
+        }.associateBy { it.poi.id }
     }
 
     /** The last [ActiveAlert.cardId] given out; collector only. */
@@ -392,14 +435,15 @@ class AlertCoordinator @Inject constructor(
         val cats = repo.categories()
         val veh = vehicle
         val resolved = pois.mapNotNull { p -> resolve(p, sets[p.setId] ?: return@mapNotNull null, p.categoryId?.let { cats[it] }, veh) }
+        official = repo.zones(veh?.electric == true)
         cache = resolved
         byId = resolved.associateBy { it.poi.id }
         alertable = resolved.filter { it.alertsOn }.map { it.alert }
         // POIs that left the candidates (sets changed, data replaced) lose their approach state (§11 step 7).
-        synchronized(engineLock) { engine.forgetExcept(alertable.map { it.id }) }
+        synchronized(engineLock) { engine.forgetExcept(alertable.map { it.id } + official.map { (set, _) -> officialId(set) }) }
         // Only now: if this is interrupted, or invalidated meanwhile, the next fix reloads again.
         if (cacheGen.get() == gen) cacheCentre = cell
-        trace.prune(byId.keys)
+        trace.prune(byId.keys + official.map { (set, _) -> officialId(set) })
         _markers.update { it.copy(nearby = resolved) }
         alertsLog("cache n=${resolved.size} alertable=${alertable.size} cell=$cell")
     }
@@ -461,6 +505,9 @@ class AlertCoordinator @Inject constructor(
     companion object {
         private const val TAG = "AlertCoordinator"
 
+        /** The stand-in POI's id for an official zone's [set]: far above any the database gives. */
+        internal fun officialId(set: PoiSetEntity) = (1L shl 40) + set.id
+
         /**
          * The active alert once [new] fires (DESIGN.md §12.1; owner, 2026-12-24: the most important
          * first): another POI's alert takes over only when it is at least as important or [current]'s
@@ -479,22 +526,24 @@ class AlertCoordinator @Inject constructor(
         /**
          * A POI's engine view (§4.2 resolution: the category overrides the set for sound, alerts, icon
          * and zone role; the stages are the set's, with the slider's seconds in TIME mode, §11.1). The
-         * limit is converted to m/s here once, so the engine never sees units. A low-bridge set (PGW_BRIDGE)
+         * limit is converted to m/s here once, so the engine never sees units. A low-bridge set (`isBridge`)
          * alerts only when its height, read from its name, is at or below [vehicle]'s height plus its safety
          * height (§6.5, `BridgeHeight`); otherwise it stays on the map without alerting. Pure; JVM-tested.
          */
         fun resolve(p: PoiEntity, set: PoiSetEntity, cat: PoiCategoryEntity?, vehicle: Vehicle? = null): ResolvedPoi {
             val soundOn = cat?.soundEnabled ?: set.soundEnabled
-            val bridgeOk = set.source != io.autonav.alerts.data.PoiSourceType.PGW_BRIDGE ||
+            val bridgeOk = !set.source.isBridge ||
                 io.autonav.alerts.core.poi.BridgeHeight.alerts(io.autonav.alerts.core.poi.BridgeHeight.parseCm(set.name), vehicle?.heightCm, vehicle?.marginCm ?: io.autonav.alerts.core.poi.BridgeHeight.DEFAULT_MARGIN_CM)
             val alertsOn = set.enabled && set.alertsEnabled && (cat?.alertsEnabled ?: true) && bridgeOk
             val limitMps = p.speedLimit?.let { if (p.speedUnit == SpeedUnit.KMH) it / 3.6 else it * Geo.MPS_PER_MPH }
             // Seconds-ahead stages are worked backwards from the final alert by fixed times (§11.1); the set's stored seconds are not read.
             val first = set.firstAlert.toStage().timedAs(AlertStage.DEFAULT_FIRST)
             val second = set.secondAlert.toStage().timedAs(AlertStage.DEFAULT_SECOND)
+            // Names and signs in the driver's unit (§6.5a); the height above is judged as the source gives it.
+            val shown = if (vehicle != null) set.shownIn(vehicle.heightIn) else set
             return ResolvedPoi(
-                poi = p, set = set, category = cat,
-                iconId = cat?.iconId ?: set.defaultIconId,
+                poi = p, set = shown, category = if (vehicle != null && set.source.isBridge) cat?.copy(name = io.autonav.alerts.core.poi.BridgeHeight.shownIn(cat.name, vehicle.heightIn == Units.METRIC)) else cat,
+                iconId = cat?.iconId ?: shown.defaultIconId,
                 alert = AlertPoi(
                     id = p.id, lat = p.lat, lon = p.lon, directionType = p.directionType, bearing = p.bearing,
                     speedLimitMps = limitMps, zoneRole = cat?.zoneRole ?: io.autonav.alerts.core.poi.ZoneRole.NONE,

@@ -15,10 +15,7 @@ import androidx.car.app.testing.SessionController
 import androidx.car.app.testing.navigation.TestNavigationManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
-import com.mapbox.api.directions.v5.models.DirectionsRoute
 import com.mapbox.common.location.Location
-import com.mapbox.geojson.Point
-import com.mapbox.geojson.utils.PolylineUtils
 import com.mapbox.navigation.base.route.NavigationRoute
 import com.mapbox.navigation.base.speed.model.SpeedLimitInfo
 import com.mapbox.navigation.base.speed.model.SpeedUnit
@@ -53,9 +50,11 @@ import io.autonav.alerts.testing.CarScreenRig
 import io.autonav.alerts.testing.CarTestApp
 import io.autonav.alerts.testing.bare
 import io.autonav.alerts.testing.field
+import io.autonav.alerts.testing.mapboxRoute
 import io.autonav.alerts.testing.privateFlow
 import io.autonav.alerts.testing.removeSpeechEngine
 import io.autonav.alerts.testing.setPrivate
+import io.autonav.alerts.testing.zone
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -286,6 +285,23 @@ class NavSessionTest {
     /** The bridge check hops to other threads and back. */
     private fun settle() = repeat(20) { rig.idle(); Thread.sleep(10) }
 
+    /** §6.6 "Told on the route": the same, for a zone 1 km up the new road, and not one that is switched off. */
+    @Test fun aRerouteIntoAChargingZoneIsSaidOnce() {
+        zone("Ashbridge Clean Air Zone", on = true); zone("Brackley Low Emission Zone", on = false)
+        connect()
+        go()
+        reroute(east = true)
+        assertTrue("$toasts", toasts.isEmpty())
+        reroute(east = false)
+        rig.awaitUntil { said().any { it.startsWith("Rerouted.") } }
+        assertTrue("$toasts", Regex("Rerouted\\. .+: Ashbridge Clean Air Zone").matches(toasts.single()))
+        assertFalse("$toasts", "Brackley" in toasts.single())
+        reroute(east = false)
+        assertEquals(1, toasts.size)
+    }
+
+    private fun zone(name: String, on: Boolean) = rig.zone(name, LAT + 1_000 / M, LON, on)
+
     private fun lowBridge(north: Double) = runBlocking<Unit> {
         val set = rig.db.poiSets().insert(PoiRepository.defaultSet("Bridge - 9ft 0in", PoiSourceType.PGW_BRIDGE, "OV2:bridge", true, 0L))
         val lat = LAT + north / M
@@ -295,12 +311,7 @@ class NavSessionTest {
 
     /** Mapbox's new route, 2 km north from the start, or 2 km [east]. */
     private fun reroute(east: Boolean) {
-        val end = if (east) Point.fromLngLat(LON + 0.03, LAT) else Point.fromLngLat(LON, LAT + 2_000 / M)
-        val line = PolylineUtils.encode(listOf(Point.fromLngLat(LON, LAT), end), 6)
-        val route = DirectionsRoute.fromJson(
-            """{"distance":2000,"duration":100,"weight":100,"weight_name":"auto","geometry":"$line","legs":[{"steps":[{"distance":2000,"duration":100,"weight":100,"geometry":"$line","mode":"driving","maneuver":{"location":[$LON,$LAT],"type":"depart"}}]}]}""",
-        )
-        deps.guide.privateFlow<List<NavigationRoute>>("_lines").value = listOf(bare("id" to "route-$east", "directionsRoute" to route))
+        deps.guide.privateFlow<List<NavigationRoute>>("_lines").value = listOf(mapboxRoute(LAT to LON, if (east) LAT to LON + 0.03 else LAT + 2_000 / M to LON))
         @Suppress("UNCHECKED_CAST") (deps.guide.field("_routeChanges").get(deps.guide) as MutableSharedFlow<Unit>).tryEmit(Unit)
         settle()
     }

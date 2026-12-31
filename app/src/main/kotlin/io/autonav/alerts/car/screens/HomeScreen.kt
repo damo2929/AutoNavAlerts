@@ -190,10 +190,11 @@ class HomeScreen(carContext: CarContext, private val session: CarScreenHost) : S
         // Everything is captured at the moment of the tap (§8.5 step 1), before any screen or coroutine.
         val snap = fix.toSnapshot()
         val (limit, source) = session.currentLimit()
-        val candidates = deps.alerts().nearby.value.map { it.poi.id to (it.poi.lat to it.poi.lon) }
+        // Only cameras a report can be about: never a crossing, a bridge or OpenStreetMap's, which PocketGPSWorld doesn't have (§6.8).
+        val candidates = deps.alerts().nearby.value.filter { it.set.source.isOwnCamera }.map { it.poi.id to (it.poi.lat to it.poi.lon) }
         // The camera this report is about, for "not there" or "seen again": the one being alerted
         // (last 20 s), else one just passed; none for a new site.
-        val related = deps.alerts().active.value?.takeIf { System.currentTimeMillis() - it.timeMs < 20_000 }?.poiId?.takeIf { it >= 0 }
+        val related = deps.alerts().active.value?.takeIf { System.currentTimeMillis() - it.timeMs < 20_000 }?.poiId?.takeIf { id -> candidates.any { it.first == id } }
             ?: deps.reports().justPassed(fix, candidates)
         screenManager.push(CameraTypeScreen(carContext, session, CameraCapture(snap, limit, source, related)))
     }

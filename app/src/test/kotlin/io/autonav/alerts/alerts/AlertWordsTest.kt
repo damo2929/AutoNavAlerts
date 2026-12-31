@@ -3,6 +3,8 @@
 
 package io.autonav.alerts.alerts
 
+import io.autonav.alerts.core.alerts.AlertTemplateRenderer
+import io.autonav.alerts.core.alerts.Units
 import io.autonav.alerts.core.alerts.DistanceMode
 import io.autonav.alerts.core.alerts.Fix
 import io.autonav.alerts.core.geo.Geo
@@ -108,6 +110,12 @@ class AlertWordsTest {
     @Test fun aLowBridgeAlertsOnlyWhenTheVehiclePlusTheSafetyHeightReachesIt() {
         // DESIGN.md §6.5: the one bridge condition in resolve; everything after it is the camera path.
         val bridge = set(PoiSourceType.PGW_BRIDGE, "OV2:bridge:Bridge - 13ft 6in.ov2").copy(name = "Bridge - 13ft 6in")
+        fun shown(units: Units) = AlertCoordinator.resolve(poiAt(0.0, speed = null), bridge.copy(defaultIconId = "bridge:Bridge - 13ft 6in"), null, vehicle = Vehicle(200, 0, heightIn = units))
+        assertEquals("Bridge - 4.1m", shown(Units.METRIC).categoryName)
+        assertEquals("the sign too", "bridge:Bridge - 4.1m", shown(Units.METRIC).iconId)
+        assertEquals("Bridge - 13ft 6in", shown(Units.IMPERIAL).categoryName)
+        // Judged on the source's height, 411 cm, not the 4.1 m shown.
+        assertFalse(AlertCoordinator.resolve(poiAt(0.0, speed = null), bridge, null, vehicle = Vehicle(410, 0, heightIn = Units.METRIC)).alertsOn)
         fun alerts(vehicle: Vehicle?) = AlertCoordinator.resolve(poiAt(0.0, speed = null), bridge, null, vehicle = vehicle).alertsOn
         assertFalse("no vehicle height, no bridge alerts", alerts(null))
         assertFalse(alerts(Vehicle(null, 8)))
@@ -197,5 +205,18 @@ class AlertWordsTest {
         val over = AlertCoordinator.alertText(renderer, "{category}", r, first, "ahead", overspeed = true)
         assertEquals("Fixed camera", over.display)
         assertTrue(over.spoken.endsWith(io.autonav.alerts.core.alerts.AlertTemplateRenderer.OVERSPEED_SUFFIX))
+    }
+
+    /** OpenStreetMap's cameras (DESIGN.md §6.8): with no direction, both ways (owner, 2026-12-31); with one, that way only (hard rule 1). */
+    @Test fun anOpenStreetMapCameraKeepsItsDirectionAndIsSaidPlainly() {
+        val osm = set().copy(source = io.autonav.alerts.data.PoiSourceType.OSM_CAMERA)
+        val any = AlertCoordinator.resolve(poiAt(0.0).copy(directionType = io.autonav.alerts.core.poi.DirectionType.ANY, bearing = null), osm, null)
+        assertTrue(any.alertsOn)
+        assertEquals(io.autonav.alerts.core.poi.DirectionType.ANY, any.alert.directionType)
+        val one = AlertCoordinator.resolve(poiAt(0.0).copy(directionType = io.autonav.alerts.core.poi.DirectionType.ONE_WAY, bearing = 90f), osm, null)
+        assertEquals(io.autonav.alerts.core.poi.DirectionType.ONE_WAY to 90f, one.alert.directionType to one.alert.bearing)
+        assertEquals("Camera ahead", AlertTemplateRenderer.heightsInWords("OSM Camera (direction not known) ahead"))
+        assertEquals("Average speed camera ahead", AlertTemplateRenderer.heightsInWords("OSM Average speed camera ahead"))
+        assertEquals("Fixed camera ahead", AlertTemplateRenderer.heightsInWords("OSM Fixed camera ahead"))
     }
 }

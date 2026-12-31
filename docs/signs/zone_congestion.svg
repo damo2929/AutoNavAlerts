@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 210">
+  <!-- Congestion charge symbol, to the proportions of DfT drawing NS 67. Crown copyright, Open Government Licence v3.0. Made by tools/road-signs.py -->
+  <title>Congestion charge symbol, to the proportions of DfT drawing NS 67</title>
+  <path fill="#FFFFFF" d="M 0 105 A 105 105 0 1 0 210 105 A 105 105 0 1 0 0 105 Z"/>
+  <path fill="#E31017" d="M 5 105 A 100 100 0 1 0 205 105 A 100 100 0 1 0 5 105 Z"/>
+  <path fill="#FFFFFF" d="M 169.95 67.50 A 75 75 0 1 0 169.95 142.50 L 139.64 125.00 A 40 40 0 1 1 139.64 85.00 Z"/>
+</svg>

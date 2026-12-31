@@ -14,14 +14,14 @@ import io.autonav.alerts.core.geo.LatLngLike
  * route's points and the bridges that alert for the vehicle.
  */
 object RouteBridges {
-    /** A bridge point and its signed height in centimetres (null: unknown). */
-    data class Bridge(override val lat: Double, override val lon: Double, val heightCm: Int?) : LatLngLike
+    /** A bridge point, its signed height in centimetres (null: unknown), and its set's [name], which has the height as signed. */
+    data class Bridge(override val lat: Double, override val lon: Double, val heightCm: Int?, val name: String? = null) : LatLngLike
 
     /**
      * What the preview shows: how many bridges, the lowest known height among them (null when all are unknown), and
-     * the distance along the route from its start to the first.
+     * the distance along the route from its start to the first; [lowestName] is the lowest one's name, for its height in the driver's unit.
      */
-    data class OnRoute(val count: Int, val lowestCm: Int?, val firstAlongM: Double = 0.0)
+    data class OnRoute(val count: Int, val lowestCm: Int?, val firstAlongM: Double = 0.0, val lowestName: String? = null)
 
     /** How close to the route a bridge must be to count: about the road's width and GPS slack (§6.5). */
     const val TOLERANCE_M = 30.0
@@ -46,6 +46,7 @@ object RouteBridges {
             b to cum[i] + Geo.distanceM(route[i].lat, route[i].lon, b.lat, b.lon).coerceAtMost(cum[i + 1] - cum[i])
         }
         if (along.isEmpty()) return null
-        return OnRoute(along.size, along.mapNotNull { it.first.heightCm }.minOrNull(), along.minOf { it.second })
+        val lowest = along.map { it.first }.filter { it.heightCm != null }.minByOrNull { it.heightCm!! }
+        return OnRoute(along.size, lowest?.heightCm, along.minOf { it.second }, lowest?.name)
     }
 }

@@ -24,7 +24,6 @@ import io.autonav.alerts.BuildConfig
 import io.autonav.alerts.R
 import io.autonav.alerts.core.pgw.PgwConfig
 import io.autonav.alerts.core.pgw.PgwPages
-import io.autonav.alerts.core.pgw.PgwPois
 import io.autonav.alerts.core.pgw.PgwUpdateFeed
 import io.autonav.alerts.data.PoiRepository
 import io.autonav.alerts.data.ReportStatus
@@ -84,16 +83,15 @@ class PgwScheduler @Inject constructor(
     }
 
     /**
-     * The low bridges or the charging zones (DESIGN.md §6.5, §6.6), only ever from the phone's Download and Force
-     * re-download buttons: [force] skips the version check. Any network. One work name for both, one after the other:
-     * the site makes either as the same file, so two at once could each get the other's.
+     * The low bridges (DESIGN.md §6.5), only ever from the phone's Download and Force re-download buttons: [force] skips
+     * the version check. Any network.
      */
-    fun poisNow(pois: PgwPois, force: Boolean) {
-        val req = OneTimeWorkRequestBuilder<PgwPoiWorker>()
-            .setInputData(workDataOf(PgwPoiWorker.KEY_FORCE to force, PgwPoiWorker.KEY_POIS to pois.name))
+    fun bridgesNow(force: Boolean) {
+        val req = OneTimeWorkRequestBuilder<PgwBridgeWorker>()
+            .setInputData(workDataOf(PgwBridgeWorker.KEY_FORCE to force))
             .setConstraints(network().build())
             .build()
-        wm.enqueueUniqueWork(POI_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        wm.enqueueUniqueWork(BRIDGE_WORK, ExistingWorkPolicy.REPLACE, req)
     }
 
     /**
@@ -114,7 +112,7 @@ class PgwScheduler @Inject constructor(
         /** Unique work names: one feed check and one sync at a time. */
         const val FEED_WORK = "pgw-feed-check"
         const val SYNC_WORK = "pgw-sync"
-        const val POI_WORK = "pgw-pois"
+        const val BRIDGE_WORK = "pgw-bridges"
     }
 }
 
@@ -298,16 +296,16 @@ class PgwSyncWorker internal constructor(
 }
 
 /**
- * The low-bridge and charging-zone downloads (DESIGN.md §6.5, §6.6): log in if needed → read the POI page → unless its
- * version is already installed (or [KEY_FORCE]) download the member's zip, one OV2 per height or zone → import into sets
- * of their own (`PoiRepository.importPoiZip`) → record the version. [KEY_POIS] says which. A one-off WorkManager job
- * built by Hilt, only queued by [PgwScheduler.poisNow] from the phone's buttons: no automatic download (owner's
- * choice). Refused while guidance runs, with the reason on its tab, so the sets never change mid-journey
+ * The low-bridge download (DESIGN.md §6.5): log in if needed → read the POI page → unless its
+ * version is already installed (or [KEY_FORCE]) download the member's zip, one OV2 per height → import into sets
+ * of their own (`PoiRepository.importBridgeZip`) → record the version. A one-off WorkManager job
+ * built by Hilt, only queued by [PgwScheduler.bridgesNow] from the phone's buttons: no automatic download (owner's
+ * choice). Refused while guidance runs, with the reason on the Safety tab, so the sets never change mid-journey
  * (§6.2). Runs on WorkManager's background thread. Hard rule 6: the zip is the member's own, in private cache until
- * imported, then deleted. A failure is a line on the tab, never a failed job: the other download may be queued behind it.
+ * imported, then deleted. A failure is a line on the tab, never a failed job.
  */
 @HiltWorker
-class PgwPoiWorker internal constructor(
+class PgwBridgeWorker internal constructor(
     context: Context,
     params: WorkerParameters,
     private val client: PgwClient,
@@ -325,22 +323,20 @@ class PgwPoiWorker internal constructor(
         guidance: GuidanceController,
     ) : this(context, params, client, settings, repo, { guidance.guiding.value })
 
-    private val pois = inputData.getString(KEY_POIS)?.let(PgwPois::valueOf) ?: PgwPois.LOW_BRIDGES
-
     override suspend fun doWork(): Result {
         val now = System.currentTimeMillis()
-        val notNow = "Not while navigating: download the ${pois.noun} once the route has ended"
+        val notNow = "Not while navigating: download the low bridges once the route has ended"
         if (guiding()) return done(notNow)
         val zip = File(client.cacheDir(), "pois-$now.zip")
         return try {
-            val got = client.downloadPois(pois, zip, settings.currentPgw().of(pois).installed, inputData.getBoolean(KEY_FORCE, false))
-            settings.updatePgw { it.with(pois) { copy(site = got.version) } }
+            val got = client.downloadBridges(zip, settings.currentPgw().bridges.installed, inputData.getBoolean(KEY_FORCE, false))
+            settings.updatePgw { it.copy(bridges = it.bridges.copy(site = got.version)) }
             val file = got.file ?: return done("Already up to date (${got.version})")
             // A route begun during the download: nothing is swapped in under it (owner, 2026-12-31, §6.2).
             if (guiding()) return done(notNow)
-            val outcome = repo.importPoiZip(pois, file, got.version)
+            val outcome = repo.importBridgeZip(file, got.version)
             if (outcome.failed) return done(outcome.message)
-            settings.updatePgw { it.with(pois) { copy(installed = got.version, lastMs = now) } }
+            settings.updatePgw { it.copy(bridges = it.bridges.copy(installed = got.version, lastMs = now)) }
             done("Updated to ${got.version}: ${outcome.message}")
         } catch (e: PgwAuthException) {
             done("Login problem: ${e.message}")
@@ -358,16 +354,15 @@ class PgwPoiWorker internal constructor(
         }
     }
 
-    /** Records [result] for its tab; a button press is never retried on its own. */
+    /** Records [result] for the tab; a button press is never retried on its own. */
     private suspend fun done(result: String): Result {
-        settings.updatePgw { it.with(pois) { copy(result = result) } }
+        settings.updatePgw { it.copy(bridges = it.bridges.copy(result = result)) }
         return Result.success()
     }
 
     companion object {
-        /** Input data keys set by [PgwScheduler.poisNow]: download whatever the site's version, and which of [PgwPois]. */
+        /** Input data key set by [PgwScheduler.bridgesNow]: download whatever the site's version. */
         const val KEY_FORCE = "force"
-        const val KEY_POIS = "pois"
     }
 }
 

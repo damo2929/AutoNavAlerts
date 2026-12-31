@@ -106,8 +106,11 @@ class AlertTemplateRenderer(private val units: Units = Units.IMPERIAL) {
 
         private val METRES = Regex("""(?:\s+-\s+)?\b(\d+(?:\.\d+)?)\s?m\b""")
 
+        /** "PGW Bridge" is for the eye: whose data it is isn't said (§6.5). */
+        private val LIST_SOURCE = Regex("""\b(?:(?:PGW|NR|TfL|NI|Highland|Perth) (?=Bridge\b|Tunnel\b|Unknown Height\b)|(?:NR|OSM) (?=(?:Heritage )?level crossing\b)|OSM (?=(?:Fixed |Average speed |Red light (?:and speed )?)?camera\b)|(?<=camera) \(direction not known\))""", RegexOption.IGNORE_CASE)
+
         /** Heights in [text] as they are said (§7.2, owner 2026-12-30): "Bridge - 12ft 9in" is "Bridge 12 foot 9 inches", "3.9m" is "3.9 metres". */
-        fun heightsInWords(text: String): String = HEIGHT.replace(text) { m ->
+        fun heightsInWords(text: String): String = HEIGHT.replace(LIST_SOURCE.replace(text, "")) { m ->
             (if (m.value.first().isDigit()) "" else " ") + spokenFeet(m.groupValues[1].toInt(), m.groupValues[2].toIntOrNull() ?: 0)
         }.let { t ->
             METRES.replace(t) { m ->

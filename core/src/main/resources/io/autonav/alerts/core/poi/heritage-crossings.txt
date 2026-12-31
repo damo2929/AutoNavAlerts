@@ -1,0 +1,164 @@
+# Level crossings of heritage railways, from OpenStreetMap contributors. Made by tools/level-crossings.py (DESIGN.md §6.5b, §6.7).
+# From: https://www.openstreetmap.org/copyright
+# Licence: Open Database Licence 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+# No PocketGPSWorld data was used to build this file.
+# Through https://overpass-api.de/api/interpreter, with the query in the tool. This file is available under the same licence.
+# Positions and names are as in OpenStreetMap; a crossing's second track is left out.
+# credit: what, who, licence, its address, where from, copyright. date: the list's own, when it was fetched, and a mark that changes with it. set: key, name, icon. at: latitude, longitude, name.
+credit	Level crossings of heritage railways	OpenStreetMap contributors	Open Database Licence 1.0	https://opendatacommons.org/licenses/odbl/1-0/	https://www.openstreetmap.org/copyright	(c) OpenStreetMap contributors
+date	2026-12-31, fetched 2026-12-31 · abe1cf8b
+set	heritage_barriers	OSM Heritage level crossing with barriers	crossing_gate
+at	54.4358875	-0.7249096	Grosmont Level Crossing
+at	57.200394	-3.8197242	Strathspey Railway
+at	51.0096186	0.6155358	Northiam
+at	50.9967807	0.5401682	Bodiam
+at	50.948659	0.9656571	Romney, Hythe and Dymchurch Railway
+at	50.9595282	0.9630112	Romney, Hythe and Dymchurch Railway
+at	50.9272758	0.9739976	Romney, Hythe and Dymchurch Railway
+at	50.9291013	0.9735929	Romney, Hythe and Dymchurch Railway
+at	51.0694195	0.6724014	Cranbrook Road
+at	51.0643287	0.6595589	Rolvenden
+at	51.0112757	0.9742293	Romney, Hythe and Dymchurch Railway
+at	51.0361779	1.0043536	Romney, Hythe and Dymchurch Railway
+at	52.5697815	1.1045428	Mid-Norfolk Railway
+at	51.7538217	-2.5522121	Dean Forest Railway
+at	54.3085434	-0.7445659	North Yorkshire Moors Railway
+at	54.2578212	-0.7690254	North Yorkshire Moors Railway
+at	54.2896303	-1.5887536	Bedale Level Crossing
+at	51.0256616	0.9910958	Romney, Hythe and Dymchurch Railway
+at	50.359992	-3.5731006	Dartmouth Steam Railway
+at	51.0271618	0.6599101	Wittersham Road
+at	51.7163827	-2.5321889	Dean Forest Railway
+at	51.7189554	-2.5317703	Dean Forest Railway
+at	51.726171	-2.5323784	Dean Forest Railway
+at	51.1817756	-3.4017764	West Somerset Railway
+at	52.6443461	-3.2418151	Welshpool & Llanfair Light Railway
+at	52.4040851	-4.0444835	Vale of Rheidol Railway
+at	51.5917861	-1.1383211	Cholsey & Wallingford Railway
+at	51.2043536	-3.4634316	West Somerset Railway
+at	51.1917143	1.236207	North Bank
+at	53.7589885	-2.7434922	Ribble Steam Railway
+at	52.5685151	-0.3886314	Nene Valley Railway
+at	54.3055493	-1.5604856	Leeming Bar MWG
+at	52.976653	-3.2662194	Llangollen Railway
+at	54.9008443	-1.6799635	Causey Level Crossing
+at	52.6526008	0.9594507	Yaxham LC
+at	53.1600997	-1.5936473	Peak Rail
+at	52.9367039	-4.0630212	Penrhyn
+at	51.7056477	-0.8927527	Wainhill Crossing
+at	53.0853096	-2.0293298	Waterworks Crossing
+at	52.8855625	-1.1573247	Asher Lane Crossing
+at	53.1647005	-1.6013004	Peak Rail
+at	50.9494264	0.9653878	Romney, Hythe and Dymchurch Railway
+at	50.9616356	0.9625198	Romney, Hythe and Dymchurch Railway
+at	50.9641485	0.9619239	Romney, Hythe and Dymchurch Railway
+at	53.6969486	-2.2956718	East Lancashire Railway
+at	54.32458	-1.4985855	Morton Gates MWG
+at	53.7554032	-2.7169768	Strand Road Level Crossing
+at	51.1995058	1.2644068	East Kent Railway
+at	53.6478075	-2.3145832	East Lancashire Railway
+at	54.2979971	-1.6338924	Crakehall Level Crossing
+at	52.5873608	-4.0809871	Talyllyn Railway
+at	57.0574418	-2.4514321	Birkenhaud Crossing
+at	50.6458009	-2.064068	Swanage Railway
+at	54.319705	-1.5335364	Scruton MWG
+at	53.0360211	-1.5693439	Wirksworth Branch Line
+at	50.9461851	0.9667614	Romney, Hythe and Dymchurch Railway
+at	51.8912314	-4.3007796	Rheilffordd Gwili (Gwili Railway)
+at	51.0236146	0.988825	Romney, Hythe and Dymchurch Railway
+at	51.0560279	1.0300724	Romney, Hythe and Dymchurch Railway
+at	53.0659074	-2.0276752	Cheddleton Crossing
+at	52.6859209	0.948463	Swanton Road
+at	54.3059597	-1.718467	Wensleydale Railway
+at	54.3251922	-1.4909715	Ainderby Gates MWG
+at	52.8392806	-3.0431868	Whitchurch & Aberystwyth
+at	52.5912359	1.0513707	Mid-Norfolk Railway
+at	54.814903	-2.4422942	South Tynedale Railway
+at	52.662448	-2.4826872	Telford Steam Railway
+at	54.922637	-1.5567053	Heritage railway
+at	53.841167	-1.9425863	Keighley and Worth Valley Railway
+at	52.8073677	-3.102784	Tanat Valley Light Railway
+set	heritage_open	OSM Heritage level crossing with no barrier	crossing_open
+at	52.6723962	0.9498813	Yaxham Road
+at	51.9196683	-0.6398737	Leighton Buzzard Light Railway
+at	52.5590887	-0.3040309	Nene Valley Railway
+at	52.9961326	-3.9469692	Glanypwll
+at	52.6964213	-4.0526741	Fairbourne Railway
+at	53.7750856	-1.5347952	Balm Road branch
+at	54.2986827	-1.5706161	Aiskew AOCL
+at	51.9256543	-0.6483621	Leighton Buzzard Light Railway
+at	51.9340694	-0.6354185	Leighton Buzzard Light Railway
+at	51.9129912	-0.6406677	Leighton Buzzard Light Railway
+at	52.608187	-4.0273993	Talyllyn Railway
+at	51.9234229	-0.6418082	Leighton Buzzard Light Railway
+at	53.7746697	-1.5381009	Balm Road branch
+at	52.6730555	0.949629	Greens Road/Hall Lane
+at	52.9285394	-4.1279243	Welsh Highland Railway
+at	51.1103012	-3.2401426	Roebuck Gate Crossing
+at	52.7291721	1.3976557	Belaugh
+at	52.9937649	-4.0893083	Welsh Highland Railway
+at	54.3863454	-3.3182152	Ravenglass and Eskdale Railway
+at	52.697492	-4.0563827	Fairbourne Railway
+at	53.7600448	-2.7476111	Ribble Steam Railway
+at	52.9257412	-4.090837	Ffestiniog Railway
+at	52.9857254	-3.9663397	Stwlan Dam
+at	53.1200028	-4.1147063	Llanberis Lake Railway
+at	52.9245	-4.1269042	Welsh Highland Railway
+at	52.9508931	-4.0962365	Pont Croesor
+at	53.1218683	-4.114784	Llanberis Lake Railway
+at	51.9099437	-0.6470481	Leighton Buzzard Light Railway
+at	51.8890651	-4.3002599	Rheilffordd Gwili (Gwili Railway)
+at	52.7821372	1.2770162	Bure Valley Railway
+at	53.0753193	-1.9603441	Threshing Barn Crossing
+at	55.2308676	-6.5191961	Giant's Causeway & Bushmills Railway
+at	54.3155887	-1.541625	Ham Hall AOCL
+at	52.9246957	-4.1274972	Welsh Highland Railway
+at	51.4483166	-2.5967114	Bristol Harbour Railway
+at	50.994788	-2.40458	Common Lane
+at	50.6405557	-4.3658978	Launceston Steam Railway
+at	52.8628268	-3.0486063	Cambrian Heritage Railway
+set	heritage_unknown	OSM Heritage level crossing	crossing_open
+at	50.4611839	-3.7144939	Staverton Level Crossing
+at	54.6759819	-1.7676836	Weardale Railway
+at	51.7683272	-2.5563522	Yorkley Road Level Crossing
+at	51.1172558	-3.2518589	West Somerset Railway
+at	52.7434449	0.9514264	North Elmham
+at	52.6452868	-3.2338722	Welshpool & Llanfair Light Railway
+at	50.461196	-3.7022537	Nappers Crossing (Open)
+at	51.1934253	-3.4391256	West Somerset Railway
+at	52.3852636	-3.9494995	Vale of Rheidol Railway
+at	52.3905625	-3.9300382	Vale of Rheidol Railway
+at	51.191741	-3.4353238	West Somerset Railway
+at	54.681468	-1.7458736	Weardale Railway
+at	52.6798429	0.9476182	Norwich Road
+at	52.6825181	0.947705	Neatherd Road
+at	50.4514203	-3.6842275	Woodville UWC
+at	53.6930976	-2.3008227	East Lancashire Railway
+at	54.3300471	-1.4698336	Yafforth AOCL
+at	51.165739	-3.3089952	West Somerset Railway
+at	52.7328045	0.9476007	Worthing level crossing
+at	52.9551984	-4.0847002	Welsh Highland Railway
+at	52.4435469	-2.3706641	Severn Valley Railway
+at	52.6606847	-3.2762897	Welshpool & Llanfair Light Railway
+at	53.4455977	-0.0313643	Lincolnshire Wolds Railway
+at	53.0118477	-4.112467	Welsh Highland Railway
+at	52.3991015	-3.9872964	Vale of Rheidol Railway
+at	52.712133	0.9460005	Hoe level crossing
+at	53.0819054	-1.9698826	Apesford Crossing
+at	52.9844519	-2.0566214	Creswell Ford Level Crossing
+at	52.6246608	1.0013523	Thuxton LC
+at	57.2373505	-2.6940793	Alford Valley Railway
+at	52.9348894	-4.0655533	Bake House
+at	53.1085803	-4.2386239	Welsh Highland Railway
+at	53.6774224	-2.3152715	East Lancashire Railway
+at	54.2572485	-0.7698282	North Yorkshire Moors Railway
+at	53.3132641	-3.5006755	Rhyl Miniature Railway
+at	53.0904206	-4.1827255	Welsh Highland Railway
+at	54.3108563	-1.8785149	Wensleydale Railway
+at	53.0765697	-1.5705021	Wirksworth Branch Line
+at	53.0111239	-4.1149975	Welsh Highland Railway
+at	52.6303817	0.9908606	Garvestone LC
+at	54.8649454	-2.5060588	South Tynedale Railway
+at	53.588418	-2.3042726	Heritage railway
+at	52.6485336	-3.2537548	Welshpool & Llanfair Light Railway
+at	52.6505643	-3.1993775	Welshpool & Llanfair Light Railway

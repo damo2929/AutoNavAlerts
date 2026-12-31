@@ -20,6 +20,9 @@ import io.autonav.alerts.testing.rows
 import io.autonav.alerts.testing.setPrivate
 import io.autonav.alerts.testing.tap
 import io.autonav.alerts.testing.titleText
+import io.autonav.alerts.testing.mapboxRoute
+import io.autonav.alerts.testing.privateFlow
+import io.autonav.alerts.testing.zone
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,7 +112,7 @@ class RoutePreviewScreenTest {
     }
 
     @Test fun noWayRoundTheLowBridgesIsSaidOnTheRoute() {
-        val row = preview(one.copy(routeNote = "No route found that avoids low bridges")).rows().single()
+        val row = preview(one.copy(choices = one.choices.map { it.copy(note = "No route found that avoids low bridges") })).rows().single()
         assertEquals("No route found that avoids low bridges", row.lines[1])
     }
 
@@ -173,15 +176,81 @@ class RoutePreviewScreenTest {
         assertNotNull("Go is not an abandon", rig.deps.guide.destination.value)
     }
 
+    /** §6.6: each card says its own, so the driver can take the one that goes round; what costs money comes first, and a toast gives it all. */
+    @Test fun everyCardNamesTheZonesItsRouteGoesThrough() {
+        rig.zone("Ashbridge Clean Air Zone", 52.31, -1.5); rig.zone("Brackley Low Emission Zone", 52.31, -1.5, on = false)
+        val s = preview(pair.copy(choices = pair.choices.map { it.copy(note = "This route has an unpaved road") }))
+        val round = mapboxRoute(52.30 to -1.5, 52.30 to -1.4, 52.32 to -1.4, 52.32 to -1.5)
+        rig.deps.guide.setPrivate("preview", listOf(mapboxRoute(52.30 to -1.5, 52.32 to -1.5), round))
+        fun pick(i: Int) { s.template().itemList!!.onSelectedDelegate!!.sendSelected(i, object : androidx.car.app.OnDoneCallback {}) }
+        pick(1)
+        rig.awaitUntil { s.rows()[0].lines[1].contains("Ashbridge") }
+        assertEquals("not picked, and still says so", "0.5 mi: Ashbridge Clean Air Zone · This route has an unpaved road", s.rows()[0].lines[1])
+        assertEquals("This route has an unpaved road", s.rows()[1].lines[1])
+        assertTrue(rig.appManager.toastsShown.isEmpty())
+        pick(0)
+        rig.awaitUntil { rig.appManager.toastsShown.isNotEmpty() }
+        assertEquals("0.5 mi: Ashbridge Clean Air Zone · This route has an unpaved road", s.rows()[0].lines[1])
+        assertEquals("On this route: 0.5 mi: Ashbridge Clean Air Zone. This route has an unpaved road", rig.appManager.toastsShown.single().toString())
+    }
+
+    /** The card's width is Android Auto's: it takes the longest that fits. */
+    @Test fun aLineTooLongForTheCardHasShorterOnes() {
+        fun zone(name: String) = io.autonav.alerts.core.nav.RouteZones.OnRoute(name, 4_667.0).let {
+            val uk = io.autonav.alerts.core.alerts.Units.IMPERIAL
+            RoutePreviewScreen.Companion.RouteWarning(name, RoutePreviewScreen.zoneLineText(it, uk), "", RoutePreviewScreen.zoneShortText(it, uk))
+        }
+        fun lengths(vararg w: RoutePreviewScreen.Companion.RouteWarning) = RoutePreviewScreen.warningLine(w.asList()).let { listOf(it.toString()) + it.variants.map(CharSequence::toString) }.distinct()
+        assertEquals(listOf("2.9 mi: Birmingham Clean Air Zone", "2.9 mi: Birmingham Clean Air"), lengths(zone("Birmingham Clean Air Zone")))
+        assertEquals(listOf("2.9 mi: London Congestion Charge · 2.9 mi: Bath Clean Air Zone", "2.9 mi: London Congestion Charge +1", "2.9 mi: London Congestion +1"),
+            lengths(zone("London Congestion Charge"), zone("Bath Clean Air Zone")))
+    }
+
+    /** Owner, 2026-12-31: a congestion charge is red on the card, in every length, and nothing else is. */
+    @Test fun aCongestionChargeIsRed() {
+        rig.zone("Ashbridge Congestion Charge", 52.31, -1.5); rig.zone("Brackley Clean Air Zone", 52.33, -1.5)
+        val s = preview(one)
+        rig.deps.guide.setPrivate("preview", listOf(mapboxRoute(52.30 to -1.5, 52.35 to -1.5)))
+        s.template().itemList!!.onSelectedDelegate!!.sendSelected(0, object : androidx.car.app.OnDoneCallback {})
+        rig.awaitUntil { s.rows().single().lines[1].contains("Ashbridge") }
+        val line = s.rows().single().texts[1]
+        for (text in listOf(line.toCharSequence()) + line.variants) {
+            val red = (text as android.text.Spanned).getSpans(0, text.length, androidx.car.app.model.ForegroundCarColorSpan::class.java).single()
+            assertEquals(RoutePreviewScreen.CHARGE_RED, red.color)
+            val part = text.substring(text.getSpanStart(red), text.getSpanEnd(red))
+            assertTrue(part, part.startsWith("0.5 mi: Ashbridge Congestion") && "Brackley" !in part && "+" !in part)
+        }
+    }
+
+    /** §6.6: the cards go by the car's fuel, as the alerts do. */
+    @Test fun anElectricCarsCardNamesOnlyTheCongestionCharge() {
+        rig.zone("Ashbridge Clean Air Zone", 52.31, -1.5); rig.zone("Dunmere Congestion Charge", 52.33, -1.5)
+        val route = listOf(io.autonav.alerts.core.geo.LatLngPoint(52.30, -1.5), io.autonav.alerts.core.geo.LatLngPoint(52.35, -1.5))
+        fun named() = kotlinx.coroutines.runBlocking { RoutePreviewScreen.routeWarnings(rig.deps, listOf(route)).single().map { it.same } }
+        assertEquals(listOf("Ashbridge Clean Air Zone", "Dunmere Congestion Charge"), named())
+        rig.settings { it.copy(fuelType = io.autonav.alerts.settings.FuelType.ELECTRIC) }
+        assertEquals(listOf("Dunmere Congestion Charge"), named())
+    }
+
+    @Test fun aChargingZonesLineNamesItAndHowFar() {
+        val on = io.autonav.alerts.core.nav.RouteZones.OnRoute("Bath Clean Air Zone", 5_150.0)
+        assertEquals("3.2 mi: Bath Clean Air Zone", RoutePreviewScreen.zoneLineText(on, io.autonav.alerts.core.alerts.Units.IMPERIAL))
+        assertEquals("5.2 km: Bath Clean Air Zone", RoutePreviewScreen.zoneLineText(on, io.autonav.alerts.core.alerts.Units.METRIC))
+        assertEquals("Here: Bath Clean Air Zone", RoutePreviewScreen.zoneLineText(on.copy(alongM = 0.0), io.autonav.alerts.core.alerts.Units.IMPERIAL))
+        assertEquals("3.2 mi: Edinburgh LEZ", RoutePreviewScreen.zoneShortText(on.copy(name = "Edinburgh Low Emission Zone"), io.autonav.alerts.core.alerts.Units.IMPERIAL))
+        assertEquals("Bath Clean Air Zone, in 3 miles", RoutePreviewScreen.zoneLineText(on, io.autonav.alerts.core.alerts.Units.IMPERIAL, spoken = true))
+    }
+
     @Test fun theLowBridgeLineSaysHowManyHowFarAndTheLowest() {
         // DESIGN.md §6.5 "Warned on the route preview": count, distance along the route to the first, lowest height.
         val imperial = io.autonav.alerts.core.alerts.Units.IMPERIAL
         val metric = io.autonav.alerts.core.alerts.Units.METRIC
-        val on = io.autonav.alerts.core.nav.RouteBridges::OnRoute
+        val names = mapOf(191 to "Bridge - 6ft 3in", 396 to "Bridge - 13ft")
+        val on = { n: Int, cm: Int?, along: Double -> io.autonav.alerts.core.nav.RouteBridges.OnRoute(n, cm, along, names[cm]) }
         val miles3 = 3.2 * 1609.344
         assertEquals("Low bridge 6ft 3in in 3.2 mi", RoutePreviewScreen.bridgeLineText(on(1, 191, miles3), imperial))
         assertEquals("3 low bridges, first in 3.2 mi, lowest 6ft 3in", RoutePreviewScreen.bridgeLineText(on(3, 191, miles3), imperial))
-        assertEquals("Low bridge 1.91 m in 850 m", RoutePreviewScreen.bridgeLineText(on(1, 191, 850.0), metric))
+        assertEquals("Low bridge 1.9m in 850 m", RoutePreviewScreen.bridgeLineText(on(1, 191, 850.0), metric))
         assertEquals("2 low bridges, first in 150 yd", RoutePreviewScreen.bridgeLineText(on(2, null, 140.0), imperial))
         assertEquals("Low bridge in 5.1 km", RoutePreviewScreen.bridgeLineText(on(1, null, 5100.0), metric))
         // Spoken on a reroute: in words.
