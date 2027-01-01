@@ -164,7 +164,8 @@ A token is a code that lets the app use Mapbox on your account.
 The token is stored encrypted on the phone, and used straight away.
 
 **Billing.** Each month has a free amount.
-Mapbox has no spending limit you can set, so please check your use on its site.
+With no payment card on your account, Mapbox can't bill you. It stops at a monthly limit instead, and the map, search and routes stop with it until you add a card. See [Mapbox's page on this](https://docs.mapbox.com/accounts/guides/demo-access/).
+With a card, you are billed for anything past the free amount, and there is no spending limit you can set. Please check your use on Mapbox's site.
 
 ## 5. What is planned but not built
 

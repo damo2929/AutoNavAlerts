@@ -234,7 +234,7 @@ A token is a code that lets the app use Mapbox on that account.
 
 | Item | What it does | Notes |
 |---|---|---|
-| **Log in to Mapbox**, **Create an account** | Opens Mapbox's site in your browser | Each month has a free amount. Mapbox has no spending limit you can set, so please check your use on its site |
+| **Log in to Mapbox**, **Create an account** | Opens Mapbox's site in your browser | Each month has a free amount. With no payment card on the account, Mapbox stops at a monthly limit. With one, it bills you past the free amount, and there is no spending limit you can set. Please check your use on its site |
 | **Paste token** | Takes the token you copied, checks it with Mapbox, and saves it encrypted on the phone | On Mapbox's site, create a token called AutoNavAlerts and copy it. If it won't let you create one, copy your default public token. "✓ Billed to the Mapbox account …" shows when it worked |
 | **Or type the token**, **Save token** | The same, typed by hand | The keyboard is told not to learn it or show it as a suggestion |
 | **Log out** | Removes the token from this phone. The map, search and navigation stop | To delete the token itself, use Mapbox's site |

@@ -2196,9 +2196,12 @@ One `ChargerProvider` interface lets sources be added or turned off. Results are
 | Phone-side host | Google's Android Auto where it runs, and **AARE** (§19.8) | microG lists Android Auto as unsupported, but Android Auto 18.3 runs with it on /e/OS 16 once the Google app, Maps and speech app are installed (bench, 2026-12-30; TESTING §3.2) |
 
 ### 19.3 Cost and terms
-- Free each month, per Mapbox account (mapbox.com/pricing, read 2026-12-30): 100 navigation users and 1,000 trips; 25,000 map users; 500 Search Box sessions; 100,000 geocodes.
-- **Mapbox has no spending cap.** Settings says so beside the token.
-- **A trip session runs for the whole car session** (changed the same day, for the road objects of §19.6a). Free drive counts as one trip an hour, a route as one trip. One person's account can't reach 1,000 trips by driving: a month has at most 744 hours. Each reconnection after more than 30 seconds of use also counts, which allows about 33 a day. It matters only if several people share one account.
+- Free each month, per Mapbox account **with a payment card on it** (mapbox.com/pricing, read 2026-12-30): 100 navigation users and 1,000 trips; 25,000 map users; 500 Search Box sessions; 100,000 geocodes.
+- **What happens at the limit depends on the card** (owner, 2026-12-31, from the Mapbox console; corrected that day: this said only that there is no spending cap):
+  - **No payment card on the account:** Mapbox stops it at a cap, and nothing can be billed. "When you reach a usage cap on demo access, you lose access to all Mapbox APIs until you upgrade" (https://docs.mapbox.com/accounts/guides/demo-access/). The caps seen in the console on 2026-12-31: 20 navigation users, 100 guided trips, 1,000 free-drive trips, 50 Search Box sessions, 10,000 temporary geocodes and 100 map users a month. They start again each month if none has been reached.
+  - **With a card:** use past the free amount is billed, and there is no spending cap to set (https://docs.mapbox.com/accounts/guides/invoices/). Adding a card can't be undone.
+  - **Not known:** what the app does when a cap is reached during a drive (ISSUES L11).
+- **A trip session runs for the whole car session** (changed the same day, for the road objects of §19.6a). Free drive counts as one trip an hour, a route as one trip. One person's account can't reach 1,000 trips by driving: a month has at most 744 hours. Each reconnection after more than 30 seconds of use also counts, which allows about 33 a day. With a card it matters only if several people share one account. **With no card, 100 guided trips is about three routes a day**, so one driver can reach it.
 - **Open, owner to settle with Mapbox before anyone but the owner uses it:** the terms (31 March 2024) ask for a separate licence for an application "primarily intended for use within vehicles", for development as well as production. The free tier does not waive that.
 
 ### 19.4 Location: one position for everything
@@ -2420,7 +2423,7 @@ Mapbox has road cameras of its own: speed, red light, both together, and average
 **Why the browser:** Mapbox documents no sign-in for other apps (checked 2026-12-30), and creating a token by API needs a *secret* token. So the login happens on Mapbox's own page in the browser. The app never sees, asks for or stores a Mapbox password, and never shows that page in a view of its own.
 
 **Settings → Mapbox account**:
-1. A short explanation: maps, search and routes are billed to your own Mapbox account; the free monthly amounts (§19.3); Mapbox has no spending cap.
+1. A short explanation: maps, search and routes are billed to your own Mapbox account; the free monthly amounts, and that with no payment card Mapbox stops at a limit, while with one it bills you past the free amount (§19.3). **The app's own text still says only that there is no spending limit** (2026-12-31).
 2. **Log in to Mapbox** opens `console.mapbox.com/account/access-tokens/` in the browser (it asks for the login first), with **Create an account** beside it (`account.mapbox.com/auth/signup/`).
 3. The user creates a token named "AutoNavAlerts" with the public scopes already ticked, and copies it. A new account that can't create tokens until a payment method is added copies its **default public token** instead, which every account has.
 4. Back in the app, **Paste token** reads the clipboard, only on that press. Typing it works too.

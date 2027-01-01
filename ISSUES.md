@@ -94,7 +94,7 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | L3 | OPPO/ColorOS drops the app's logcat on the owner's phone; evidence comes from the two file logs and the drive recorder | DESIGN §15.5 |
 | L4 | The cluster shows only the trip's turn card, never a map, and only on cars that support cluster navigation | DESIGN §12.4 |
 | L7 | Android Auto 18.0 often sends no visible/stable area on a new connection, so the car can't be centred from the host's report; Google [572988456](https://issuetracker.google.com/issues/572988456) (fixed in Android Auto 18.1; ours, [575926521](https://issuetracker.google.com/issues/575926521), is its duplicate). | DESIGN §8 |
-| L11 | **Mapbox has no spending cap**, so a user's own account can be billed past the free amount | DESIGN §19.3 |
+| L11 | **Mapbox's monthly limits.** With no payment card on the user's account, reaching one cap (100 guided trips, 50 searches) stops every Mapbox service until a card is added. With a card, use past the free amount is billed, and there is no cap to set. **Not tested:** what the app does when a cap is reached during a drive. The app's Mapbox account card still says only "Mapbox has no spending limit" | DESIGN §19.3 |
 | L12 | Mapbox's terms ask for turn cards of its own on the map, and Google Play's car rules ask for them in Android Auto's card. This version can't pass a public Play review as it is | DESIGN §19.5a |
 
 ## 5. Not yet built
