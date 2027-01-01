@@ -3,7 +3,7 @@
 This policy covers the AutoNavAlerts app for Android, package `uk.damiendye.autonav`, from version 0.2.0-2026-12-31.
 The app is made by Damien Dye, a private developer in the United Kingdom.
 
-Last changed: 30th December 2026.
+Last changed: 1st January 2027.
 
 ## In short
 
@@ -69,7 +69,7 @@ AutoNavAlerts has no accounts of its own, and its developer holds none of your d
 
 ## Children
 
-The app is for drivers. It is not meant for children.
+The app is for drivers and learner drivers aged 16 and over. It is not meant for anyone younger.
 
 ## Questions and changes
 
