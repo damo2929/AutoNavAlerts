@@ -208,8 +208,9 @@ The zones come with the app, with nothing to download: London's Congestion Charg
 - Each zone has a switch.
 - Each route on the preview says which zones it goes through.
 - You are warned once as you come up to a zone, such as "Birmingham Clean Air Zone ahead".
-- An electric car is only warned of a congestion charge. The app can't tell whether another car has to pay.
-- **There is no warning** for London's ULEZ, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth.
+- Zones are on the map in purple, with their road sign along the edge.
+- An electric car is only warned of a congestion charge, but all zones stay on the map. The app can't tell whether another car has to pay.
+- **There is no warning** for London's ULEZ, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth (the Google Play test has those five, for testing).
 - The zones were built only from the outlines Transport for London and the councils publish, with no PocketGPSWorld data. In full: [where the charging zones came from](../README.md#where-the-charging-zones-came-from).
 
 ### 13. Reports

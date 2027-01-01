@@ -29,7 +29,29 @@ class ZoneOutlinesTest {
             "Edinburgh Low Emission Zone" to ((55.9500 to -3.1900) to (55.9730 to -3.1700)), // the Mound; Leith
             "Glasgow Low Emission Zone" to ((55.8611 to -4.2500) to (55.8724 to -4.2890)), // George Square; the University
         )
-        assertEquals(inAndOut.keys, ZoneOutlines.zones.keys)
+        assertEquals(inAndOut.keys, ZoneOutlines.zones.keys.take(7).toSet())
+        holdThem(inAndOut)
+    }
+
+    /** Only in a build for the Play testers, all five or none (owner, 2027-01-01). */
+    @Test fun theTestersFiveHoldTheirCityCentresToo() {
+        val inAndOut = mapOf(
+            "Aberdeen Low Emission Zone" to ((57.1466 to -2.1030) to (57.1648 to -2.1015)), // Union Street at Belmont Street; the University
+            "Dundee Low Emission Zone" to ((56.4607 to -2.9700) to (56.4583 to -2.9890)), // City Square; Perth Road beyond the University
+            "Bath Clean Air Zone" to ((51.3813 to -2.3590) to (51.3790 to -2.3270)), // the Abbey; the University
+            "Newcastle and Gateshead Clean Air Zone" to ((54.9738 to -1.6132) to (54.9990 to -1.6180)), // Grey's Monument; Gosforth
+            "Portsmouth Clean Air Zone" to ((50.7989 to -1.0912) to (50.8430 to -1.0700)), // Guildhall Square; Cosham
+        )
+        val more = ZoneOutlines.zones.keys.drop(7).toSet()
+        if (more.isEmpty()) return
+        assertEquals(inAndOut.keys, more)
+        holdThem(inAndOut)
+        more.forEach { z -> assertTrue(z, "pocketgps" !in ZoneOutlines.zones.getValue(z).url.lowercase()) }
+    }
+
+    @Test fun anElectricCarIsToldOfLondonsChargeAlone() = assertEquals(listOf(london), ZoneOutlines.zones.values.filter { it.tells(electric = true) }.map { it.name })
+
+    private fun holdThem(inAndOut: Map<String, Pair<Pair<Double, Double>, Pair<Double, Double>>>) {
         inAndOut.forEach { (zone, places) ->
             val (inside, outside) = places
             assertTrue("$zone $inside", deep(zone, inside.first, inside.second) > RouteZones.OUTLINE_M)
@@ -82,5 +104,15 @@ class ZoneOutlinesTest {
         assertEquals(300.0, depth(700.0, 0.0), 1.0)
         assertEquals(-400.0, depth(0.0, 0.0), 1.0)
         assertEquals(-500.0, depth(0.0, 1_500.0), 1.0)
+        val drawn = ZoneArea(at(0.0, 0.0), listOf(square(400.0), square(1_000.0), square(100.0))).polygons()
+        assertEquals("the ring with its hole, and the island in the hole", listOf(2, 1), drawn.map { it.size })
+        assertEquals(at(-1_000.0, -1_000.0).lat, drawn[0][0][0].lat, 1e-9)
+    }
+
+    @Test fun everyZoneCanBeDrawnWhole() = ZoneOutlines.zones.values.forEach { z ->
+        val rings = z.polygons().flatten()
+        assertTrue(z.name, rings.isNotEmpty() && rings.all { it.size >= 4 })
+        // On the line itself, so neither in nor out by more than the rounding.
+        assertTrue(z.name, rings.all { r -> r.all { kotlin.math.abs(z.depthM(it)) < 0.01 } })
     }
 }

@@ -560,7 +560,7 @@ fun ZonesScreen(deps: PhoneDeps) {
                 Section("Official outlines") {
                     Help("Published by Transport for London and the councils, and part of the app: nothing to download. One warning as you come up to each.")
                     if (CarDataSource.fuel(settings, carFuel) == FuelType.ELECTRIC) Help("Your car is electric, so only a congestion charge alerts.", color = MaterialTheme.colorScheme.primary)
-                    Help(NO_ULEZ, color = MaterialTheme.colorScheme.primary)
+                    Help(noZonesText(io.autonav.alerts.core.nav.ZoneOutlines.zones.keys), color = MaterialTheme.colorScheme.primary)
                 }
                 list.message?.let { Ok(it, Modifier.padding(16.dp)) }
             }
@@ -572,7 +572,12 @@ fun ZonesScreen(deps: PhoneDeps) {
 }
 
 /** Said where the charging zones are listed (DESIGN.md §6.6): no warning must not read as no charge. */
-private const val NO_ULEZ = "There is no warning for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth."
+internal fun noZonesText(zones: Set<String>): String {
+    val (have, none) = listOf("Aberdeen", "Bath", "Dundee", "Newcastle", "Portsmouth").partition { city -> zones.any { it.startsWith(city) } }
+    fun said(l: List<String>) = if (l.size == 1) l[0] else l.dropLast(1).joinToString(", ") + " and " + l.last()
+    return "There is no warning for London's ULEZ or its Low Emission Zone" + (if (none.isEmpty()) "." else ", nor for the zones in ${said(none)}.") +
+        if (have.isEmpty()) "" else " ${said(have)}: for testing only, until the councils give permission."
+}
 
 /** Said where the level crossings are listed (DESIGN.md §6.7): no warning must not read as no crossing. */
 private const val NO_CROSSINGS = "There is no warning for tramways, nor for Northern Ireland's main railway."

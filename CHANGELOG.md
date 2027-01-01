@@ -2,6 +2,19 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## 0.2.2-2027-01-01.3 (versionCode 13), for the Google Play test
+
+- **Five more charging zones, for testing**: Aberdeen, Bath, Dundee, Newcastle and Gateshead, and Portsmouth. Only in the Google Play test, until the councils give permission (DESIGN §6.6).
+- **Charging zones are on the car's map**, in purple with their road sign along the edge, for electric cars too, which aren't warned of most of them. **Show on map** in a zone's card takes it off (DESIGN §6.6).
+
+## 0.2.2-2027-01-01 (versionCode 11)
+
+On GitHub Releases, without Network Rail's low bridges. Google Play gets versionCode 13 instead.
+
+- **The map moves smoothly on a phone with animations turned off.** It jumped once a second there (DESIGN §19.5).
+- **On a side street, the app no longer tells you the limit of the road you just left.** With no route set, it could take a turn round the street's roundabout and back out as your way (DESIGN §19.6a).
+- **Speed limits are spoken in the right order after a turn**, the road you are on first. A new limit that only shows in the last 30 m is now spoken just after its sign, once you are on that road, so one on a road you don't take is not told (DESIGN §8.4a, §19.6c).
+
 ## 0.2.1-2026-12-31 (versionCode 10)
 
 On GitHub Releases, **without Network Rail's low bridges**: they wait for its permission. The Google Play internal test has them.

@@ -54,6 +54,8 @@ class LimitAnnouncer(
         if (headingDeg == null) return false
         // B16: don't announce while parked (speed 0 with a held heading).
         if (speedMps <= 0.0) return false
+        // As good as here: said by [turnedInto] if we do go under it (§8.4a).
+        if (distanceM < HERE_M) return false
         // Not yet (§8.4a).
         if (distanceM > triggerM(speedMps)) return false
         // The change's own position: a projection along the heading moves when the road turns
@@ -68,16 +70,16 @@ class LimitAnnouncer(
 
     /** The change ahead on the fix before: [confirmed]. */
     private var seen: LimitChangeAt? = null
-    private class LimitChangeAt(val mph: Int, val lat: Double, val lon: Double)
+    private class LimitChangeAt(val mph: Int, val distanceM: Double, val lat: Double, val lon: Double)
 
     /**
-     * True when the change to [newMph] at [lat]/[lon] was there on the fix before too, or is under [NEAR_M] off: at a junction
-     * Mapbox can take the car straight on for one fix (§8.4a). Call it on every fix with a change; [nothingAhead] on one without.
+     * True when the change to [newMph] at [lat]/[lon] was there on the fix before too, and further off: at a junction Mapbox
+     * can take the car straight on for one fix, and its road ahead can be a fix behind a turn (§8.4a). Call it on every fix with a change; [nothingAhead] on one without.
      */
     fun confirmed(newMph: Int, distanceM: Double, lat: Double, lon: Double): Boolean {
         val before = seen
-        seen = LimitChangeAt(newMph, lat, lon)
-        return distanceM < NEAR_M || before != null && before.mph == newMph && Geo.distanceM(before.lat, before.lon, lat, lon) < sameChangeM
+        seen = LimitChangeAt(newMph, distanceM, lat, lon)
+        return before != null && before.mph == newMph && distanceM < before.distanceM && Geo.distanceM(before.lat, before.lon, lat, lon) < sameChangeM
     }
 
     /** No change ahead on this fix. */
@@ -111,7 +113,7 @@ class LimitAnnouncer(
      * (DESIGN.md §19.6c). Once it has shown for [steadyMs], moving, and not when it was announced ahead. Never for the
      * first limit. Call it with every fix; null (none known) changes nothing.
      */
-    fun turnedInto(limit: Int?, nowMs: Long, speedMps: Double, steadyMs: Long = 1_000): Boolean {
+    fun turnedInto(limit: Int?, nowMs: Long, speedMps: Double, steadyMs: Long = STEADY_MS): Boolean {
         this.nowMs = nowMs
         if (nowMs - saidAtMs > REMEMBER_MS) saidAhead = null
         if (limit == null) return false
@@ -149,17 +151,17 @@ class LimitAnnouncer(
         }
 
         /** "Speed limit changes to thirty ahead": the usual UK limits as words, others as digits. */
-        fun text(mph: Int, distanceM: Double = Double.MAX_VALUE): String = if (distanceM < HERE_M) turnedInText(mph) else "Speed limit changes to ${WORDS[mph] ?: mph.toString()} ahead"
+        fun text(mph: Int): String = "Speed limit changes to ${WORDS[mph] ?: mph.toString()} ahead"
 
         /** "Speed limit thirty", on turning onto a road with another limit (§19.6c). */
         fun turnedInText(limit: Int): String = "Speed limit ${WORDS[limit] ?: limit.toString()}"
 
-        /** Nearer than this there is no time to wait for a second fix (§8.4a). */
-        private const val NEAR_M = 100.0
+        /** A limit that shows for this long is the road's: the next fix at one a second, which can come a little early (§19.6c). */
+        private const val STEADY_MS = 800L
         /** How long an announcement is remembered (§8.4a). */
         private const val REMEMBER_MS = 60_000L
 
-        /** Nearer than this a change is here, not ahead (§19.6c). */
+        /** Nearer than this a change is here, not ahead (§8.4a). */
         private const val HERE_M = 30.0
 
         private val WORDS = mapOf(

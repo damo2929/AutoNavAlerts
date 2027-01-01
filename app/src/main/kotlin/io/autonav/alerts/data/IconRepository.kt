@@ -245,6 +245,7 @@ class IconRepository @Inject constructor(@ApplicationContext private val context
             Builtin(PIN, R.drawable.ic_poi_pin, "Pin"),
             // The official road signs' symbols (DESIGN.md §6.6 "Icons", §6.7), made by tools/road-signs.py.
             Builtin("builtin:zone_congestion", R.drawable.ic_zone_congestion, "Congestion charge"),
+            Builtin("builtin:zone_clean_air_b", R.drawable.ic_zone_clean_air_b, "Clean air zone, class B"),
             Builtin("builtin:zone_clean_air_c", R.drawable.ic_zone_clean_air_c, "Clean air zone, class C"),
             Builtin("builtin:zone_clean_air_d", R.drawable.ic_zone_clean_air_d, "Clean air zone, class D"),
             Builtin("builtin:zone_low_emission", R.drawable.ic_zone_low_emission, "Low emission zone"),

@@ -113,9 +113,11 @@ class PoiRepository @Inject constructor(
         icons.removeOldPgwIcons((sets.map { it.defaultIconId } + db.categories().all().mapNotNull { it.iconId }).toSet())
     }
 
-    /** Startup: a set for each charging zone that has none (§6.6), with its road sign as the icon, so it has a switch, words and stages like any other. */
+    /** Startup: a set for each charging zone that has none (§6.6), with its road sign as the icon, so it has a switch, words and stages like any other. A zone this version no longer has goes from the phone. */
     suspend fun addOfficialZones() = withContext(Dispatchers.IO) {
-        val have = db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE).map { it.format }
+        val sets = db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE)
+        sets.filter { officialZone(it) == null }.forEach { deleteSet(it.id) }
+        val have = sets.map { it.format }
         val new = outlines!!.values.filter { OFFICIAL_KEY + it.name !in have }
         for (z in new) {
             val set = defaultSet(z.name, PoiSourceType.OFFICIAL_ZONE, OFFICIAL_KEY + z.name, true, System.currentTimeMillis())
@@ -233,6 +235,11 @@ class PoiRepository @Inject constructor(
     suspend fun zones(electric: Boolean): List<Pair<PoiSetEntity, ZoneOutlines.Zone>> = withContext(Dispatchers.IO) {
         db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE).filter { it.enabled && it.alertsEnabled }
             .mapNotNull { set -> officialZone(set)?.takeIf { it.tells(electric) }?.let { set to it } }
+    }
+
+    /** The charging zones the map shows, each with its set: on, and not taken off the map. The car's fuel doesn't matter here (§6.6). */
+    suspend fun mapZones(): List<Pair<PoiSetEntity, ZoneOutlines.Zone>> = withContext(Dispatchers.IO) {
+        db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE).filter { it.enabled && it.showOnMap }.mapNotNull { set -> officialZone(set)?.let { set to it } }
     }
 
     /** Every category by id, for the resolution of §4.2. */

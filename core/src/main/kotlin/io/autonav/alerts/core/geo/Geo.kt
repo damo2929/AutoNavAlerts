@@ -73,6 +73,9 @@ object Geo {
     /** Unsigned difference between two bearings, in [0, 180]: the "within 45°" tests of §11 steps 2 and 3 use this. */
     fun absAngleDiffDeg(a: Double, b: Double): Double = abs(angleDiffDeg(a, b))
 
+    /** The direction [part] (0 to 1) of the way from [from] to [to], the short way round, in [0, 360): the map's own glide (§19.5). */
+    fun turnedDeg(from: Double, to: Double, part: Double): Double = normalizeDeg(from + angleDiffDeg(to, from) * part)
+
     /**
      * The distance along [points] to each of them, metres (`[0, d₀₁, d₀₁ + d₁₂, …]`), summed point
      * by point: the route's and the road walk's own measure (§11 step 4, §8.4a). The one allocation

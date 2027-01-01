@@ -19,7 +19,7 @@ class IconIdsTest {
             listOf(
                 IconRepository.CAMERA_FIXED, IconRepository.CAMERA_MOBILE, IconRepository.CAMERA_AVERAGE, IconRepository.CAMERA_REDLIGHT,
                 IconRepository.CAMERA_REDLIGHT_SPEED, IconRepository.CAMERA_PENDING, IconRepository.PIN,
-                "builtin:zone_congestion", "builtin:zone_clean_air_c", "builtin:zone_clean_air_d", "builtin:zone_low_emission", "builtin:crossing_gate", "builtin:crossing_open",
+                "builtin:zone_congestion", "builtin:zone_clean_air_b", "builtin:zone_clean_air_c", "builtin:zone_clean_air_d", "builtin:zone_low_emission", "builtin:crossing_gate", "builtin:crossing_open",
                 "builtin:hazard", "builtin:school", "builtin:fuel", "builtin:ev", "builtin:star",
             ),
             IconRepository.BUILTIN.keys.toList(),

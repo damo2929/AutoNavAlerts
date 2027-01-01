@@ -21,9 +21,11 @@ class LimitTurnInTest {
         assertEquals("Speed limit thirty", LimitAnnouncer.turnedInText(30))
     }
 
-    @Test fun aChangeRightHereIsNotSaidToBeAhead() {
-        assertEquals("Speed limit sixty", LimitAnnouncer.text(60, 8.0))
-        assertEquals("Speed limit changes to sixty ahead", LimitAnnouncer.text(60, 288.0))
+    /** On the road, 2027-01-01: fixes 973 ms apart, and the limit ahead was said before the one just entered. */
+    @Test fun theNextFixCountsThoughItComesALittleEarly() {
+        assertFalse(a.turnedInto(40, 0, 9.0))
+        assertFalse(a.turnedInto(30, 5_000, 9.0))
+        assertTrue("with the fix that confirms a change ahead", a.turnedInto(30, 5_973, 9.0))
     }
 
     @Test fun aFlickerAtAJunctionIsNotSaid() {

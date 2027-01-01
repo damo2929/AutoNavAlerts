@@ -260,10 +260,20 @@ class PhoneScreensTest {
         until { stored(id)!!.enabled.not() }
     }
 
+    private val testers = mapOf("Aberdeen" to "low_emission", "Dundee" to "low_emission", "Bath" to "clean_air_c", "Newcastle" to "clean_air_c", "Portsmouth" to "clean_air_b")
+
+    @Test fun whereThereIsNoWarningIsSaid() {
+        val london = "There is no warning for London's ULEZ or its Low Emission Zone"
+        assertEquals("$london, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth.", noZonesText(setOf("Bristol Clean Air Zone")))
+        assertEquals("$london. Aberdeen, Bath, Dundee, Newcastle and Portsmouth: for testing only, until the councils give permission.", noZonesText(testers.keys.map { "$it Zone" }.toSet()))
+    }
+
     @Test fun theZonesAreListedWithWhoPublishedThem() {
         runBlocking { rig.deps.pois().addOfficialZones() }
         val icons = runBlocking { rig.deps.pois().sets() }.values.associate { it.name.substringBefore(' ') to it.defaultIconId.removePrefix("builtin:zone_") }
-        assertEquals(mapOf("London" to "congestion", "Birmingham" to "clean_air_d", "Bradford" to "clean_air_c", "Bristol" to "clean_air_d", "Sheffield" to "clean_air_c", "Edinburgh" to "low_emission", "Glasgow" to "low_emission"), icons)
+        assertEquals(mapOf("London" to "congestion", "Birmingham" to "clean_air_d", "Bradford" to "clean_air_c", "Bristol" to "clean_air_d", "Sheffield" to "clean_air_c", "Edinburgh" to "low_emission", "Glasgow" to "low_emission"), icons - testers.keys)
+        // All five in a build for the Play testers, none in any other.
+        assertTrue("$icons", icons.filterKeys { it in testers }.let { it.isEmpty() || it == testers })
         show { ZonesScreen(phone) }
         sees("Birmingham Clean Air Zone")
         sees("Official outline · Birmingham City Council")

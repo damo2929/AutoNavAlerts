@@ -3,6 +3,7 @@
 
 package io.autonav.alerts.map
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.app.Presentation
 import android.graphics.Rect
@@ -36,6 +37,7 @@ import io.autonav.alerts.core.geo.Geo
 import io.autonav.alerts.diag.EventLog
 import io.autonav.alerts.nav.OfflineCache
 import io.autonav.alerts.nav.CarPosition
+import com.mapbox.common.location.Location
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.EdgeInsets
@@ -174,6 +176,11 @@ class MapSurface(
     private var presentation: Presentation? = null
     private var mapView: MapView? = null
     private var routeLine: RouteLine? = null
+    private var zoneLayer: ZoneLayer? = null
+    private var zones: List<ZoneLayer.Shape> = emptyList()
+
+    /** The charging zones to draw (§6.6), kept for the next map. Main thread. */
+    fun showZones(now: List<ZoneLayer.Shape>) { zones = now; zoneLayer?.show(now) }
     /** Mapbox's navigation camera, and what we hold it to: the car's place on the screen, the zoom and the tilt (§19.5a). */
     private var camera: NavigationCamera? = null
     private var viewport: MapboxNavigationViewportDataSource? = null
@@ -263,6 +270,7 @@ class MapSurface(
         val uri = if (dark) NavigationStyles.NAVIGATION_NIGHT_STYLE else NavigationStyles.NAVIGATION_DAY_STYLE
         view.mapboxMap.loadStyle(uri) {
             if (view !== mapView) return@loadStyle
+            zoneLayer?.also { it.dark = dark }?.draw()
             routeLine?.draw()
             log("style ${uri.substringAfterLast('/')}")
         }
@@ -376,6 +384,7 @@ class MapSurface(
         // Under the camera markers: the limit sign, under it the route.
         val markers = MapboxMarkers(view, "autonav") { surfaceSize }
         val sign = MapboxMarkers(view, "autonav-limit", below = markers.lowest) { surfaceSize }
+        zoneLayer = ZoneLayer(view, below = sign.lowest).also { it.dark = dark; it.show(zones) }
         routeLine = RouteLine(scaled, view, below = sign.lowest).also { it.show(routes) }
         view.location.apply {
             setLocationProvider(puck)
@@ -751,12 +760,46 @@ class MapSurface(
         if (jump) { lastFrame = null; applyView("jump") }
     }
 
-    /** Hands [p] to the marker and the camera. */
+    /** Where the car is drawn while we take it along ourselves, and the next step of that; [place]. */
+    private var drawn: Location? = null
+    private var nextStep: Runnable? = null
+
+    private fun stopSteps() { nextStep?.let(main::removeCallbacks); nextStep = null }
+
+    /**
+     * Hands [p] to the marker and the camera. Mapbox glides with Android's animators, which end at once when animations are
+     * off on the phone, so then the car is taken along the same way in steps of ours (DESIGN.md §19.5).
+     */
     private fun place(p: CarPosition, glide: Boolean) {
+        stopSteps()
         if (mapView == null) return
+        val animated = ValueAnimator.areAnimatorsEnabled()
+        eventLog.onChange("map.animations", animated, EventLog.Channel.NAV, "Map") { "animations ${if (animated) "on" else "off"}" }
+        val from = drawn
+        if (glide && !animated && !previewShowing && from != null) step(p, listOf(from) + onRoad(p).ifEmpty { listOf(p.at) }, SystemClock.uptimeMillis()) else put(p, glide)
+    }
+
+    /** One step along [way] to [p], [STEPS_MS] long in all from [startMs], and the next one asked for; the last is [p] itself. */
+    private fun step(p: CarPosition, way: List<Location>, startMs: Long) {
+        val part = (SystemClock.uptimeMillis() - startMs).toDouble() / STEPS_MS
+        if (part >= 1) { put(p, glide = false); return }
+        val along = part * (way.size - 1)
+        val a = way[along.toInt()]; val b = way[along.toInt() + 1]; val f = along - along.toInt()
+        val bearing = a.bearing?.let { from -> b.bearing?.let { Geo.turnedDeg(from, it, f) } } ?: b.bearing ?: p.at.bearing
+        val at = p.at.toBuilder().latitude(a.latitude + (b.latitude - a.latitude) * f).longitude(a.longitude + (b.longitude - a.longitude) * f).bearing(bearing).build()
+        put(CarPosition(at, p.match), glide = false)
+        nextStep = Runnable { nextStep = null; step(p, way, startMs) }.also { main.postDelayed(it, (1_000 / MAP_FPS).toLong()) }
+    }
+
+    /** Mapbox's points along the road to [p], the last being [p]; none when its place isn't Mapbox's own. */
+    private fun onRoad(p: CarPosition): List<Location> = if (p.at === p.match.enhancedLocation) p.match.keyPoints else emptyList()
+
+    /** Draws the car at [p], by Mapbox's glide or at once. */
+    private fun put(p: CarPosition, glide: Boolean) {
+        drawn = p.at
         if (arrowShown != (p.at.bearing != null)) showPuck(arrow = p.at.bearing != null)
-        if (glide) puck.changePosition(p.at, if (p.at === p.match.enhancedLocation) p.match.keyPoints else emptyList()) else {
-            val atOnce: android.animation.ValueAnimator.() -> Unit = { duration = 0 }
+        if (glide) puck.changePosition(p.at, onRoad(p)) else {
+            val atOnce: ValueAnimator.() -> Unit = { duration = 0 }
             puck.changePosition(p.at, emptyList(), atOnce, atOnce)
         }
         viewport?.let { it.onLocationChanged(p.at); it.evaluate() }
@@ -986,6 +1029,8 @@ class MapSurface(
      * [attach] on the same surface. Safe to call more than once.
      */
     fun release() {
+        stopSteps()
+        drawn = null
         lastOverlayKey = null
         lastFrame = null
         panels = null
@@ -996,6 +1041,7 @@ class MapSurface(
         viewport = null
         routeLine?.close()
         routeLine = null
+        zoneLayer = null
         mapView?.let { v -> mapView = null; offline.onMapGone(v.mapboxMap); runCatching { v.onStop(); v.onDestroy() }.onFailure { Log.w(TAG, "map teardown", it) } }
         presentation?.dismiss()
         presentation = null
@@ -1075,6 +1121,8 @@ class MapSurface(
         private const val PITCH = 45.0
         /** How long a change of zoom, place or view takes. */
         private const val FRAME_MS = 300L
+        /** How long our own steps to a position take, as Mapbox's glide does. */
+        private const val STEPS_MS = 1_000L
         /** Positions further apart in time than this, or in distance than [JUMP_M], are jumped, not glided. */
         private const val MAX_GLIDE_MS = 3_000L
         private const val JUMP_M = 500.0

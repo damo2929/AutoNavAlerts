@@ -48,7 +48,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 **Not done yet**
 
-- It has **not been driven in a real car**.
+- It has been driven in a real car **only twice, without a route**.
 - The full test checklist has not been run on this version.
 - Steering a route around a low bridge has not been proved on a real one. The warning on the route preview has been seen working.
 - On /e/OS (Android without Google, using microG) the app installs, logs in and downloads its cameras. Its eSpeak speech engine works after a few seconds' set-up on first use.
@@ -164,7 +164,8 @@ A token is a code that lets the app use Mapbox on your account.
 The token is stored encrypted on the phone, and used straight away.
 
 **Billing.** Each month has a free amount.
-Mapbox has no spending limit you can set, so please check your use on its site.
+With no payment card on your account, Mapbox can't bill you. It stops at a monthly limit instead, and the map, search and routes stop with it until you add a card. See [Mapbox's page on this](https://docs.mapbox.com/accounts/guides/demo-access/).
+With a card, you are billed for anything past the free amount, and there is no spending limit you can set. Please check your use on Mapbox's site.
 
 ## 5. What is planned but not built
 
@@ -254,6 +255,8 @@ Android: minSdk 26, targetSdk 36, compileSdk 37.
 | Sheffield Clean Air Zone | Sheffield City Council | not given | stated on its page and data.gov.uk | <https://sheffieldcitycouncil.cloud.esriuk.com/server/rest/services/AGOL/OpenData/MapServer/28> |
 | Edinburgh Low Emission Zone | City of Edinburgh Council | 2023-11-08 | stated on opendata.scot | <https://services-eu1.arcgis.com/FgpikkYuSUOuITxp/arcgis/rest/services/Low_Emission_Zone/FeatureServer/59> |
 | Glasgow Low Emission Zone | Glasgow City Council | not given | stated on its page; Crown copyright and database right 2022, OS licence 100023379 | <https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0> |
+
+**Aberdeen, Bath, Dundee, Newcastle and Portsmouth** are only in the Google Play test. Their councils publish an outline but no licence, and have been asked for permission. The file isn't in this repository, and a build without it works.
 
 Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database rights.
 

@@ -57,7 +57,7 @@ Technical detail: DESIGN.md §11.1, §12.3, §8.4a.
 |---|---|---|---|
 | **Voice** | On / Off | On | Speaks POI alerts on the navigation audio channel. Off silences all POI speech, including the final alert. Cards and notifications still appear. It does not affect the turn-by-turn **directions**: the app speaks those itself, in the same voice, and they are always spoken |
 | **Over-limit warning** | Slider, −5% to +20% in 0.1% steps, plus **Reset to −0.1%** | −0.1% | When an alert fires and your speed is above the camera's limit (or the average speed zone's limit) by more than this, the spoken alert adds "you are over the limit". A negative value warns before the limit: −0.1% warns just below it, −5% warns at 95% of it (28.5 mph in a 30). 0% warns as soon as you are over. A positive value allows a margin: +10% warns above 33 mph in a 30. In an average speed zone the warning repeats at most every 15 seconds |
-| **Announce speed limit changes** | On / Off | On | As you approach a change in the road's limit, the new limit is spoken once ("Speed limit changes to thirty ahead"), as far ahead as **Speed limit lead time** below says. When you turn onto a road with a different limit, that is spoken too ("Speed limit thirty"). The map shows the new limit as a round, red-ringed sign where the change starts, until you are under the new limit. The limits come from Mapbox. Where it doesn't know the road, nothing is said |
+| **Announce speed limit changes** | On / Off | On | As you approach a change in the road's limit, the new limit is spoken once ("Speed limit changes to thirty ahead"), as far ahead as **Speed limit lead time** below says. When you turn onto a road with a different limit, that is spoken too ("Speed limit thirty"), about a second after the turn. So is a new limit that only becomes known in the last 30 m. The map shows the new limit as a round, red-ringed sign where the change starts, until you are under the new limit. The limits come from Mapbox. Where it doesn't know the road, nothing is said |
 | **Speed limit lead time** | Slider, 5 to 30 seconds | 20 seconds | How long before a new limit starts it is spoken, at your current speed and never under 50 yd (46 m). The distances at 30, 50 and 70 mph are underneath. Shown while the switch above is on. **Alert lead time** doesn't change it |
 | **Alert lead time** | Slider, 5 to 30 seconds | 5 seconds | How long before the camera the **final alert** comes, at your current speed and never under 50 yd (46 m). The other two are worked backwards from it: the **2nd alert** 7.5 seconds earlier and the **1st alert** 15 seconds earlier. So at the default they come 20, 12.5 and 5 seconds before the camera. The distances the final alert gives at 30, 50 and 70 mph are underneath. The 1st never comes closer than 242 m (265 yd) and the 2nd never closer than 142 m (155 yd). A set in "distance" mode keeps its own 1st and 2nd distances; if the final alert comes from further out than one of them, that one is skipped. The final alert's words say "now" unless you change them in the set, which you may want to with a long lead time |
 
@@ -179,7 +179,7 @@ They are on unless you turn **Diagnostics** off.
 
 | File | What it records |
 |---|---|
-| `debug-nav` | Routes, the map and navigation: destinations set, route status, guidance start and stop (and who stopped it: you, Android Auto, arrival, or a new Mapbox login), reroutes, the directions spoken, what Mapbox says about the road ahead, the map and your taps on it, the location feed (a sample every 5 seconds, car and phone handovers, heading and speed sources, gaps), and the speed panel's limit source |
+| `debug-nav` | Routes, the map and navigation: destinations set, route status, guidance start and stop (and who stopped it: you, Android Auto, arrival, or a new Mapbox login), reroutes, the directions spoken, what Mapbox says about the road ahead with the roads' names, the map and your taps on it, the location feed (a sample every 5 seconds, car and phone handovers, heading and speed sources, gaps), and the speed panel's limit source |
 | `alert-debug` | Alerts and camera details: the cameras loaded, each camera entering and leaving the lookahead, why one was **not** alerted (direction, off the road, not ahead, not moving, no heading, muted, quiet), each stage fired with its distance, speed, heading and the camera's bearing, every speech decision (queued, replaced, spoken, dropped, interrupted), and one `PASSED` line per camera as you pass it, saying what was done |
 
 - Lines are collected in memory and written in 15-second blocks. Each block is headed with its time span and a summary of the fixes seen. If the app is killed, up to the last 15 seconds is lost. The block headers show any gap.
@@ -234,7 +234,7 @@ A token is a code that lets the app use Mapbox on that account.
 
 | Item | What it does | Notes |
 |---|---|---|
-| **Log in to Mapbox**, **Create an account** | Opens Mapbox's site in your browser | Each month has a free amount. Mapbox has no spending limit you can set, so please check your use on its site |
+| **Log in to Mapbox**, **Create an account** | Opens Mapbox's site in your browser | Each month has a free amount. With no payment card on the account, Mapbox stops at a monthly limit. With one, it bills you past the free amount, and there is no spending limit you can set. Please check your use on its site |
 | **Paste token** | Takes the token you copied, checks it with Mapbox, and saves it encrypted on the phone | On Mapbox's site, create a token called AutoNavAlerts and copy it. If it won't let you create one, copy your default public token. "✓ Billed to the Mapbox account …" shows when it worked |
 | **Or type the token**, **Save token** | The same, typed by hand | The keyboard is told not to learn it or show it as a suggestion |
 | **Log out** | Removes the token from this phone. The map, search and navigation stop | To delete the token itself, use Mapbox's site |
@@ -413,15 +413,15 @@ The charging zones that come with the app: London's Congestion Charge, the clean
 
 Each has a card with its road sign, who published its outline, and a switch. All start on. Tap a card to change its words, distances and sound. They can be switched off, not deleted.
 
-- **You are told once** as your road goes into a zone, not when you are already in it. They aren't drawn on the map. With no route set, a turn into a zone is only known once you make it.
-- **There is no warning** for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth.
+- **You are told once** as your road goes into a zone, not when you are already in it. With no route set, a turn into a zone is only known once you make it.
+- **They are drawn on the map**, whatever you drive: a purple tint and edge with the zone's road sign along it. **Show on map**, inside a zone's card, takes one off the map and leaves its warning.
+- **There is no warning** for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth (the Google Play test has those five, for testing, until the councils give permission).
 - **Cars and clean air zones:** a private car is only charged in class D zones, Birmingham and Bristol. Bradford and Sheffield are class C, for buses, taxis, lorries, vans and minibuses. The app treats both as charging and warns of both, whatever you drive, unless your fuel type is electric.
 - **Each route on the preview names the zones it goes through** and how far off they are, so you can pick one that goes round. A congestion charge is in red. If you are rerouted into another one, you are told. It is a warning, not a promise: a route with no zone named may still have a charge.
-- **Electric cars:** with the fuel type Electric (from the car, or Settings → Vehicle), the clean air and low emission zones stay quiet, since they don't charge electric cars. A congestion charge alerts whatever the fuel. Every other fuel type, Not set included, gets them all.
+- **Electric cars:** with the fuel type Electric (from the car, or Settings → Vehicle), the clean air and low emission zones stay quiet, since they don't charge electric cars. They are still on the map. A congestion charge alerts whatever the fuel. Every other fuel type, Not set included, gets them all.
 - **The app can't tell** whether a petrol, diesel or hybrid car has to pay.
-- **An official zone** is told only when your road goes inside its outline, never when you are already in it, and it isn't drawn on the map. PocketGPSWorld's go by its points, so a road close to the edge can be marked wrongly.
+- **An official zone** is told only when your road goes inside its outline, never when you are already in it.
 - **There is no warning for London's ULEZ or its Low Emission Zone.**
-- The map marks roads into a zone. It doesn't shade the area.
 
 **Where the zones came from**
 

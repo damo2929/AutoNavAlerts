@@ -27,9 +27,9 @@ Every setting is explained in [SETTINGS.md](SETTINGS.md).
 
 | | You need | Notes |
 |---|---|---|
-| Phone | A 64-bit ARM phone with Android 9 or later and **Android Auto** | The app itself runs from Android 8.0. This version has only been run on emulators so far |
-| Car | A car or head unit with Android Auto, wired or wireless | A wired car needs a **data** cable, not a charge-only one. This version has not been driven in a real car yet |
-| Mapbox account | Your own, free to create | Map use is billed to **you**. Each month has a free amount. Mapbox has no spending limit you can set |
+| Phone | A 64-bit ARM phone with Android 9 or later and **Android Auto** | The app itself runs from Android 8.0. This version has been run on emulators and on one phone so far |
+| Car | A car or head unit with Android Auto, wired or wireless | A wired car needs a **data** cable, not a charge-only one. This version has been driven in one real car so far, without a route |
+| Mapbox account | Your own, free to create | Map use is on **your** account. Each month has a free amount. With no payment card, Mapbox stops at a monthly limit. With one, it bills you past the free amount, and there is no spending limit you can set |
 | PocketGPSWorld (optional) | Your own subscription login, for UK speed cameras and low bridges | Without it you can still import your own POI files |
 
 **A phone without Google (microG).**

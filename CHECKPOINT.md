@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-31, evening, the Mapbox version, 0.2.1
+# Checkpoint: 2027-01-01, the Mapbox version, 0.2.2 after the first drives
 
 > Read this first when resuming. It says where the work stands; [DESIGN.md](DESIGN.md) says what the app must do, [TESTING.md](TESTING.md) how to test it, [ISSUES.md](ISSUES.md) what is open.
 > Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.** The code is AI-assisted (Claude).
@@ -6,22 +6,25 @@
 
 ## 1. Where things stand
 
+- **0.2.2-2027-01-01, versionCode 11, is on GitHub Releases** (owner, 2027-01-01), from a clean clone at `3de8e78`, without Network Rail's bridges, 50.49 MB. All tests passed there. That APK itself was not started; the Play build of the same code was, on the Google emulator, phone and car screen, with no crash.
+  - **Google Play's internal testers have versionCode 13, `0.2.2-2027-01-01.3`, since 2027-01-01**, from a clean clone at `269d4c7`, all tests passed there and its release APK started on the emulator, with five more zones for its testers (owner, 2027-01-01; DESIGN §6.6) and Network Rail's bridges. Bundle in `dist/google-play-0.2.2-vc13/`, the only build kept in `dist/` (owner, 2027-01-01: no old builds where the wrong one could be picked). The owner has to pick the file in the Console: it is too big for the browser tool. **The closed test (Alpha) is set up**, UK only, same tester list, with versionCode 13 promoted to it from internal testing; the forms are done and it was **sent to Google for review on 2027-01-01**; it goes live by itself once approved. Builds only ever move up by promotion: internal, closed, then public beta (DESIGN §13.3). versionCode 11 is in Play's library too, uploaded by mistake and never released. For a build: clean clone, then copy in both git-ignored files, `network-rail-bridges.txt` and `zone-outlines-testers.txt`. Not on the owner's phone yet.
 - **0.2.1-2026-12-31, versionCode 10, is out** (owner, 2026-12-31), both builds from a clean clone at `0c768a9`:
   - **GitHub Releases:** the APK, without Network Rail's bridges. 50.48 MB, over the 50 MB rule (ISSUES V13).
-  - **Google Play, internal testing:** live since that evening, with Network Rail's bridges in it (owner: "for the google build include network rail as its a close group of testers"). A wider Play track needs the permission (ISSUES V17), or a bundle without them. For the next one: clean clone at the release's commit, copy the bridges' file in, `:app:bundleRelease`. The bundle is too big for Claude's Chrome tool (10 MB), so the owner picks the file; Claude can do the rest of the page.
+  - **Google Play, internal testing:** live from that evening until versionCode 13 replaced it, with Network Rail's bridges in it (owner: "for the google build include network rail as its a close group of testers"). A wider Play track needs the permission (ISSUES V17), or a bundle without them. For the next one: clean clone at the release's commit, copy the bridges' file in, `:app:bundleRelease`. The bundle is too big for Claude's Chrome tool (10 MB), so the owner picks the file; Claude can do the rest of the page.
 - **`main` has it all:** the owner merged pull request #8 (`01bd602`). Work goes on in `mapbox-navigation`. The Google version is at `a844f27`, kept by the branch `Old_Googlemaps_SDK_version_runs`.
 - **Don't delete `mapbox-navigation` yet:** Google Play's privacy link points at the copy there. It can be moved to the one on `main` now; the owner does that in the Console.
 - **What is in 0.2.1:** CHANGELOG. §2 items 7 and 8 say how it was checked.
-- **Tests:** 495 in `:core` (4 skipped, they need real files) and 673 in `:app`, all passing at `f8b96bd`; only the version number and md files have changed since.
+- **Tests:** 499 in `:core` (4 skipped, they need real files) and 682 in `:app`, all passing on 2027-01-01, with the two git-ignored lists and without. **Run them with both files in before a Play build**: without the files, Network Rail's bridges and the testers' five zones are not tested. 0.2.1 itself had 495 and 673, at `f8b96bd`.
 - **The release file itself** was started on the Google emulator, phone and car screen, with no crash. All the drives were on the debug build.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
 - **Google Play's saved form for location all the time** is no longer true: the app stopped asking for it, so never send that form. DESIGN §13.3 has what a public test still needs.
-- **Never tried:** a real car, or a real phone without Google.
+- **The first drives with it** (owner, 2027-01-01): two in the MG, no route, no camera near enough to alert, no crash. Two faults, both traced, fixed and replayed on the bench, in 0.2.2: the map jumped once a second, because the phone's animations were off (now on again; the app no longer needs them, DESIGN §19.5); and limits told for roads not taken and in the wrong order after a turn (§8.4a, §19.6a, §19.6c).
+- **Never tried:** guidance in a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
 
 ## 2. In hand, in this order
 
-1. **The owner's first run of 0.2.1 on a real phone, then in the car**, Diagnostics left on; then its two logs.
+1. **The next drive, with the fixes of 2027-01-01**, a route and a camera on the way, Diagnostics and Drive recording on; then its logs. Before a release, B39 too.
 2. **Still not run:** `handover`; `two-cameras` with the final alert at 20 s, and muted; a camera both PocketGPSWorld and OpenStreetMap have (TESTING OC2); an update asked for with a route running (OC3); the 30-to-60 junction where a limit was said twice (unit-tested only); saved zoom on two head units; the no-shake burst. `parked-then-go` ran only in `ScenarioDrivesTest`.
 3. **The manual's pictures** of the car's map, the More menu, route options and the Alerts settings show the screens before 0.2: take them again.
 4. **The size of the app** (ISSUES V13): find what to trim, or ask the owner to change the rule.
@@ -53,6 +56,10 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 |---|---|---|
 | Scripted drives `wrong-way`, `bend-camera`, `two-cameras`, `crawl`, `parked-then-go`, `turn-in` | Google Android 16 | Pass. Each needs an empty camera database |
 | `tools/scenario.sh one-drive`: several of those in one drive of about 4 minutes, marked by the script | Google Android 16, 1080p | Pass, 2026-12-31, with the final alert measured along the road |
+| The same with the phone's animations off, and the map gliding then (TESTING X37) | Google Android 16, 1080p; the map also at the MG's size and 800×480 | Pass, 2027-01-01 |
+| The testers' zones (TESTING CZ9): twelve on the Zones tab; a drive into Bath's, three alerts, each once | Google Android 16, 1080p | Pass, 2027-01-01; taking them off again only in `AlertDriveTest` |
+| The zones drawn on the map (TESTING CZ10): Bath's, in free drive, on the preview and on a route | Google Android 16; MG day and night, 800×480 by day | Right, 2027-01-01. Not looked at with the music card or at 1080p |
+| A street with a roundabout, off a road with another limit (TESTING X38) | Google Android 16, MG | Pass, 2027-01-01 |
 | The bottom row with a camera alert, on a route | 1080p by day and at night, with music; MG and 800×480 by day, with music; full width at night with a test alert | Right. At 800×480 and in the narrowest view the alert takes the row |
 | Buttons, day and night, with and without the music card | 800×480, MG, 1080p | Right |
 | The car keeps its place into a turn, and while a message shows | 800×480; 1080p | Right |
@@ -115,11 +122,11 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 
 ## 6. The bench
 
-| Emulator | Port | State on 2026-12-31 |
+| Emulator | Port | State on 2027-01-01 (`auto-bench`), 2026-12-31 (the others) |
 |---|---|---|
 | `eos-a16` | 5562 | Stopped. /e/OS 16 with Android Auto 18.3 and the car screen (TESTING §3.2). Both logins saved, real cameras downloaded. Root debugging on |
 | `eos-a15`, `eos-a14` | 5560, 5556 | Stopped. /e/OS, phone app only: no car screen, no logins |
-| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the public release build on it: no bench hooks, no `run-as`.** Before any scripted drive put the debug build back: build it, then `BENCH_SERIAL=emulator-5554 tools/bench.sh reload bench`. OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
+| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the 0.2.2 release build, versionCode 13, with Network Rail's bridges: no bench hooks, no `run-as`.** Before any scripted drive put the debug build back: build it, then `BENCH_SERIAL=emulator-5554 tools/bench.sh reload bench`. OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
 
 - **`eos-a16` must be started with `-writable-system`**, or Android Auto's translator is not there:
   `emulator -avd eos-a16 -port 5562 -cores 3 -gpu host -feature -Vulkan -no-snapshot -writable-system -timezone Europe/London`

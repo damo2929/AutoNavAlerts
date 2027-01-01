@@ -90,4 +90,13 @@ class GeoMoreTest {
         assertEquals(30.0, Geo.flatDistanceToSegmentM(53.0, -0.999 + 30.0 / kx, 53.0, -1.001, 53.0, -0.999, kx), 1e-9)
         assertEquals(20.0, Geo.flatDistanceToSegmentM(north20, -1.0, 53.0, -1.0, 53.0, -1.0, kx), 1e-9)
     }
+
+    /** The car's arrow on the map turns the short way round (DESIGN.md §19.5). */
+    @Test
+    fun turnedTheShortWayRound() {
+        assertEquals(350.0, Geo.turnedDeg(350.0, 10.0, 0.0), 1e-9)
+        assertEquals(0.0, Geo.turnedDeg(350.0, 10.0, 0.5), 1e-9)
+        assertEquals(10.0, Geo.turnedDeg(350.0, 10.0, 1.0), 1e-9)
+        assertEquals(355.0, Geo.turnedDeg(10.0, 350.0, 0.75), 1e-9)
+    }
 }
