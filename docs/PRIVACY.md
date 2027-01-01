@@ -3,7 +3,7 @@
 This policy covers the AutoNavAlerts app for Android, package `uk.damiendye.autonav`, from version 0.2.0-2026-12-31.
 The app is made by Damien Dye, a private developer in the United Kingdom.
 
-Last changed: 30th December 2026.
+Last changed: 1st January 2027.
 
 ## In short
 
@@ -47,7 +47,7 @@ All connections are encrypted.
 
 ## Logs and recordings
 
-The app keeps two logs on your phone, to help find faults. They record where you drove, which cameras you passed and your speed.
+The app keeps two logs on your phone, to help find faults. They record where you drove, the names of the roads, which cameras you passed and your speed.
 They are limited in size, and the oldest part is overwritten.
 You can turn them off in **Settings → Diagnostics**. What is already there stays until you clear it.
 A drive recording is made only if you turn it on.
@@ -69,7 +69,7 @@ AutoNavAlerts has no accounts of its own, and its developer holds none of your d
 
 ## Children
 
-The app is for drivers. It is not meant for children.
+The app is for drivers and learner drivers aged 16 and over. It is not meant for anyone younger.
 
 ## Questions and changes
 
