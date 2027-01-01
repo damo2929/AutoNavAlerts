@@ -2,7 +2,7 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
-## Not released yet
+## 0.2.2-2027-01-01 (versionCode 11)
 
 - **The map moves smoothly on a phone with animations turned off.** It jumped once a second there (DESIGN §19.5).
 - **On a side street, the app no longer tells you the limit of the road you just left.** With no route set, it could take a turn round the street's roundabout and back out as your way (DESIGN §19.6a).

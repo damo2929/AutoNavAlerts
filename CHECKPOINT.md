@@ -1,4 +1,4 @@
-# Checkpoint: 2027-01-01, the Mapbox version, 0.2.1 and the first drives with it
+# Checkpoint: 2027-01-01, the Mapbox version, 0.2.2 after the first drives
 
 > Read this first when resuming. It says where the work stands; [DESIGN.md](DESIGN.md) says what the app must do, [TESTING.md](TESTING.md) how to test it, [ISSUES.md](ISSUES.md) what is open.
 > Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.** The code is AI-assisted (Claude).
@@ -6,6 +6,7 @@
 
 ## 1. Where things stand
 
+- **0.2.2-2027-01-01, versionCode 11**: the version number is set (owner, 2027-01-01), not released yet.
 - **0.2.1-2026-12-31, versionCode 10, is out** (owner, 2026-12-31), both builds from a clean clone at `0c768a9`:
   - **GitHub Releases:** the APK, without Network Rail's bridges. 50.48 MB, over the 50 MB rule (ISSUES V13).
   - **Google Play, internal testing:** live since that evening, with Network Rail's bridges in it (owner: "for the google build include network rail as its a close group of testers"). A wider Play track needs the permission (ISSUES V17), or a bundle without them. For the next one: clean clone at the release's commit, copy the bridges' file in, `:app:bundleRelease`. The bundle is too big for Claude's Chrome tool (10 MB), so the owner picks the file; Claude can do the rest of the page.
@@ -16,7 +17,7 @@
 - **The release file itself** was started on the Google emulator, phone and car screen, with no crash. All the drives were on the debug build.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
 - **Google Play's saved form for location all the time** is no longer true: the app stopped asking for it, so never send that form. DESIGN §13.3 has what a public test still needs.
-- **The first drives with it** (owner, 2027-01-01): two in the MG, no route, no camera near enough to alert, no crash. Two faults, both traced, fixed and replayed on the bench, **not committed or released**: the map jumped once a second, because the phone's animations were off (now on again; the app no longer needs them, DESIGN §19.5); and limits told for roads not taken and in the wrong order after a turn (§8.4a, §19.6a, §19.6c).
+- **The first drives with it** (owner, 2027-01-01): two in the MG, no route, no camera near enough to alert, no crash. Two faults, both traced, fixed and replayed on the bench, in 0.2.2: the map jumped once a second, because the phone's animations were off (now on again; the app no longer needs them, DESIGN §19.5); and limits told for roads not taken and in the wrong order after a turn (§8.4a, §19.6a, §19.6c).
 - **Never tried:** guidance in a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
 
