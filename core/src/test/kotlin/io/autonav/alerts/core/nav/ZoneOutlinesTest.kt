@@ -29,7 +29,27 @@ class ZoneOutlinesTest {
             "Edinburgh Low Emission Zone" to ((55.9500 to -3.1900) to (55.9730 to -3.1700)), // the Mound; Leith
             "Glasgow Low Emission Zone" to ((55.8611 to -4.2500) to (55.8724 to -4.2890)), // George Square; the University
         )
-        assertEquals(inAndOut.keys, ZoneOutlines.zones.keys)
+        assertEquals(inAndOut.keys, ZoneOutlines.zones.keys.take(7).toSet())
+        holdThem(inAndOut)
+    }
+
+    /** Only in a build for the Play testers, all five or none (owner, 2027-01-01). */
+    @Test fun theTestersFiveHoldTheirCityCentresToo() {
+        val inAndOut = mapOf(
+            "Aberdeen Low Emission Zone" to ((57.1466 to -2.1030) to (57.1648 to -2.1015)), // Union Street at Belmont Street; the University
+            "Dundee Low Emission Zone" to ((56.4607 to -2.9700) to (56.4583 to -2.9890)), // City Square; Perth Road beyond the University
+            "Bath Clean Air Zone" to ((51.3813 to -2.3590) to (51.3790 to -2.3270)), // the Abbey; the University
+            "Newcastle and Gateshead Clean Air Zone" to ((54.9738 to -1.6132) to (54.9990 to -1.6180)), // Grey's Monument; Gosforth
+            "Portsmouth Clean Air Zone" to ((50.7989 to -1.0912) to (50.8430 to -1.0700)), // Guildhall Square; Cosham
+        )
+        val more = ZoneOutlines.zones.keys.drop(7).toSet()
+        if (more.isEmpty()) return
+        assertEquals(inAndOut.keys, more)
+        holdThem(inAndOut)
+        more.forEach { z -> assertTrue(z, "pocketgps" !in ZoneOutlines.zones.getValue(z).url.lowercase()) }
+    }
+
+    private fun holdThem(inAndOut: Map<String, Pair<Pair<Double, Double>, Pair<Double, Double>>>) {
         inAndOut.forEach { (zone, places) ->
             val (inside, outside) = places
             assertTrue("$zone $inside", deep(zone, inside.first, inside.second) > RouteZones.OUTLINE_M)

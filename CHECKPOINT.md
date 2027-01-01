@@ -7,14 +7,14 @@
 ## 1. Where things stand
 
 - **0.2.2-2027-01-01, versionCode 11, is on GitHub Releases** (owner, 2027-01-01), from a clean clone at `3de8e78`, without Network Rail's bridges, 50.49 MB. All tests passed there. The release file was started on the Google emulator, phone and car screen, with no crash.
-  - **Google Play: built, not uploaded.** The bundle with Network Rail's bridges is `dist/google-play-0.2.2/`; all seven zones checked in it. The owner picks the file in the Console. Not on the owner's phone yet either.
+  - **Google Play gets versionCode 12, `0.2.2-2027-01-01.2`**, with five more zones for its testers (owner, 2027-01-01; DESIGN §6.6) and Network Rail's bridges. Bundle in `dist/google-play-0.2.2-vc12/`, **not uploaded**: the owner picks the file in the Console. Don't upload the versionCode 11 one. For a build: clean clone, then copy in both git-ignored files, `network-rail-bridges.txt` and `zone-outlines-testers.txt`. Not on the owner's phone yet.
 - **0.2.1-2026-12-31, versionCode 10, is out** (owner, 2026-12-31), both builds from a clean clone at `0c768a9`:
   - **GitHub Releases:** the APK, without Network Rail's bridges. 50.48 MB, over the 50 MB rule (ISSUES V13).
   - **Google Play, internal testing:** live since that evening, with Network Rail's bridges in it (owner: "for the google build include network rail as its a close group of testers"). A wider Play track needs the permission (ISSUES V17), or a bundle without them. For the next one: clean clone at the release's commit, copy the bridges' file in, `:app:bundleRelease`. The bundle is too big for Claude's Chrome tool (10 MB), so the owner picks the file; Claude can do the rest of the page.
 - **`main` has it all:** the owner merged pull request #8 (`01bd602`). Work goes on in `mapbox-navigation`. The Google version is at `a844f27`, kept by the branch `Old_Googlemaps_SDK_version_runs`.
 - **Don't delete `mapbox-navigation` yet:** Google Play's privacy link points at the copy there. It can be moved to the one on `main` now; the owner does that in the Console.
 - **What is in 0.2.1:** CHANGELOG. §2 items 7 and 8 say how it was checked.
-- **Tests:** 496 in `:core` (4 skipped, they need real files) and 677 in `:app`, all passing with the fixes of 2027-01-01. 0.2.1 itself had 495 and 673, at `f8b96bd`.
+- **Tests:** 497 in `:core` (4 skipped, they need real files) and 679 in `:app`, all passing on 2027-01-01. 0.2.1 itself had 495 and 673, at `f8b96bd`.
 - **The release file itself** was started on the Google emulator, phone and car screen, with no crash. All the drives were on the debug build.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
 - **Google Play's saved form for location all the time** is no longer true: the app stopped asking for it, so never send that form. DESIGN §13.3 has what a public test still needs.

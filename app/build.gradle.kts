@@ -33,9 +33,9 @@ android {
         minSdk = 26
         targetSdk = 36
         // Google Play refuses a bundle whose versionCode it has already seen: bump this for every Play upload (DESIGN.md §13.3).
-        versionCode = 11
+        versionCode = 12
         // The default carries the date of the last version bump (DESIGN.md §13.3); -PversionName=… still stamps a one-off build.
-        versionName = (project.findProperty("versionName") as String?) ?: "0.2.2-2027-01-01"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.2.2-2027-01-01.2"
         // The git commit the build came from, shown in Settings → About; "-dirty" when the tree had changes.
         val commit = providers.exec { commandLine("git", "rev-parse", "--short=9", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
@@ -121,6 +121,8 @@ abstract class SbomTask : DefaultTask() {
     /** Name, who made it, version, licence, its address, where it came from: a line each, tab-separated. */
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val data: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val zones: RegularFileProperty
+    /** The zones only a build for the Play testers has, with no licence yet (DESIGN.md §6.6); empty without the file. */
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val testZones: ConfigurableFileCollection
     /** The lists that come with the app; each file says whose it is in its `credit` line (DESIGN.md §6.5b, §6.7). */
     @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val lists: ConfigurableFileCollection
     /** mapbox-maps-<version>.md: Mapbox's LICENSE.md at that version's tag. */
@@ -136,6 +138,8 @@ abstract class SbomTask : DefaultTask() {
         val ogl = listOf("Open Government Licence", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/")
         val others = zoneLines.filter { it.startsWith("zone\t") }.map { it.split('\t') }
             .map { listOf(it[1], it[3], if (it[4] == "-") "fetched $fetched" else it[4]) + ogl + it[5] + it[6] } +
+            testZones.files.filter { it.exists() }.flatMap { it.readLines() }.filter { it.startsWith("zone\t") }.map { it.split('\t') }
+                .map { listOf(it[1], it[3], if (it[4] == "-") "no date given" else it[4], "No licence stated; permission asked for", it[5], it[5], "-") } +
             data.get().asFile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') + "-" }
         val credited = others + lists.files.sorted().map { file ->
             val lines = file.readLines()
@@ -203,6 +207,7 @@ androidComponents.onVariants { variant ->
         data.set(layout.projectDirectory.file("third-party-data.txt"))
         licences.set(layout.projectDirectory.dir("licences"))
         zones.set(rootProject.layout.projectDirectory.file("core/src/main/resources/io/autonav/alerts/core/nav/zone-outlines.txt"))
+        testZones.from(rootProject.layout.projectDirectory.file("core/src/main/resources/io/autonav/alerts/core/nav/zone-outlines-testers.txt"))
         lists.from(rootProject.layout.projectDirectory.dir("core/src/main/resources/io/autonav/alerts/core/poi").asFileTree)
         libraries.set(provider {
             (librariesIn(variant.runtimeConfiguration) + librariesIn(configurations["coreLibraryDesugaring"])).distinct()

@@ -31,6 +31,10 @@ Government Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government
 Contains OS data (c) Crown copyright and database rights. Glasgow's: (c) Crown copyright and database right
 2022, OS licence 100023379.
 
+Builds for the Google Play internal testers also have the zones of Aberdeen, Bath, Dundee, Newcastle and
+Gateshead, and Portsmouth, (c) their councils, which state no licence and have been asked for permission.
+That file, zone-outlines-testers.txt, is not in this repository.
+
 The zones' icons (docs/signs/, app/src/main/res/drawable/ic_zone_*.xml) are the symbols of the United
 Kingdom's official traffic signs, Crown copyright, from the Department for Transport and Transport Scotland,
 under the Open Government Licence. DESIGN.md section 6.6 says how each was made.

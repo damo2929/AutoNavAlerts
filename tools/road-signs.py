@@ -127,6 +127,7 @@ def write(name, title, size, paths):
 def main():
     for name, title, (colour, white) in [
         ("zone_congestion", "Congestion charge symbol, to the proportions of DfT drawing NS 67", congestion()),
+        ("zone_clean_air_b", "Clean air zone symbol, class B, DfT drawing S 68", symbol(CAZ, 1)),
         ("zone_clean_air_c", "Clean air zone symbol, class C, DfT drawing S 68", symbol(CAZ, 2)),
         ("zone_clean_air_d", "Clean air zone symbol, class D, DfT drawing S 68", symbol(CAZ, 3)),
         ("zone_low_emission", "Low emission zone symbol, Transport Scotland drawing S 69 (S)", symbol(LEZ, 0)),

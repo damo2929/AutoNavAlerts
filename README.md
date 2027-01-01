@@ -256,6 +256,8 @@ Android: minSdk 26, targetSdk 36, compileSdk 37.
 | Edinburgh Low Emission Zone | City of Edinburgh Council | 2023-11-08 | stated on opendata.scot | <https://services-eu1.arcgis.com/FgpikkYuSUOuITxp/arcgis/rest/services/Low_Emission_Zone/FeatureServer/59> |
 | Glasgow Low Emission Zone | Glasgow City Council | not given | stated on its page; Crown copyright and database right 2022, OS licence 100023379 | <https://www.mapping.glasgow.gov.uk/arcgis_web/rest/services/OPEN_DATA/Low_Emission_Zone/MapServer/0> |
 
+**Aberdeen, Bath, Dundee, Newcastle and Portsmouth** are only in the Google Play test. Their councils publish an outline but no licence, and have been asked for permission. The file isn't in this repository, and a build without it works.
+
 Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database rights.
 
 The icons are the official road signs' symbols, made by `tools/road-signs.py` into the SVGs in `docs/signs/` and the same shapes for Android, which can't draw an SVG itself:

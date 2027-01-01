@@ -284,11 +284,24 @@ class AlertDriveTest {
         for (fuel in FuelType.entries) assertEquals("$fuel", fuel == FuelType.ELECTRIC, io.autonav.alerts.nav.CarDataSource.fuel(AppSettings(fuelType = fuel), car = null) == FuelType.ELECTRIC)
     }
 
+    /** §6.6: a public build over the testers' one takes the testers' zones off the phone, and only those. */
+    @Test fun aZoneThisVersionDoesNotHaveGoes() {
+        val pois = deps.pois(); val all = io.autonav.alerts.core.nav.ZoneOutlines.zones
+        runBlocking {
+            pois.addOfficialZones()
+            val kept = pois.sets().values.single { it.name == "Bristol Clean Air Zone" }.id
+            pois.outlines = all - "Glasgow Low Emission Zone"
+            pois.addOfficialZones()
+            assertEquals((all.keys - "Glasgow Low Emission Zone").sorted(), pois.sets().values.map { it.name }.sorted())
+            assertEquals("the others are left alone", kept, pois.sets().values.single { it.name == "Bristol Clean Air Zone" }.id)
+        }
+    }
+
     /** §6.6: an official zone is told from its outline, with nothing of PocketGPSWorld's, once, and not from inside. South to north over the Thames at Vauxhall Bridge, straight on. */
     @Test fun anOfficialZoneIsToldFromItsOutline() {
         runBlocking { deps.pois().addOfficialZones(); deps.pois().addOfficialZones() }
         val sets = runBlocking { deps.pois().sets().values.toList() }
-        assertEquals("once each", 7, sets.size)
+        assertEquals("once each", io.autonav.alerts.core.nav.ZoneOutlines.zones.keys.sorted(), sets.map { it.name }.sorted())
         val london = AlertCoordinator.officialId(sets.single { it.name == "London Congestion Charge" })
         start()
         driveInLondon(-1_500.0, 1_500.0)

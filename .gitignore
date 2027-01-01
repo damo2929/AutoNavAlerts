@@ -32,3 +32,6 @@ alert-debug*
 
 # Network Rail's bridge heights: no permission to give them out yet (DESIGN.md §6.5b)
 network-rail-bridges.txt
+
+# Five councils' charging zones, for the Play testers only: no permission to give them out yet (DESIGN.md §6.6)
+zone-outlines-testers.txt
