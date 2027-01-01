@@ -1,4 +1,4 @@
-# Checkpoint: 2026-12-31, evening, the Mapbox version, 0.2.1
+# Checkpoint: 2027-01-01, the Mapbox version, 0.2.1 and the first drives with it
 
 > Read this first when resuming. It says where the work stands; [DESIGN.md](DESIGN.md) says what the app must do, [TESTING.md](TESTING.md) how to test it, [ISSUES.md](ISSUES.md) what is open.
 > Commits are by `Damien Dye <damien@damiendye.uk>`. **Never use the croit email in this repo.** The code is AI-assisted (Claude).
@@ -12,16 +12,17 @@
 - **`main` has it all:** the owner merged pull request #8 (`01bd602`). Work goes on in `mapbox-navigation`. The Google version is at `a844f27`, kept by the branch `Old_Googlemaps_SDK_version_runs`.
 - **Don't delete `mapbox-navigation` yet:** Google Play's privacy link points at the copy there. It can be moved to the one on `main` now; the owner does that in the Console.
 - **What is in 0.2.1:** CHANGELOG. §2 items 7 and 8 say how it was checked.
-- **Tests:** 495 in `:core` (4 skipped, they need real files) and 673 in `:app`, all passing at `f8b96bd`; only the version number and md files have changed since.
+- **Tests:** 496 in `:core` (4 skipped, they need real files) and 677 in `:app`, all passing with the fixes of 2027-01-01. 0.2.1 itself had 495 and 673, at `f8b96bd`.
 - **The release file itself** was started on the Google emulator, phone and car screen, with no crash. All the drives were on the debug build.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
 - **Google Play's saved form for location all the time** is no longer true: the app stopped asking for it, so never send that form. DESIGN §13.3 has what a public test still needs.
-- **Never tried:** a real car, or a real phone without Google.
+- **The first drives with it** (owner, 2027-01-01): two in the MG, no route, no camera near enough to alert, no crash. Two faults, both traced, fixed and replayed on the bench, **not committed or released**: the map jumped once a second, because the phone's animations were off (now on again; the app no longer needs them, DESIGN §19.5); and limits told for roads not taken and in the wrong order after a turn (§8.4a, §19.6a, §19.6c).
+- **Never tried:** guidance in a real car, or a real phone without Google.
 - **Waiting on the owner:** Mapbox's licence for in-vehicle apps (ISSUES D11), before anyone else uses this.
 
 ## 2. In hand, in this order
 
-1. **The owner's first run of 0.2.1 on a real phone, then in the car**, Diagnostics left on; then its two logs.
+1. **The next drive, with the fixes of 2027-01-01**, a route and a camera on the way, Diagnostics and Drive recording on; then its logs. Before a release, B39 too.
 2. **Still not run:** `handover`; `two-cameras` with the final alert at 20 s, and muted; a camera both PocketGPSWorld and OpenStreetMap have (TESTING OC2); an update asked for with a route running (OC3); the 30-to-60 junction where a limit was said twice (unit-tested only); saved zoom on two head units; the no-shake burst. `parked-then-go` ran only in `ScenarioDrivesTest`.
 3. **The manual's pictures** of the car's map, the More menu, route options and the Alerts settings show the screens before 0.2: take them again.
 4. **The size of the app** (ISSUES V13): find what to trim, or ask the owner to change the rule.
@@ -53,6 +54,8 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 |---|---|---|
 | Scripted drives `wrong-way`, `bend-camera`, `two-cameras`, `crawl`, `parked-then-go`, `turn-in` | Google Android 16 | Pass. Each needs an empty camera database |
 | `tools/scenario.sh one-drive`: several of those in one drive of about 4 minutes, marked by the script | Google Android 16, 1080p | Pass, 2026-12-31, with the final alert measured along the road |
+| The same with the phone's animations off, and the map gliding then (TESTING X37) | Google Android 16, 1080p; the map also at the MG's size and 800×480 | Pass, 2027-01-01 |
+| A street with a roundabout, off a road with another limit (TESTING X38) | Google Android 16, MG | Pass, 2027-01-01 |
 | The bottom row with a camera alert, on a route | 1080p by day and at night, with music; MG and 800×480 by day, with music; full width at night with a test alert | Right. At 800×480 and in the narrowest view the alert takes the row |
 | Buttons, day and night, with and without the music card | 800×480, MG, 1080p | Right |
 | The car keeps its place into a turn, and while a message shows | 800×480; 1080p | Right |
@@ -115,11 +118,11 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 
 ## 6. The bench
 
-| Emulator | Port | State on 2026-12-31 |
+| Emulator | Port | State on 2027-01-01 (`auto-bench`), 2026-12-31 (the others) |
 |---|---|---|
 | `eos-a16` | 5562 | Stopped. /e/OS 16 with Android Auto 18.3 and the car screen (TESTING §3.2). Both logins saved, real cameras downloaded. Root debugging on |
 | `eos-a15`, `eos-a14` | 5560, 5556 | Stopped. /e/OS, phone app only: no car screen, no logins |
-| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the public release build on it: no bench hooks, no `run-as`.** Before any scripted drive put the debug build back: build it, then `BENCH_SERIAL=emulator-5554 tools/bench.sh reload bench`. OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
+| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the debug build with the fixes of 2027-01-01.** OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
 
 - **`eos-a16` must be started with `-writable-system`**, or Android Auto's translator is not there:
   `emulator -avd eos-a16 -port 5562 -cores 3 -gpu host -feature -Vulkan -no-snapshot -writable-system -timezone Europe/London`

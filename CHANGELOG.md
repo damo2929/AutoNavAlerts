@@ -2,6 +2,12 @@
 
 What changed for the person using the app, by day. Each entry names the DESIGN.md section that holds the rule, where there is one; the commit history has the rest. Newest first.
 
+## Not released yet
+
+- **The map moves smoothly on a phone with animations turned off.** It jumped once a second there (DESIGN §19.5).
+- **On a side street, the app no longer tells you the limit of the road you just left.** With no route set, it could take a turn round the street's roundabout and back out as your way (DESIGN §19.6a).
+- **Speed limits are spoken in the right order after a turn**, the road you are on first. A new limit that only shows in the last 30 m is now spoken just after its sign, once you are on that road, so one on a road you don't take is not told (DESIGN §8.4a, §19.6c).
+
 ## 0.2.1-2026-12-31 (versionCode 10)
 
 On GitHub Releases, **without Network Rail's low bridges**: they wait for its permission. The Google Play internal test has them.

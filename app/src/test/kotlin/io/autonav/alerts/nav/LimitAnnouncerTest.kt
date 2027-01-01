@@ -83,13 +83,34 @@ class LimitAnnouncerTest {
         assertTrue(a.confirmed(50, 190.0, lat, lon + 0.01))
         a.nothingAhead()
         assertFalse(a.confirmed(50, 190.0, lat, lon + 0.01))
-        assertTrue("no time to wait", a.confirmed(20, 60.0, lat, lon))
+        assertFalse("however near", a.confirmed(20, 60.0, lat, lon))
         a.turnedInto(40, 0, 13.0)
         a.announcedAhead(30)
         a.turnedInto(50, 3_000, 13.0)
         assertTrue("the side road's", a.turnedInto(50, 4_000, 13.0))
         a.turnedInto(40, 5_000, 13.0); a.turnedInto(40, 6_000, 13.0)
         for (s in 15..18) assertFalse("30 was announced", a.turnedInto(30, s * 1_000L, 13.0))
+    }
+
+    /** Bench, 2027-01-01: just after a turn the road ahead was still the old one. */
+    @Test
+    fun aChangeWeAreDrivingAwayFromIsNotAhead() {
+        val a = LimitAnnouncer()
+        assertFalse(a.confirmed(20, 26.0, lat, lon))
+        assertFalse("further off than before", a.confirmed(20, 31.0, lat, lon))
+        assertTrue("towards it again", a.confirmed(20, 22.0, lat, lon))
+    }
+
+    /** On the road, 2027-01-01: the limit of a street 24 m off was said, and the car didn't take it. */
+    @Test
+    fun aChangeRightHereIsLeftToTheTurnIn() {
+        val a = LimitAnnouncer()
+        a.turnedInto(30, 0, 7.0)
+        assertFalse(a.shouldAnnounce(20, 24.0, lat, lon, 7.0, 0.0))
+        assertFalse("not taken", a.turnedInto(30, 1_000, 7.0))
+        assertFalse(a.turnedInto(20, 2_000, 7.0))
+        assertTrue("taken: said once, not lost", a.turnedInto(20, 3_000, 7.0))
+        assertTrue("from further off it is ahead", a.shouldAnnounce(20, 31.0, lat, lon, 7.0, 0.0))
     }
 
     @Test

@@ -48,7 +48,7 @@ It is built on the Mapbox Navigation SDK (software development kit) and the Andr
 
 **Not done yet**
 
-- It has **not been driven in a real car**.
+- It has been driven in a real car **only twice, without a route**.
 - The full test checklist has not been run on this version.
 - Steering a route around a low bridge has not been proved on a real one. The warning on the route preview has been seen working.
 - On /e/OS (Android without Google, using microG) the app installs, logs in and downloads its cameras. Its eSpeak speech engine works after a few seconds' set-up on first use.

@@ -76,8 +76,9 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 
 | # | What | Detail |
 |---|---|---|
-| C0 | **This version has never been in a real car**, nor on a real phone without Google | TESTING §6.12; docs/INSTALLATION.md §4 |
+| C0 | **This version has been in a real car once**, two drives in the MG with no route (owner, 2027-01-01): no crash, and no camera near enough to alert. Never with a route, nor on a real phone without Google | TESTING §6.12; docs/INSTALLATION.md §4 |
 | V1 | **Passing alert at least 5 s before the camera** (owner, 2026-12-26) on a real pass: `stage PASSING … d=` divided by `spd=` should be 5.0 to 6.0, and the voice should end before the camera | DESIGN §11.1; TESTING A1 |
+| C8 | **The smooth map and the limits after a turn**, fixed 2027-01-01 and right on the bench: on the road, with the phone's animations on and off | DESIGN §19.5, §19.6a; TESTING X37, X38 |
 | C2 | **The XPENG's car-screen size** (17 in): the `Map surface W×H dpi=` line from its next log. The MG's is known: 1920×720 at 240 dpi | DESIGN §1.3 |
 | C5 | **The right-hand-drive centring fix in the owner's car** (bench only so far): split at the start, and opened and closed during a route | DESIGN §8; TESTING U13 |
 | C6 | **POI layers opening when parked** in the MG: a car that never reports being parked would keep it shut | DESIGN §8 |
@@ -110,4 +111,4 @@ Every decision left open by the Google Maps build is null and void (owner, 2026-
 | N8 | **Heads-up alert notification extras** designed in DESIGN §12.2 but not built: a content intent that opens our car screen and a Mute action; the notification id is `20_000 + poi.id % 10_000`, so two POIs exactly 10,000 ids apart would share one | DESIGN §12.2 |
 | N7 | **Phone app items designed but not built**: the set editor's category list, 50-POI map preview and re-import/export actions; default stage modes for new sets; a Places page; the speech record ring on the phone's Diagnostics (it is on the car's More → Alerts) | DESIGN §13 |
 | N6 | **POI alerts on the driver's screen (cluster)**: designed in DESIGN §12.4 (the alert as an 8 s `Step` in the `Trip`), not built; `TripPublisher` sends the route's steps only | DESIGN §12.4 |
-| N5 | **0.2.1 from Google Play on a real phone.** It is on the internal testing track since 2026-12-31; nobody has said yet that it installs, runs and stays in Android Auto's launcher | DESIGN §13.3 |
+| N5 | **0.2.1 from Google Play on a real phone.** It installed and ran on the owner's phone and in the car, 2027-01-01. No other tester has said so yet | DESIGN §13.3 |

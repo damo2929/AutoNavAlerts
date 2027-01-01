@@ -395,7 +395,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
         val speak = speakLimits()
         eventLog.record(EventLog.Channel.ALERT, "Alerts", "limitAhead announce new=${change.newMph} d=${change.distanceM.toInt()} spd=${fix.speedMps.roundToInt()} speak=$speak")
         // Its own kind: never reported, listed or traced as a camera stage (owner, 2026-10-13).
-        if (speak) deps.tts().speak(LimitAnnouncer.text(upcoming, change.distanceM), 10, -1, kind = io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE)
+        if (speak) deps.tts().speak(LimitAnnouncer.text(upcoming), 10, -1, kind = io.autonav.alerts.core.alerts.AlertKind.LIMIT_CHANGE)
     }
 
     private fun speakLimits() = settings.announceLimitChanges && settings.voiceOn && settings.mutedUntilMs <= System.currentTimeMillis()

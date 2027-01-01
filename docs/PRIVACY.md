@@ -47,7 +47,7 @@ All connections are encrypted.
 
 ## Logs and recordings
 
-The app keeps two logs on your phone, to help find faults. They record where you drove, which cameras you passed and your speed.
+The app keeps two logs on your phone, to help find faults. They record where you drove, the names of the roads, which cameras you passed and your speed.
 They are limited in size, and the oldest part is overwritten.
 You can turn them off in **Settings → Diagnostics**. What is already there stays until you clear it.
 A drive recording is made only if you turn it on.

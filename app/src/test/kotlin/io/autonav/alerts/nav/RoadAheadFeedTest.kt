@@ -44,6 +44,14 @@ class RoadAheadFeedTest {
         assertEquals("neither has a name", 2, kept(named(null, a, b), named(null, b, east)))
     }
 
+    @Test fun theLogSaysWhatWasDecidedAtEachJunction() {
+        fun notes(vararg p: RoadAheadFeed.Piece) = ArrayList<String>().also { RoadAheadFeed.ourRoad(p.toList(), note = it::add) }.map { it.substringAfter("° ") }
+        assertEquals(listOf("-→sharps lane stop"), notes(named(null, a, b), named("sharps lane", b, east)))
+        assertEquals(listOf("-→- no names"), notes(named(null, a, b), named(null, b, east)))
+        assertEquals(listOf("high street→london road on"), notes(named("high street", a, b), named("london road", b, c)))
+        assertEquals("nothing to say", emptyList<String>(), notes(named("a591", a, b), named("a591", b, c)))
+    }
+
     @Test fun aRoundaboutOnOurRoadIsNotATurnOffIt() {
         val r1 = LatLngPoint(52.9949, -1.3996); val r2 = LatLngPoint(52.9945, -1.4)
         assertEquals("over it", 4, kept(named("a47", a, b), named(null, b, r1), named(null, r1, r2), named("a47", r2, c)))
@@ -56,6 +64,21 @@ class RoadAheadFeedTest {
         val straightOn = LatLngPoint(52.990, -1.4)
         assertTrue("nor straight past the end of it", RoadAheadMatcher(listOf(a, b), endsAtTurn = true).distanceToRouteM(straightOn.lat, straightOn.lon)!! > 150)
         assertEquals("only not known", null, RoadAheadMatcher(listOf(a, b)).distanceToRouteM(straightOn.lat, straightOn.lon))
+    }
+
+    /** On the road, 2027-01-01: a limit told from Mapbox's guess round a street's roundabout and back out to the road just left. */
+    @Test fun ourRoadComingBackTheOtherWayIsNotAhead() {
+        // South down the close to [b], round by the east, and north up it again to the main road.
+        val e = LatLngPoint(52.9949, -1.3998); val out = LatLngPoint(52.995, -1.39995); val main = LatLngPoint(53.0, -1.39995)
+        val close = named("the close", a, b); val round = named(null, b, e); val off = named(null, e, out)
+        val back = named("the close", out, main); val road = named("a1", main, LatLngPoint(53.005, -1.39995))
+        fun kept(cameBy: RoadAheadFeed.Piece?, vararg p: RoadAheadFeed.Piece) = RoadAheadFeed.ourRoad(p.toList(), cameBy).size
+        assertEquals("from the close", 3, kept(close, close, round, off, back, road))
+        assertEquals("on the roundabout", 2, kept(close, round, off, back, road))
+        assertEquals("on the way back it is our road", 2, kept(back, back, road))
+        assertEquals("straight over", 4, kept(close, close, round, named(null, e, LatLngPoint(52.9945, -1.4)), named("the close", LatLngPoint(52.9945, -1.4), c)))
+        assertEquals("a hairpin in one road", 2, kept(close, close, named("the close", b, a)))
+        assertEquals("no names: as before", 2, kept(null, named(null, a, b), named(null, b, a)))
     }
 
     private fun piece(limit: Int?, vararg p: LatLngPoint) = RoadAheadFeed.Piece(p.toList(), limit)

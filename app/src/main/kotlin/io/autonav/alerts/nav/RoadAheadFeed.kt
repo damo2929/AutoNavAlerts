@@ -35,6 +35,10 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
     @Volatile private var road: Road? = null
     /** Where the road ahead ends at a turn, for the log to say once. */
     private var turnAt: LatLngLike? = null
+    /** The last piece with a name the car was on: [ourRoad]. */
+    private var cameBy: Piece? = null
+    /** What was last logged about the junctions ahead. */
+    private var junctions = ""
     /** Pieces already asked for; the car stays on an edge for many updates. */
     private val known = object : LinkedHashMap<Long, Piece>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Long, Piece>) = size > MAX_PIECES
@@ -54,7 +58,11 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
         val path = position.eHorizon.mpp(position).firstOrNull().orEmpty()
         // Up to the first piece not on the phone: past a gap the road is not known.
         val likely = path.map(::pieceOf).takeWhile { it.shape.isNotEmpty() }
-        val pieces = ourRoad(likely)
+        val notes = ArrayList<String>()
+        likely.firstOrNull()?.takeIf { it.names.isNotEmpty() }?.let { cameBy = it }
+        val pieces = ourRoad(likely, cameBy, notes::add)
+        val said = notes.joinToString("; ")
+        if (said != junctions) { junctions = said; if (said.isNotEmpty()) log("junctions: $said") }
         val turn = likely.getOrNull(pieces.size)
         if (turn?.shape?.first() != turnAt) {
             turnAt = turn?.shape?.first()
@@ -70,7 +78,7 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
         Piece(shape, raw?.let(::limitMph), about?.names.orEmpty().mapNotNullTo(HashSet()) { n -> n.text.trim().lowercase().ifEmpty { null } }).also {
             if (shape.isEmpty()) return@also
             known[e.id] = it
-            log("piece ${e.id} limit raw=${raw ?: "-"} mph=${it.limitMph ?: "-"}")
+            log("piece ${e.id} limit raw=${raw ?: "-"} mph=${it.limitMph ?: "-"} names=${said(it.names)}")
         }
     }
 
@@ -135,6 +143,8 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
 
         /** More than this at a junction is a turn, not the road's own bend. */
         private const val TURN_DEG = 30.0
+        /** More than this against the way we went is the way back. */
+        private const val BACK_DEG = 135.0
         /** The way the road goes is taken over this much of it, so a kink at the junction doesn't count. */
         private const val WAY_M = 15.0
         /** A road that has its name again this soon after a turn went over a roundabout. */
@@ -143,22 +153,51 @@ class RoadAheadFeed(private val nav: MapboxNavigation, private val log: (String)
         /**
          * The [pieces] up to the first turn onto another road (DESIGN.md §19.6a; owner, 2026-12-31): what is on that one is not
          * ahead of us until we have turned. Another road is one with none of this one's names or numbers; where neither has
-         * a name it can't be told, and the path goes on.
+         * a name it can't be told, and the path goes on. It ends too where our road comes back the other
+         * way, such as round a roundabout and out again; [cameBy] is the last named piece the car was on, for when it is on one with
+         * no name now. [note] is given what was decided at each junction within [LIMIT_AHEAD_M]
+         * where the name changes or the road turns, for the log (§15.5).
          */
-        fun ourRoad(pieces: List<Piece>): List<Piece> {
+        fun ourRoad(pieces: List<Piece>, cameBy: Piece? = null, note: (String) -> Unit = {}): List<Piece> {
+            val back = comesBack(pieces, cameBy)?.also { note("${said(pieces[it].names)} comes back") }
+            val end = back ?: pieces.size
             // Our road's names, kept over a piece with none, such as a roundabout.
             var ours = emptySet<String>()
-            for (i in 0 until pieces.size - 1) {
+            var along = 0.0
+            for (i in 0 until end - 1) {
                 val from = pieces[i]; val to = pieces[i + 1]
                 if (from.names.isNotEmpty()) ours = from.names
-                if (ours == to.names || ours.any { it in to.names }) continue
-                if (Geo.absAngleDiffDeg(way(from.shape.asReversed()) + 180.0, way(to.shape)) <= TURN_DEG) continue
+                val turn = Geo.absAngleDiffDeg(way(from.shape.asReversed()) + 180.0, way(to.shape))
+                along += Geo.cumulativeM(from.shape).last()
+                fun decided(what: String) { if (along <= LIMIT_AHEAD_M) note("${turn.roundToInt()}° ${said(ours)}→${said(to.names)} $what") }
+                if (ours == to.names || ours.any { it in to.names }) { if (turn > TURN_DEG) decided(if (ours.isEmpty()) "no names" else "on"); continue }
+                if (turn <= TURN_DEG) { decided("on"); continue }
                 var run = 0.0
                 val again = pieces.drop(i + 1).takeWhile { p -> (run <= SAME_ROAD_M).also { run += Geo.cumulativeM(p.shape).last() } }.any { p -> p.names.any { it in ours } }
+                decided(if (again) "same road again" else "stop")
                 if (!again) return pieces.subList(0, i + 1)
             }
-            return pieces
+            return pieces.subList(0, end)
         }
+
+        /** The first of [pieces] that is a road we were just on, going against the way we went on it; null with none. */
+        private fun comesBack(pieces: List<Piece>, cameBy: Piece?): Int? {
+            var before = cameBy
+            for ((i, p) in pieces.withIndex()) {
+                if (p.names.isEmpty()) continue
+                val b = before
+                // Straight on from a piece with its name it is the road's own bend.
+                if (i > 0 && b != null && pieces[i - 1].names.isEmpty() && b.names.any { it in p.names }) {
+                    val end = b.shape.last(); val start = p.shape.first()
+                    if (Geo.distanceM(end.lat, end.lon, start.lat, start.lon) <= SAME_ROAD_M &&
+                        Geo.absAngleDiffDeg(way(b.shape.asReversed()) + 180.0, way(p.shape)) > BACK_DEG) return i
+                }
+                before = p
+            }
+            return null
+        }
+
+        private fun said(names: Set<String>) = names.joinToString("/").ifEmpty { "-" }
 
         /** The way [shape] sets off, degrees, over its first [WAY_M]. */
         private fun way(shape: List<LatLngLike>): Double {
