@@ -49,6 +49,8 @@ class ZoneOutlinesTest {
         more.forEach { z -> assertTrue(z, "pocketgps" !in ZoneOutlines.zones.getValue(z).url.lowercase()) }
     }
 
+    @Test fun anElectricCarIsToldOfLondonsChargeAlone() = assertEquals(listOf(london), ZoneOutlines.zones.values.filter { it.tells(electric = true) }.map { it.name })
+
     private fun holdThem(inAndOut: Map<String, Pair<Pair<Double, Double>, Pair<Double, Double>>>) {
         inAndOut.forEach { (zone, places) ->
             val (inside, outside) = places

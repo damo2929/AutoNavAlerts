@@ -14,7 +14,7 @@
 - **`main` has it all:** the owner merged pull request #8 (`01bd602`). Work goes on in `mapbox-navigation`. The Google version is at `a844f27`, kept by the branch `Old_Googlemaps_SDK_version_runs`.
 - **Don't delete `mapbox-navigation` yet:** Google Play's privacy link points at the copy there. It can be moved to the one on `main` now; the owner does that in the Console.
 - **What is in 0.2.1:** CHANGELOG. §2 items 7 and 8 say how it was checked.
-- **Tests:** 497 in `:core` (4 skipped, they need real files) and 679 in `:app`, all passing on 2027-01-01. 0.2.1 itself had 495 and 673, at `f8b96bd`.
+- **Tests:** 498 in `:core` (4 skipped, they need real files) and 681 in `:app`, all passing on 2027-01-01, with the two git-ignored lists and without. **Run them with both files in before a Play build**: without the files, Network Rail's bridges and the testers' five zones are not tested. 0.2.1 itself had 495 and 673, at `f8b96bd`.
 - **The release file itself** was started on the Google emulator, phone and car screen, with no crash. All the drives were on the debug build.
 - **The offline cache is built** (DESIGN §19.5c) and passed on the Google Android 16 emulator with the network really off, in three areas (TESTING X20). Not tried at night or on /e/OS. The network of `eos-a16` may still be off from an earlier test: `svc wifi enable; svc data enable`.
 - **Google Play's saved form for location all the time** is no longer true: the app stopped asking for it, so never send that form. DESIGN §13.3 has what a public test still needs.
@@ -57,6 +57,7 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 | Scripted drives `wrong-way`, `bend-camera`, `two-cameras`, `crawl`, `parked-then-go`, `turn-in` | Google Android 16 | Pass. Each needs an empty camera database |
 | `tools/scenario.sh one-drive`: several of those in one drive of about 4 minutes, marked by the script | Google Android 16, 1080p | Pass, 2026-12-31, with the final alert measured along the road |
 | The same with the phone's animations off, and the map gliding then (TESTING X37) | Google Android 16, 1080p; the map also at the MG's size and 800×480 | Pass, 2027-01-01 |
+| The testers' zones (TESTING CZ9): twelve on the Zones tab; a drive into Bath's, three alerts, each once | Google Android 16, 1080p | Pass, 2027-01-01; taking them off again only in `AlertDriveTest` |
 | A street with a roundabout, off a road with another limit (TESTING X38) | Google Android 16, MG | Pass, 2027-01-01 |
 | The bottom row with a camera alert, on a route | 1080p by day and at night, with music; MG and 800×480 by day, with music; full width at night with a test alert | Right. At 800×480 and in the narrowest view the alert takes the row |
 | Buttons, day and night, with and without the music card | 800×480, MG, 1080p | Right |

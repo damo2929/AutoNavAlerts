@@ -548,7 +548,7 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | CZ6 | Preview a route into a city with a zone, then one round it on its ring road. Then guide and drive off the route so that it reroutes through a zone | Each row names the zones its route goes through and how far they are, picked or not; round it, no zone. London's congestion charge is red; Kensington to Hammersmith names nothing. The reroute: a toast and one spoken line, once (DESIGN.md §6.6) |
 | CZ7 | Settings → Vehicle → Electric, then drive and preview into a clean air zone and into London's congestion charge; then the same with Petrol | Electric: only the congestion charge alerts and is on the card. Petrol: both (DESIGN.md §6.6). Unit-tested |
 | CZ8 | No PocketGPSWorld login: `tools/drive.py` from outside Birmingham's zone to the centre and out again | Birmingham Clean Air Zone is told once in its three stages before the ring road, and not on the way out (DESIGN.md §6.6). Unit-tested for London |
-| CZ9 | A build with `zone-outlines-testers.txt`, then one without it over the top | The Zones tab has twelve zones, the five with their sign, and says they are for testing. Without the file it has seven, and the five are gone |
+| CZ9 | A build with `zone-outlines-testers.txt`, then one without it over the top | The Zones tab has twelve zones, the five with their sign, and says they are for testing. Without the file it has seven, and the five are gone. `AlertDriveTest` drives into every zone and under Network Rail's lowest, middle and highest bridges, when the build has the files |
 
 ### 6.8c Third-party software and data (phone)
 | # | Do | Expect |

@@ -44,6 +44,14 @@ class SuppliedPointsTest {
         assertTrue(kinds.all { it.name.startsWith("NR Bridge - ") && BridgeHeight.parseCm(it.name)!! in 100..600 })
         val bridges = kinds.flatMap { it.points }.map { Regex("""\((\S+?/.+?) span""").find(it.name!!)!!.groupValues[1] }
         assertEquals("one a bridge", bridges.size, bridges.toSet().size)
+        for (k in kinds) {
+            val cm = BridgeHeight.parseCm(k.name)!!
+            assertEquals(k.name, "bridge", k.sign)
+            assertTrue("${k.name}: too tall", BridgeHeight.alerts(cm, cm + 1))
+            assertTrue("${k.name}: well under it", !BridgeHeight.alerts(cm, cm - 50))
+            assertTrue(k.name, AlertTemplateRenderer.heightsInWords(k.name).startsWith("Bridge"))
+            assertTrue(k.name, k.points.isNotEmpty() && k.points.all { it.lat in 49.8..60.9 && it.lon in -8.7..1.9 })
+        }
     }
 
     private class B(override val lat: Double, val official: Boolean, val cm: Int?, override val lon: Double = -1.0, val name: String = cm?.let { "Bridge - ${it / 100.0}m" } ?: "Unknown Height") : io.autonav.alerts.core.geo.LatLngLike

@@ -311,6 +311,66 @@ class AlertDriveTest {
         assertEquals("not on the way out", 3, shown().size)
     }
 
+    /**
+     * Every charging zone in the app, the Play testers' five too when the build has them: driven into from the west, then out
+     * again (owner, 2027-01-01). A zone with no place here fails, so a new one can't be left out.
+     */
+    @Test fun everyZoneIsToldOnTheWayInAndNotOnTheWayOut() {
+        val centres = mapOf(
+            "London Congestion Charge" to (51.5080 to -0.1281), "Birmingham Clean Air Zone" to (52.4797 to -1.9026), "Bradford Clean Air Zone" to (53.7922 to -1.7540),
+            "Bristol Clean Air Zone" to (51.4538 to -2.5973), "Sheffield Clean Air Zone" to (53.3806 to -1.4702), "Edinburgh Low Emission Zone" to (55.9500 to -3.1900),
+            "Glasgow Low Emission Zone" to (55.8611 to -4.2500), "Aberdeen Low Emission Zone" to (57.1466 to -2.1030), "Dundee Low Emission Zone" to (56.4607 to -2.9700),
+            "Bath Clean Air Zone" to (51.3813 to -2.3590), "Newcastle and Gateshead Clean Air Zone" to (54.9738 to -1.6132), "Portsmouth Clean Air Zone" to (50.7989 to -1.0912),
+        )
+        val zones = io.autonav.alerts.core.nav.ZoneOutlines.zones
+        runBlocking { deps.pois().addOfficialZones() }
+        val sets = runBlocking { deps.pois().sets().values.associateBy { it.name } }
+        start()
+        for ((name, zone) in zones) {
+            val (lat, lon) = centres.getValue(name)
+            val kx = Geo.metresPerDegLon(lat)
+            fun depth(east: Double) = zone.depthM(io.autonav.alerts.core.geo.LatLngPoint(lat, lon + east / kx))
+            assertTrue("$name: its centre", depth(0.0) > 15)
+            // Where this line first goes in by the app's own rule, 15 m: Bristol's has a strip it only brushes before that.
+            val edge = (-15_000..0).first { depth(it.toDouble()) >= 15 }.toDouble()
+            val before = shown().size; val words = said.size
+            fun drive(from: Double, to: Double) { var e = from; while (if (to > from) e <= to else e >= to) { fixAt(lat, lon + e / kx, if (to > from) 90.0 else 270.0, mps); e += if (to > from) mps else -mps } }
+            drive(edge - 700, edge + 150)
+            val id = AlertCoordinator.officialId(sets.getValue(name))
+            assertEquals(name, listOf("FIRST", "SECOND", "PASSING").map { Triple(it, id, true) }, shown().drop(before))
+            assertTrue("$name: $said", said.size == words + 3 && said.drop(words).all { name in it })
+            drive(edge + 150, edge - 300)
+            assertEquals("$name: not on the way out", before + 3, shown().size)
+        }
+    }
+
+    /** Network Rail's own list in the database, then under its lowest, a middle and its highest bridge, too tall and not (owner, 2027-01-01). Nothing to do in a build without the list. */
+    @Test fun networkRailsBridgesAreToldToAVehicleTooTallForThem() {
+        val list = io.autonav.alerts.core.poi.SuppliedPoints.NETWORK_RAIL_BRIDGES
+        org.junit.Assume.assumeTrue(list.date() != null)
+        runBlocking { deps.pois().addSuppliedPoints { if (it == list) it.date() else null } }
+        val kinds = list.read()
+        assertEquals("every bridge is stored", kinds.sumOf { it.points.size }, runBlocking { deps.pois().sets().values.sumOf { it.poiCount } })
+        val all = kinds.flatMap { it.points }
+        // One with no other near the way to it, so what alerts is that one.
+        fun alone(k: io.autonav.alerts.core.poi.SuppliedPoints.Kind) = k.points.firstOrNull { p -> all.count { Geo.distanceM(it.lat, it.lon, p.lat, p.lon) < 1_500 } == 1 }
+        val byHeight = kinds.sortedBy { io.autonav.alerts.core.poi.BridgeHeight.parseCm(it.name)!! }.mapNotNull { k -> alone(k)?.let { k to it } }
+        start()
+        for ((kind, at) in listOf(byHeight.first(), byHeight[byHeight.size / 2], byHeight.last())) {
+            val cm = io.autonav.alerts.core.poi.BridgeHeight.parseCm(kind.name)!!
+            for ((vehicle, tooTall) in listOf(cm + 1 to true, cm - 50 to false)) {
+                rig.settings { it.copy(vehicleHeightCm = vehicle) }
+                rig.advance(2_000)
+                val before = shown().size; val words = said.size
+                var n = -700.0
+                while (n <= 40) { fixAt(at.lat + n / 111_195.0, at.lon, 0.0, mps); n += mps }
+                val told = shown().drop(before).map { it.first }
+                assertEquals("${kind.name}, vehicle $vehicle cm", if (tooTall) listOf("FIRST", "SECOND", "PASSING") else emptyList(), told)
+                assertEquals("spoken", words + told.size, said.size)
+            }
+        }
+    }
+
     @Test fun theCardGoesAfterTheAlertAndStopForgetsTheApproach() {
         val cam = camera(set(), 600.0)
         start()
