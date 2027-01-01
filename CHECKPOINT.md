@@ -6,7 +6,8 @@
 
 ## 1. Where things stand
 
-- **0.2.2-2027-01-01, versionCode 11**: the version number is set (owner, 2027-01-01), not released yet.
+- **0.2.2-2027-01-01, versionCode 11, is on GitHub Releases** (owner, 2027-01-01), from a clean clone at `3de8e78`, without Network Rail's bridges, 50.49 MB. All tests passed there. The release file was started on the Google emulator, phone and car screen, with no crash.
+  - **Google Play: built, not uploaded.** The bundle with Network Rail's bridges is `dist/google-play-0.2.2/`; all seven zones checked in it. The owner picks the file in the Console. Not on the owner's phone yet either.
 - **0.2.1-2026-12-31, versionCode 10, is out** (owner, 2026-12-31), both builds from a clean clone at `0c768a9`:
   - **GitHub Releases:** the APK, without Network Rail's bridges. 50.48 MB, over the 50 MB rule (ISSUES V13).
   - **Google Play, internal testing:** live since that evening, with Network Rail's bridges in it (owner: "for the google build include network rail as its a close group of testers"). A wider Play track needs the permission (ISSUES V17), or a bundle without them. For the next one: clean clone at the release's commit, copy the bridges' file in, `:app:bundleRelease`. The bundle is too big for Claude's Chrome tool (10 MB), so the owner picks the file; Claude can do the rest of the page.
@@ -123,7 +124,7 @@ The nine before the manual were gone through on 2026-12-30, against the code. **
 |---|---|---|
 | `eos-a16` | 5562 | Stopped. /e/OS 16 with Android Auto 18.3 and the car screen (TESTING §3.2). Both logins saved, real cameras downloaded. Root debugging on |
 | `eos-a15`, `eos-a14` | 5560, 5556 | Stopped. /e/OS, phone app only: no car screen, no logins |
-| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the debug build with the fixes of 2027-01-01.** OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
+| `auto-bench` | 5554 | **Running, the one in use** (owner: "use the google android"), with the head unit at 1080p. **It has the 0.2.2 release build, with Network Rail's bridges: no bench hooks, no `run-as`.** Before any scripted drive put the debug build back: build it, then `BENCH_SERIAL=emulator-5554 tools/bench.sh reload bench`. OpenStreetMap's and Lufop's cameras are on, the scenarios' test sets off |
 
 - **`eos-a16` must be started with `-writable-system`**, or Android Auto's translator is not there:
   `emulator -avd eos-a16 -port 5562 -cores 3 -gpu host -feature -Vulkan -no-snapshot -writable-system -timezone Europe/London`
