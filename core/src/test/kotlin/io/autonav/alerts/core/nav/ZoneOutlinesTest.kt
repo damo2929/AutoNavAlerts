@@ -104,5 +104,15 @@ class ZoneOutlinesTest {
         assertEquals(300.0, depth(700.0, 0.0), 1.0)
         assertEquals(-400.0, depth(0.0, 0.0), 1.0)
         assertEquals(-500.0, depth(0.0, 1_500.0), 1.0)
+        val drawn = ZoneArea(at(0.0, 0.0), listOf(square(400.0), square(1_000.0), square(100.0))).polygons()
+        assertEquals("the ring with its hole, and the island in the hole", listOf(2, 1), drawn.map { it.size })
+        assertEquals(at(-1_000.0, -1_000.0).lat, drawn[0][0][0].lat, 1e-9)
+    }
+
+    @Test fun everyZoneCanBeDrawnWhole() = ZoneOutlines.zones.values.forEach { z ->
+        val rings = z.polygons().flatten()
+        assertTrue(z.name, rings.isNotEmpty() && rings.all { it.size >= 4 })
+        // On the line itself, so neither in nor out by more than the rounding.
+        assertTrue(z.name, rings.all { r -> r.all { kotlin.math.abs(z.depthM(it)) < 0.01 } })
     }
 }

@@ -21,6 +21,20 @@ internal class ZoneArea(private val origin: LatLngLike, rings: List<List<LatLngL
 
     fun flat(p: LatLngLike) = P((p.lon - origin.lon) * kx, (p.lat - origin.lat) * Geo.METRES_PER_DEG_LAT)
 
+    /**
+     * The area as polygons to draw: each an outside ring and then its holes. A ring inside an odd number of the others is a
+     * hole. Made when asked for and not kept.
+     */
+    fun polygons(): List<List<List<LatLngLike>>> {
+        fun within(r: List<P>, o: List<P>): Boolean {
+            val p = r[0]; var inside = false
+            for (i in o.indices) { val a = o[i]; val b = o[(i + 1) % o.size]; if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside }
+            return inside
+        }
+        val (holes, outsides) = rings.partition { r -> rings.count { it !== r && within(r, it) } % 2 == 1 }
+        return outsides.map { o -> (listOf(o) + holes.filter { within(it, o) }).map { ring -> ring.map(::unflat) } }
+    }
+
     fun unflat(p: P) = LatLngPoint(origin.lat + p.y / Geo.METRES_PER_DEG_LAT, origin.lon + p.x / kx)
 
     /** How far [p] is from the nearest side, metres: above 0 inside, below 0 outside. */
@@ -55,6 +69,9 @@ object ZoneOutlines {
         val congestionCharge = name.contains("Congestion Charge")
         /** Whether it is told to a car that is [electric] or not. */
         fun tells(electric: Boolean) = !electric || congestionCharge
+
+        /** The outline as polygons for the map, each an outside ring and then its holes. */
+        fun polygons(): List<List<List<LatLngLike>>> = area.polygons()
 
         /** How far a car at [at] is inside, metres; below 0 outside. */
         fun depthM(at: LatLngLike): Double = area.depth(area.flat(at))

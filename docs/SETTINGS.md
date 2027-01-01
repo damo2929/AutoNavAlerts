@@ -413,15 +413,15 @@ The charging zones that come with the app: London's Congestion Charge, the clean
 
 Each has a card with its road sign, who published its outline, and a switch. All start on. Tap a card to change its words, distances and sound. They can be switched off, not deleted.
 
-- **You are told once** as your road goes into a zone, not when you are already in it. They aren't drawn on the map. With no route set, a turn into a zone is only known once you make it.
+- **You are told once** as your road goes into a zone, not when you are already in it. With no route set, a turn into a zone is only known once you make it.
+- **They are drawn on the map**, whatever you drive: a purple tint and edge with the zone's road sign along it. **Show on map**, inside a zone's card, takes one off the map and leaves its warning.
 - **There is no warning** for London's ULEZ or its Low Emission Zone, nor for the zones in Aberdeen, Bath, Dundee, Newcastle and Portsmouth (the Google Play test has those five, for testing, until the councils give permission).
 - **Cars and clean air zones:** a private car is only charged in class D zones, Birmingham and Bristol. Bradford and Sheffield are class C, for buses, taxis, lorries, vans and minibuses. The app treats both as charging and warns of both, whatever you drive, unless your fuel type is electric.
 - **Each route on the preview names the zones it goes through** and how far off they are, so you can pick one that goes round. A congestion charge is in red. If you are rerouted into another one, you are told. It is a warning, not a promise: a route with no zone named may still have a charge.
-- **Electric cars:** with the fuel type Electric (from the car, or Settings → Vehicle), the clean air and low emission zones stay quiet, since they don't charge electric cars. A congestion charge alerts whatever the fuel. Every other fuel type, Not set included, gets them all.
+- **Electric cars:** with the fuel type Electric (from the car, or Settings → Vehicle), the clean air and low emission zones stay quiet, since they don't charge electric cars. They are still on the map. A congestion charge alerts whatever the fuel. Every other fuel type, Not set included, gets them all.
 - **The app can't tell** whether a petrol, diesel or hybrid car has to pay.
-- **An official zone** is told only when your road goes inside its outline, never when you are already in it, and it isn't drawn on the map. PocketGPSWorld's go by its points, so a road close to the edge can be marked wrongly.
+- **An official zone** is told only when your road goes inside its outline, never when you are already in it.
 - **There is no warning for London's ULEZ or its Low Emission Zone.**
-- The map marks roads into a zone. It doesn't shade the area.
 
 **Where the zones came from**
 

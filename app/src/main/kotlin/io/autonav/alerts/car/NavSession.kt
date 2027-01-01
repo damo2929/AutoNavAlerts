@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import com.mapbox.navigation.base.speed.model.SpeedUnit
@@ -153,6 +154,7 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             markers.map = m.markers; limitMarker.map = m.limitSign; redrawMarkers()
         }
         surface.onMapIdle = ::redrawMarkers
+        deps.pois().changes.onStart { emit(Unit) }.onEach { showZones() }.launchIn(lifecycleScope)
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(surface)
         carContext.getCarService(NavigationManager::class.java).setNavigationManagerCallback(object : NavigationManagerCallback {
             // The X on the host's travel-estimate card (the one cancel on the car screen, DESIGN.md §8),
@@ -361,6 +363,14 @@ class NavSession : Session(), DefaultLifecycleObserver, CarScreenHost {
             // The camera engine's own fix, so limits and cameras are told on one clock (hard rule, §1.3, §8.4a).
             runCatching { tickLimitAhead(m.lastFix) }.onFailure { Log.w(TAG, "limitAhead", it) }
         }.launchIn(lifecycleScope)
+    }
+
+    /** The charging zones on the map (§6.6), whatever the car's fuel; the signs are the size of the other markers. */
+    private suspend fun showZones() {
+        val px = (36 * carContext.resources.displayMetrics.density).toInt()
+        surface.showZones(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            deps.pois().mapZones().map { (set, zone) -> io.autonav.alerts.map.ZoneLayer.Shape(set.id, set.defaultIconId, deps.icons().bitmap(set.defaultIconId, px), zone.polygons()) }
+        })
     }
 
     // Camera idle: the same state as the last fix, drawn for the new viewport (§8.1).

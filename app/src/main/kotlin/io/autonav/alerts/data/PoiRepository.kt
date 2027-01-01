@@ -237,6 +237,11 @@ class PoiRepository @Inject constructor(
             .mapNotNull { set -> officialZone(set)?.takeIf { it.tells(electric) }?.let { set to it } }
     }
 
+    /** The charging zones the map shows, each with its set: on, and not taken off the map. The car's fuel doesn't matter here (§6.6). */
+    suspend fun mapZones(): List<Pair<PoiSetEntity, ZoneOutlines.Zone>> = withContext(Dispatchers.IO) {
+        db.poiSets().allBySource(PoiSourceType.OFFICIAL_ZONE).filter { it.enabled && it.showOnMap }.mapNotNull { set -> officialZone(set)?.let { set to it } }
+    }
+
     /** Every category by id, for the resolution of §4.2. */
     suspend fun categories(): Map<Long, PoiCategoryEntity> = db.categories().all().associateBy { it.id }
 

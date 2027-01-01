@@ -549,6 +549,7 @@ In a real car: compare the speed panel with your dashboard (they should match), 
 | CZ7 | Settings → Vehicle → Electric, then drive and preview into a clean air zone and into London's congestion charge; then the same with Petrol | Electric: only the congestion charge alerts and is on the card. Petrol: both (DESIGN.md §6.6). Unit-tested |
 | CZ8 | No PocketGPSWorld login: `tools/drive.py` from outside Birmingham's zone to the centre and out again | Birmingham Clean Air Zone is told once in its three stages before the ring road, and not on the way out (DESIGN.md §6.6). Unit-tested for London |
 | CZ9 | A build with `zone-outlines-testers.txt`, then one without it over the top | The Zones tab has twelve zones, the five with their sign, and says they are for testing. Without the file it has seven, and the five are gone. `AlertDriveTest` drives into every zone and under Network Rail's lowest, middle and highest bridges, when the build has the files |
+| CZ10 | The map by a zone, in free drive, on the preview and on a route, day and night; then with the fuel Electric; then **Show on map** off in the zone's card | A purple tint and edge, the zone's road sign along it, our route and markers on top. The same with Electric, though nothing is said. Off, it goes from the map and is still told to a car that isn't electric. Parked, the pictures are the same |
 
 ### 6.8c Third-party software and data (phone)
 | # | Do | Expect |

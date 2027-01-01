@@ -240,6 +240,7 @@ class AlertDriveTest {
         start()
         drive(0.0, 640.0)
         assertTrue("no height set", shown().isEmpty())
+        assertEquals("but it is on the map", listOf(id), alerts.nearby.value.map { it.set.id })
         rig.settings { it.copy(vehicleHeightCm = 420) }
         rig.awaitUntil { log().any { "vehicle height=420" in it } }
         drive(-700.0, 640.0)
@@ -278,6 +279,23 @@ class AlertDriveTest {
         rig.awaitUntil { log().any { "electric=false" in it } }
         drive(0.0, 640.0)
         assertTrue("${shown()}", shown().map { it.second }.containsAll(listOf(clean, low)))
+    }
+
+    /** Owner, 2027-01-01: an electric car isn't told of them, "yes but still show on maps". */
+    @Test fun theMapShowsAZoneTheCarIsNotToldOf() {
+        val zone = rig.zone("Ashbridge Clean Air Zone", LAT, LON)
+        val pois = deps.pois()
+        fun onMap() = runBlocking { pois.mapZones().map { it.first.id } }
+        assertEquals(emptyList<Long>(), runBlocking { pois.zones(electric = true) }.map { it.first.id })
+        assertEquals(listOf(zone), onMap())
+        fun edit(change: (PoiSetEntity) -> PoiSetEntity) = runBlocking { pois.updateSet(change(pois.sets().getValue(zone))) }
+        edit { it.copy(alertsEnabled = false) }
+        assertEquals("its alerts off", listOf(zone), onMap())
+        edit { it.copy(showOnMap = false, alertsEnabled = true) }
+        assertEquals("taken off the map", emptyList<Long>(), onMap())
+        assertEquals("and still told", listOf(zone), runBlocking { pois.zones(electric = false) }.map { it.first.id })
+        edit { it.copy(showOnMap = true, enabled = false) }
+        assertEquals("switched off", emptyList<Long>(), onMap())
     }
 
     @Test fun onlyElectricIsElectric() {

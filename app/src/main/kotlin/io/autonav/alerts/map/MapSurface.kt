@@ -176,6 +176,11 @@ class MapSurface(
     private var presentation: Presentation? = null
     private var mapView: MapView? = null
     private var routeLine: RouteLine? = null
+    private var zoneLayer: ZoneLayer? = null
+    private var zones: List<ZoneLayer.Shape> = emptyList()
+
+    /** The charging zones to draw (§6.6), kept for the next map. Main thread. */
+    fun showZones(now: List<ZoneLayer.Shape>) { zones = now; zoneLayer?.show(now) }
     /** Mapbox's navigation camera, and what we hold it to: the car's place on the screen, the zoom and the tilt (§19.5a). */
     private var camera: NavigationCamera? = null
     private var viewport: MapboxNavigationViewportDataSource? = null
@@ -265,6 +270,7 @@ class MapSurface(
         val uri = if (dark) NavigationStyles.NAVIGATION_NIGHT_STYLE else NavigationStyles.NAVIGATION_DAY_STYLE
         view.mapboxMap.loadStyle(uri) {
             if (view !== mapView) return@loadStyle
+            zoneLayer?.also { it.dark = dark }?.draw()
             routeLine?.draw()
             log("style ${uri.substringAfterLast('/')}")
         }
@@ -378,6 +384,7 @@ class MapSurface(
         // Under the camera markers: the limit sign, under it the route.
         val markers = MapboxMarkers(view, "autonav") { surfaceSize }
         val sign = MapboxMarkers(view, "autonav-limit", below = markers.lowest) { surfaceSize }
+        zoneLayer = ZoneLayer(view, below = sign.lowest).also { it.dark = dark; it.show(zones) }
         routeLine = RouteLine(scaled, view, below = sign.lowest).also { it.show(routes) }
         view.location.apply {
             setLocationProvider(puck)
@@ -1034,6 +1041,7 @@ class MapSurface(
         viewport = null
         routeLine?.close()
         routeLine = null
+        zoneLayer = null
         mapView?.let { v -> mapView = null; offline.onMapGone(v.mapboxMap); runCatching { v.onStop(); v.onDestroy() }.onFailure { Log.w(TAG, "map teardown", it) } }
         presentation?.dismiss()
         presentation = null
